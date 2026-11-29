@@ -85,6 +85,7 @@ public class AuthController(
     IMessageSender messages,
     Microsoft.Extensions.Options.IOptions<PasswordResetOptions> resetOptions,
     Microsoft.Extensions.Options.IOptions<SivaComOptions> sivaComOptions,
+    Microsoft.Extensions.Options.IOptions<MessagingOptions> messagingOptions,
     ILogger<AuthController> logger) : ControllerBase
 {
     private const string ResetDisabled =
@@ -271,15 +272,15 @@ public class AuthController(
 
         var (tenant, user) = await ResolveAsync(request.Username, ct);
 
-        // Logging only — the answer below is unchanged on every path.
-        if (ResetLogText.WhyNoCode(tenant, user) is { } why)
+        // The answer is the same on every path; only the log says why no code
+        // went out - unknown, inactive, no phone, or no WhatsApp for the clinic.
+        if (ResetLogText.WhyNoCode(tenant, user, messagingOptions.Value) is { } why)
+        {
             logger.LogWarning("Password reset requested (classic): NO code sent - {Reason:l}.", why);
-
-        if (tenant is null || user is null)
             return Ok(new ForgotPasswordResponse(Always));
+        }
 
-        if (!user.IsActive || string.IsNullOrWhiteSpace(user.Phone))
-            return Ok(new ForgotPasswordResponse(Always));
+        if (tenant is null || user is null) return Ok(new ForgotPasswordResponse(Always));
 
         var factory = new TenantScopedDbContextFactory(dbOptions, tenant.Id);
         var resets = new PasswordResetService(factory, clock);

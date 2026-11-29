@@ -174,6 +174,10 @@ builder.Services.AddScoped<PasswordResetFlow>();
 // users ask their clinic admin, as before OTP reset existed. See
 // PasswordResetOptions and docs/PASSWORD_RESET.md.
 builder.Services.Configure<PasswordResetOptions>(builder.Configuration.GetSection(PasswordResetOptions.SectionName));
+// WhatsApp for the whole solution (on by default) and the starting value for a new
+// clinic (off by default); each clinic is then switched by platform support. See MessagingOptions.
+builder.Services.Configure<SivayaanHMS.Data.Messaging.MessagingOptions>(
+    builder.Configuration.GetSection(SivayaanHMS.Data.Messaging.MessagingOptions.SectionName));
 
 // ── Auth ─────────────────────────────────────────────────────────────────
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));

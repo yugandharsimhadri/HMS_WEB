@@ -191,6 +191,16 @@ export interface PlatformClinic {
   daysRemaining: number;
   licenseStatus: LicenseStatus;
   admins: PlatformAdminAccount[];
+  /** Whether this clinic is sent WhatsApp messages. Platform support switches it; the clinic cannot. */
+  whatsAppEnabled: boolean;
+}
+
+/** The solution-wide WhatsApp settings, from the server's configuration. */
+export interface PlatformMessaging {
+  solutionWhatsAppEnabled: boolean;
+  newClinicsWhatsApp: boolean;
+  /** SivaCom, WhatsApp (direct), or a sentence saying nothing is sent. */
+  transport: string;
 }
 
 /** A count and a date for one kind of record at one clinic — never the records. */

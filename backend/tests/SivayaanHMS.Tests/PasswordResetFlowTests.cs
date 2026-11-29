@@ -30,8 +30,13 @@ public sealed class ScriptedGateway : IOtpGateway
         return Task.FromResult(new OtpSendResult(OtpStatus.Queued, $"challenge-{Sent.Count}"));
     }
 
-    public Task<OtpSendResult> ResendAsync(string challengeId, OtpSendRequest request, CancellationToken ct) =>
-        Task.FromResult(new OtpSendResult(OtpStatus.Queued, challengeId));
+    public List<string> Resent { get; } = [];
+
+    public Task<OtpSendResult> ResendAsync(string challengeId, OtpSendRequest request, CancellationToken ct)
+    {
+        Resent.Add(challengeId);
+        return Task.FromResult(new OtpSendResult(OtpStatus.Queued, challengeId));
+    }
 
     public Task<OtpVerifyResult> VerifyAsync(string challengeId, string resetReference, Guid tenantId, Guid userId, string code, CancellationToken ct)
     {
@@ -85,7 +90,7 @@ public sealed class PasswordResetFlowTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _db.MigrateAsync();
-        _tenant = new Tenant { Slug = "sunrise", ClinicName = "Sunrise Clinic", IsActive = true };
+        _tenant = new Tenant { Slug = "sunrise", ClinicName = "Sunrise Clinic", IsActive = true, WhatsAppEnabled = true };
         var (hash, salt) = PasswordHasher.Hash(OldPassword);
         _user = new User
         {
@@ -105,8 +110,9 @@ public sealed class PasswordResetFlowTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    private PasswordResetFlow Flow(IOtpGateway? gateway = null) =>
-        new(_db.Options, _clock, gateway ?? _gateway, NullLogger<PasswordResetFlow>.Instance);
+    private PasswordResetFlow Flow(IOtpGateway? gateway = null, MessagingOptions? messaging = null) =>
+        new(_db.Options, _clock, gateway ?? _gateway, NullLogger<PasswordResetFlow>.Instance,
+            Microsoft.Extensions.Options.Options.Create(messaging ?? new MessagingOptions()));
 
     private async Task<bool> PasswordIsAsync(string password)
     {
@@ -334,6 +340,48 @@ public sealed class PasswordResetFlowTests : IAsyncLifetime
 
         Assert.Empty(_gateway.Sent);
         Assert.Equal(ResetStepStatus.InvalidOtp, (await flow.VerifyAsync(token, "123456", default)).Status);
+    }
+
+    [Fact]
+    public async Task A_clinic_without_WhatsApp_gets_no_code_but_the_same_answer()
+    {
+        _tenant.WhatsAppEnabled = false;   // platform support has not turned it on
+
+        var flow = Flow();
+        var token = await flow.StartAsync(_tenant, _user, default);
+
+        Assert.Empty(_gateway.Sent);
+        Assert.False(string.IsNullOrEmpty(token));
+        Assert.Equal(ResetStepStatus.InvalidOtp, (await flow.VerifyAsync(token, "123456", default)).Status);
+        Assert.True(await PasswordIsAsync(OldPassword));
+    }
+
+    [Fact]
+    public async Task WhatsApp_off_for_the_whole_solution_overrides_a_clinic_that_has_it_on()
+    {
+        var flow = Flow(messaging: new MessagingOptions { WhatsAppEnabled = false });
+        await flow.StartAsync(_tenant, _user, default);
+
+        Assert.Empty(_gateway.Sent);
+    }
+
+    [Fact]
+    public async Task A_resend_stops_once_the_clinic_is_switched_off()
+    {
+        var token = await Flow().StartAsync(_tenant, _user, default);
+        Assert.Single(_gateway.Sent);
+
+        _tenant.WhatsAppEnabled = false;
+        await using (var db = _db.CreateContext(_tenant.Id))
+        {
+            var t = await db.Tenants.SingleAsync(x => x.Id == _tenant.Id);
+            t.WhatsAppEnabled = false;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(ResetStepStatus.CodeSent, (await Flow().ResendAsync(token, default)).Status);
+        Assert.Single(_gateway.Sent);
+        Assert.Empty(_gateway.Resent);
     }
 
     [Fact]

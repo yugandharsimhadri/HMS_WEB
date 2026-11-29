@@ -125,6 +125,29 @@ Expired sign-in returns **402 Payment Required** with a message that says the
 records are safe, because that is the first thing the person on the phone
 will want to know.
 
+### WhatsApp messages per clinic
+
+Clinics & licences has a **WhatsApp** switch per clinic. On, the clinic is sent
+WhatsApp messages: the welcome when it registers, and password-reset codes for
+its staff. Off, nothing is sent to it, and its staff reset passwords through
+their clinic admin; the *Forgot password* page answers exactly as before, so
+nobody learns which clinics have WhatsApp. A clinic's own admin cannot change
+it — each message costs money, so who gets them is the platform's decision.
+
+Two settings in `appsettings.Production.json`, `Messaging` section, sit above
+the per-clinic switches:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `WhatsAppEnabled` | `true` | The whole solution. `false` stops WhatsApp for every clinic, whatever its switch says. |
+| `NewClinicsWhatsApp` | `false` | What a newly registered clinic starts with. Off: no welcome message until support turns it on. |
+
+Clinics that existed when this switch arrived were set **on**, so they keep the
+messages they already had. The console shows the solution setting and how
+messages are sent (SivaCom, WhatsApp directly, or the log only) above the
+table, and each change is written to the main log
+(`Platform support turned WhatsApp messaging ON for <clinic>`).
+
 ---
 
 ## Deliberately absent

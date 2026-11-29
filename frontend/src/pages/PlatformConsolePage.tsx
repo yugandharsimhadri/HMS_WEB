@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import type { PlatformAdminAccount, PlatformClinic, ResetPasswordResponse } from '../api/types';
+import type { PlatformAdminAccount, PlatformClinic, PlatformMessaging, ResetPasswordResponse } from '../api/types';
 import { PlatformUsagePanel } from './PlatformUsagePanel';
 
 /** Empty string is what a cleared date input gives back, and it means "no
@@ -31,11 +31,16 @@ export function PlatformConsolePage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<'usage' | 'clinics'>('usage');
+  const [messaging, setMessaging] = useState<PlatformMessaging | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const found = await api.get<PlatformClinic[]>('/api/platform/clinics');
+      const [found, msg] = await Promise.all([
+        api.get<PlatformClinic[]>('/api/platform/clinics'),
+        api.get<PlatformMessaging>('/api/platform/messaging'),
+      ]);
       setClinics(found);
+      setMessaging(msg);
       setDrafts(Object.fromEntries(found.map((c) => [c.tenantId, isoDate(c.licenseExpiresOn)])));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the clinic list.');
@@ -103,6 +108,23 @@ export function PlatformConsolePage() {
     }
   };
 
+  const setWhatsApp = async (clinic: PlatformClinic, enabled: boolean) => {
+    setError(null);
+    setIssued(null);
+    setBusy(true);
+    try {
+      await api.put(`/api/platform/clinics/${clinic.tenantId}/whatsapp`, { enabled });
+      await load();
+      setStatus(enabled
+        ? `WhatsApp messages are now on for ${clinic.clinicName}.`
+        : `WhatsApp messages are now off for ${clinic.clinicName}. Its staff reset passwords through their clinic admin.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not change WhatsApp for that clinic.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="platform-page">
       <header className="platform-head">
@@ -110,7 +132,7 @@ export function PlatformConsolePage() {
           <h1>Sivayaan HMS · Platform support</h1>
           <p className="hint">
             {clinics.length} registered clinic(s). Signed in as {session?.username}. This console shows how much each clinic
-            is using, resets a clinic admin's password and moves a licence date — it cannot open a clinic or read its records.
+            is using, resets a clinic admin's password, moves a licence date and switches WhatsApp messages per clinic — it cannot open a clinic or read its records.
           </p>
         </div>
         <div className="inline-form">
@@ -139,6 +161,22 @@ export function PlatformConsolePage() {
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
 
+      {/* The solution-wide half of the switch, read from the server's configuration. Off, the
+          per-clinic switches below are kept but nothing is sent to anyone. */}
+      {messaging && (
+        <section className={messaging.solutionWhatsAppEnabled ? 'card whatsapp-summary' : 'card whatsapp-summary off'}>
+          <strong>
+            WhatsApp messaging: {messaging.solutionWhatsAppEnabled ? 'on for the solution' : 'OFF for every clinic'}
+          </strong>
+          <span className="hint">
+            {messaging.solutionWhatsAppEnabled
+              ? `Each clinic below is switched on or off here. New clinics start ${messaging.newClinicsWhatsApp ? 'on' : 'off'}. `
+              : 'Messaging:WhatsAppEnabled is false in the server configuration, so the switches below have no effect until it is turned back on. '}
+            Sent through: {messaging.transport}.
+          </span>
+        </section>
+      )}
+
       {/* Shown once, and deliberately hard to miss — it cannot be recovered
           from anywhere afterwards, because it is hashed the moment it is
           issued. */}
@@ -159,7 +197,7 @@ export function PlatformConsolePage() {
           <thead>
             <tr>
               <th>Clinic</th><th>Address</th><th>Registered</th>
-              <th>Licence</th><th>Expires</th><th>Admins</th>
+              <th>Licence</th><th>Expires</th><th>WhatsApp</th><th>Admins</th>
             </tr>
           </thead>
           <tbody>
@@ -198,6 +236,23 @@ export function PlatformConsolePage() {
                   <p className="hint">Clear the date for no expiry.</p>
                 </td>
                 <td>
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={c.whatsAppEnabled}
+                      disabled={busy}
+                      onChange={(e) => void setWhatsApp(c, e.target.checked)}
+                      aria-label={`WhatsApp messages for ${c.clinicName}`}
+                    />
+                    <span>{c.whatsAppEnabled ? 'On' : 'Off'}</span>
+                  </label>
+                  <div className="hint">
+                    {!c.whatsAppEnabled ? 'No welcome or reset codes'
+                      : messaging && !messaging.solutionWhatsAppEnabled ? 'Off for the solution'
+                      : 'Welcome and reset codes'}
+                  </div>
+                </td>
+                <td>
                   {c.admins.map((a) => (
                     <div key={a.userId} className="admin-row">
                       <div>
@@ -224,7 +279,7 @@ export function PlatformConsolePage() {
               </tr>
             ))}
             {visible.length === 0 && (
-              <tr><td colSpan={6}>{clinics.length === 0 ? 'No clinics registered yet.' : 'No clinic matches.'}</td></tr>
+              <tr><td colSpan={7}>{clinics.length === 0 ? 'No clinics registered yet.' : 'No clinic matches.'}</td></tr>
             )}
           </tbody>
         </table>

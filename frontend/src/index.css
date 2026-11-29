@@ -1699,3 +1699,7 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 .ip-charge { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--c-accent); border-radius: 8px; background: var(--c-accent-weak); }
 .ip-charge .hint { margin: 0; }
 .ip-source { font-size: 11px; margin-left: 6px; }
+
+/* Platform console: the solution-wide WhatsApp state above the clinic table. */
+.whatsapp-summary { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--c-accent); }
+.whatsapp-summary.off { border-left-color: var(--c-crit, #b42318); }

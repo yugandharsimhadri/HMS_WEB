@@ -82,6 +82,19 @@
     }
   },
 
+  "Messaging": {
+    "//": [
+      "Who gets WhatsApp messages (welcome, password-reset codes). A message goes out only when BOTH are on:",
+      "WhatsAppEnabled    - the whole solution. true by default; false stops WhatsApp for every clinic.",
+      "NewClinicsWhatsApp - what a newly registered clinic starts with. false by default.",
+      "Each clinic is then switched on or off by platform support in the platform console (Clinics & licences).",
+      "A clinic with WhatsApp off gets no reset codes: its staff ask their clinic admin to reset a password.",
+      "How messages are sent (SivaCom, WhatsApp directly, or only the log) is the SivaCom and WhatsApp sections below."
+    ],
+    "WhatsAppEnabled": true,
+    "NewClinicsWhatsApp": false
+  },
+
   "SivaCom": {
     "//": [
       "The OTP switch. Full guide: docs/PASSWORD_RESET.md.",

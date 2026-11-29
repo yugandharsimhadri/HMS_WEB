@@ -125,6 +125,7 @@ public static class MessagingLog
         var env = app.Environment;
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SivayaanHMS.Messaging");
         var reset = config.GetSection(PasswordResetOptions.SectionName).Get<PasswordResetOptions>() ?? new PasswordResetOptions();
+        var messaging = config.GetSection(MessagingOptions.SectionName).Get<MessagingOptions>() ?? new MessagingOptions();
 
         var files = new[] { "appsettings.json", $"appsettings.{env.EnvironmentName}.json", "appsettings.Local.json" }
             .Select(name => Path.Combine(env.ContentRootPath, name))
@@ -155,6 +156,7 @@ public static class MessagingLog
             "HMS messaging at startup\n" +
             "  Environment    : {Environment:l}, process started {Started:yyyy-MM-dd HH:mm:ss}\n" +
             "  Config files   : {Files:l}\n" +
+            "  WhatsApp       : {WhatsApp:l}\n" +
             "  Forgot password: {Reset:l}\n" +
             "  Reset codes    : {Codes:l}\n" +
             "  Welcome        : {Welcome:l}\n" +
@@ -162,6 +164,9 @@ public static class MessagingLog
             "  Request lines  : {Requests:l}\n" +
             "  Messages log   : {MessagesLog:l}",
             env.EnvironmentName, Process.GetCurrentProcess().StartTime, string.Join(", ", files),
+            messaging.WhatsAppEnabled
+                ? $"on for the solution; each clinic switched by platform support (new clinics start {(messaging.NewClinicsWhatsApp ? "on" : "off")})"
+                : "OFF for every clinic (Messaging:WhatsAppEnabled = false)",
             reset.Enabled ? "offered" : "OFF (PasswordReset:Enabled = false): users ask their clinic admin",
             reset.Enabled ? codes : "-", welcome,
             Describe(MainLogPath(config, env), config, "File"),

@@ -9,6 +9,13 @@ number already on file, never to a number somebody types in.**
 > every state and status, and every configuration key on both sides — is in
 > SivaCom's `docs/GUIDE.md`. This page is HMS_WEB's half in depth.
 
+> **WhatsApp is switched per clinic.** A code or welcome message is sent only
+> when `Messaging:WhatsAppEnabled` is on for the solution *and* platform
+> support has turned WhatsApp on for that clinic in the platform console (new
+> clinics start off; see `docs/PLATFORM_ADMIN.md`). At a clinic with it off,
+> *Forgot password* answers as usual but sends nothing, and the messages log
+> says why; staff there reset through their clinic admin.
+
 ---
 
 ## The shape
@@ -321,7 +328,7 @@ icacls <site folder>\logs /grant "IIS AppPool\<pool name>:(OI)(CI)M"
 | Line | Meaning |
 |---|---|
 | `HMS messaging at startup … Reset codes : through SivaCom at … / straight to WhatsApp / NOT SENT …` | how this server sends codes, and which config files it read (with when each was saved) |
-| `Password reset requested (…): NO code sent - no clinic matches / no such username / inactive / has no phone number on file` | nothing was sent, and why |
+| `Password reset requested (…): NO code sent - no clinic matches / no such username / inactive / has no phone number on file / WhatsApp messaging is not enabled for clinic … / switched off for the whole solution` | nothing was sent, and why |
 | `Password reset requested (…): user … code to ******4929` | a code was asked for |
 | `SivaCom POST …/otp/challenges -> 202 QUEUED … challenge … [correlation …]` | SivaCom accepted it; SivaCom's own messages log has the same correlation id and follows it to WhatsApp |
 | `SivaCom … -> 401 …` | SivaCom refused the signature; its log names the reason |

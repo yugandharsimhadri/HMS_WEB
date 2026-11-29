@@ -53,7 +53,8 @@ public record RegisterTenantResponse(Guid TenantId, string Slug, string AdminUse
 public partial class TenantsController(
     DbContextOptions<AppDbContext> dbOptions,
     ILoggerFactory loggerFactory,
-    SivayaanHMS.Data.Messaging.IMessageSender messages) : ControllerBase
+    SivayaanHMS.Data.Messaging.IMessageSender messages,
+    Microsoft.Extensions.Options.IOptions<SivayaanHMS.Data.Messaging.MessagingOptions> messagingOptions) : ControllerBase
 {
     [HttpPost("register")]
     public async Task<ActionResult<RegisterTenantResponse>> Register(RegisterTenantRequest request)
@@ -111,7 +112,10 @@ public partial class TenantsController(
         if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Username == username))
             return Conflict($"'{username}' is already taken. Choose a different username.");
 
-        db.Tenants.Add(new Tenant { Id = tenantId, Slug = slug, ClinicName = clinicName });
+        // WhatsApp starts as Messaging:NewClinicsWhatsApp says (off unless set); platform
+        // support turns it on per clinic in the platform console.
+        var tenant = new Tenant { Id = tenantId, Slug = slug, ClinicName = clinicName, WhatsAppEnabled = messagingOptions.Value.NewClinicsWhatsApp };
+        db.Tenants.Add(tenant);
         await db.SaveChangesAsync();
 
         var logger = loggerFactory.CreateLogger("TenantProvisioning");
@@ -146,6 +150,12 @@ public partial class TenantsController(
             // {{1}} clinic, {{2}} username — the order the approved WhatsApp
             // template declares. See docs/WHATSAPP_SETUP.md.
             new[] { clinicName, admin.Username });
+
+        if (messagingOptions.Value.WhyNoWhatsApp(tenant) is { } whyNot)
+        {
+            logger.LogInformation("Clinic {Slug} registered; welcome message not sent - {Reason:l}.", slug, whyNot);
+            return Ok(new RegisterTenantResponse(tenantId, slug, admin.Username));
+        }
 
         try
         {

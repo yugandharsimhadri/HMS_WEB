@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data.Messaging;
 using SivayaanHMS.Data.Security;
@@ -51,7 +52,8 @@ public sealed class PasswordResetFlow(
     DbContextOptions<AppDbContext> dbOptions,
     IClock clock,
     IOtpGateway gateway,
-    ILogger<PasswordResetFlow> logger)
+    ILogger<PasswordResetFlow> logger,
+    IOptions<MessagingOptions> messagingOptions)
 {
     /// <summary>The whole reset — code, then new password — must finish within this.</summary>
     public static readonly TimeSpan TransactionLifetime = TimeSpan.FromMinutes(30);
@@ -65,14 +67,15 @@ public sealed class PasswordResetFlow(
     /// <summary>
     /// Starts a reset and returns the browser's token. For an account that
     /// can be reset, a code is requested from the gateway; for anything else
-    /// (unknown, inactive, no phone) a decoy transaction is recorded instead.
+    /// (unknown, inactive, no phone, or a clinic without WhatsApp) a decoy transaction is recorded instead.
     /// The caller answers the browser identically either way.
     /// </summary>
     public async Task<string> StartAsync(Tenant? tenant, User? user, CancellationToken ct)
     {
         var token = NewToken();
         var now = clock.Now;
-        var real = tenant is not null && user is not null && user.IsActive && !string.IsNullOrWhiteSpace(user.Phone);
+        var whyNot = ResetLogText.WhyNoCode(tenant, user, messagingOptions.Value);
+        var real = whyNot is null;
 
         await using var db = new TenantScopedDbContextFactory(dbOptions, real ? tenant!.Id : Guid.Empty).CreateDbContext();
 
@@ -97,7 +100,7 @@ public sealed class PasswordResetFlow(
 
         if (!real)
         {
-            logger.LogWarning("Password reset requested ({Provider:l}): NO code sent - {Reason:l}.", gateway.Name, ResetLogText.WhyNoCode(tenant, user));
+            logger.LogWarning("Password reset requested ({Provider:l}): NO code sent - {Reason:l}.", gateway.Name, whyNot);
             return token;
         }
 
@@ -143,7 +146,9 @@ public sealed class PasswordResetFlow(
             return new(ResetStepStatus.CodeSent);
 
         var (tenant, user) = await AccountAsync(db, txn, ct);
-        if (tenant is null || user is null || string.IsNullOrWhiteSpace(user.Phone)) return new(ResetStepStatus.CodeSent);
+        // Platform support may have switched the clinic off since the first code.
+        if (tenant is null || user is null || ResetLogText.WhyNoCode(tenant, user, messagingOptions.Value) is not null)
+            return new(ResetStepStatus.CodeSent);
 
         try
         {

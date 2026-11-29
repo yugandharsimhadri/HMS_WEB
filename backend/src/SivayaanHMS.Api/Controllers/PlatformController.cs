@@ -15,9 +15,15 @@ public record PlatformAdminAccount(
 public record PlatformClinic(
     Guid TenantId, string Slug, string ClinicName, DateTime CreatedAt, bool IsActive,
     DateTime? LicenseExpiresOn, int DaysRemaining, string LicenseStatus,
-    IReadOnlyList<PlatformAdminAccount> Admins);
+    IReadOnlyList<PlatformAdminAccount> Admins, bool WhatsAppEnabled);
 
 public record SetLicenseRequest(DateTime? ExpiresOn);
+
+public record SetWhatsAppRequest(bool Enabled);
+
+/// <summary>How this installation sends WhatsApp, for the top of the console: whether the
+/// solution-wide switch is on, what a new clinic starts with, and which way messages go.</summary>
+public record PlatformMessaging(bool SolutionWhatsAppEnabled, bool NewClinicsWhatsApp, string Transport);
 
 /// <summary>How many rows of one kind a clinic has, how many arrived inside the
 /// window, and when the last one did. A count and a date — never a row.</summary>
@@ -67,6 +73,9 @@ public record ResetPasswordResponse(string Username, string TemporaryPassword);
 public class PlatformController(
     DbContextOptions<AppDbContext> dbOptions,
     IClock clock,
+    Microsoft.Extensions.Options.IOptions<SivayaanHMS.Data.Messaging.MessagingOptions> messagingOptions,
+    Microsoft.Extensions.Options.IOptions<SivayaanHMS.Data.Messaging.SivaComOptions> sivaComOptions,
+    Microsoft.Extensions.Options.IOptions<SivayaanHMS.Data.Messaging.WhatsAppOptions> whatsAppOptions,
     ILogger<PlatformController> logger) : ControllerBase
 {
     /// <summary>Every registered clinic and its admin accounts, so support
@@ -98,7 +107,8 @@ public class PlatformController(
                     .OrderBy(u => u.Username)
                     .Select(u => new PlatformAdminAccount(
                         u.Id, u.Username, u.DisplayName, u.IsActive, u.LastLoginOn))
-                    .ToList());
+                    .ToList(),
+                t.WhatsAppEnabled);
         }).ToList());
     }
 
@@ -171,7 +181,45 @@ public class PlatformController(
 
         return Ok(new PlatformClinic(
             tenant.Id, tenant.Slug, tenant.ClinicName, tenant.CreatedAt, tenant.IsActive,
-            tenant.LicenseExpiresOn, days, status, []));
+            tenant.LicenseExpiresOn, days, status, [], tenant.WhatsAppEnabled));
+    }
+
+    /// <summary>
+    /// Turns WhatsApp messages (welcome, password-reset codes) on or off for one clinic.
+    /// Only platform support can: messages cost money each, so who gets them is the
+    /// platform's call, not the clinic's. Has effect only while Messaging:WhatsAppEnabled
+    /// is on for the whole solution.
+    /// </summary>
+    [HttpPut("clinics/{tenantId:guid}/whatsapp")]
+    public async Task<ActionResult<PlatformClinic>> SetWhatsApp(Guid tenantId, SetWhatsAppRequest request)
+    {
+        await using var db = Db(Guid.Empty);
+
+        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId);
+        if (tenant is null) return NotFound("No clinic with that id.");
+
+        tenant.WhatsAppEnabled = request.Enabled;
+        await db.SaveChangesAsync();
+
+        logger.LogWarning("Platform support turned WhatsApp messaging {State:l} for {Slug}.",
+            request.Enabled ? "ON" : "OFF", tenant.Slug);
+
+        var (status, days) = LicenseRules.Describe(tenant.LicenseExpiresOn, clock.Now.Date);
+        return Ok(new PlatformClinic(
+            tenant.Id, tenant.Slug, tenant.ClinicName, tenant.CreatedAt, tenant.IsActive,
+            tenant.LicenseExpiresOn, days, status, [], tenant.WhatsAppEnabled));
+    }
+
+    /// <summary>The solution-wide WhatsApp settings, read from configuration - changed in
+    /// appsettings, not here, because they apply to every clinic at once.</summary>
+    [HttpGet("messaging")]
+    public ActionResult<PlatformMessaging> Messaging()
+    {
+        var messaging = messagingOptions.Value;
+        var transport = sivaComOptions.Value.Enabled ? "SivaCom"
+            : whatsAppOptions.Value.IsConfigured ? "WhatsApp (direct)"
+            : "Not sent - no SivaCom and no WhatsApp settings; messages are only written to the log";
+        return Ok(new PlatformMessaging(messaging.WhatsAppEnabled, messaging.NewClinicsWhatsApp, transport));
     }
 
     /// <summary>

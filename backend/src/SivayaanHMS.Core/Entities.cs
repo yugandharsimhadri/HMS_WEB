@@ -1713,4 +1713,13 @@ public class Tenant
     /// own reckoning, not at midnight UTC.
     /// </summary>
     public DateTime? LicenseExpiresOn { get; set; }
+
+    /// <summary>
+    /// Whether this clinic is sent WhatsApp messages (welcome, password-reset codes).
+    /// Switched by platform support (EnterpriseAdmin) only, never by the clinic itself,
+    /// and only effective while Messaging:WhatsAppEnabled is on for the whole solution.
+    /// Off, no code reaches the clinic's phones, so its staff reset passwords through
+    /// their clinic admin instead.
+    /// </summary>
+    public bool WhatsAppEnabled { get; set; }
 }
