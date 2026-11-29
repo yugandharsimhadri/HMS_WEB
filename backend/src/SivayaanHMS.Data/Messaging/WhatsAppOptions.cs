@@ -32,6 +32,21 @@ public class WhatsAppOptions
     public string WelcomeTemplate { get; set; } = "hms_welcome";
     public string ResetCodeTemplate { get; set; } = "hms_password_reset";
 
+    /// <summary>The appointment-reminder template: "Hello {{name}}, This is regarding
+    /// your {{msg1}} for {{msg2}} Thank you, Sivayaan Technologies."</summary>
+    public string ReminderTemplate { get; set; } = "reminder";
+
+    /// <summary>
+    /// Comma-separated, for a template approved with named placeholders
+    /// ({{name}}) rather than numbered ones ({{1}}): Meta refuses a named
+    /// template whose values arrive without their names. In the order the
+    /// values are sent. Empty means numbered.
+    /// </summary>
+    public string ReminderParameterNames { get; set; } = "name,msg1,msg2";
+
+    public IReadOnlyList<string> ReminderNames() =>
+        ReminderParameterNames.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
     /// <summary>Must match the language the template was approved in, exactly
     /// — "en" and "en_US" are different templates as far as Meta is
     /// concerned, and a mismatch fails at send time.</summary>

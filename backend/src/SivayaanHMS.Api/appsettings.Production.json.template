@@ -84,7 +84,7 @@
 
   "Messaging": {
     "//": [
-      "Who gets WhatsApp messages (welcome, password-reset codes). A message goes out only when BOTH are on:",
+      "Who gets WhatsApp messages (welcome, password-reset codes, appointment reminders). A message goes out only when BOTH are on:",
       "WhatsAppEnabled    - the whole solution. true by default; false stops WhatsApp for every clinic.",
       "NewClinicsWhatsApp - what a newly registered clinic starts with. false by default.",
       "Each clinic is then switched on or off by platform support in the platform console (Clinics & licences).",
@@ -120,12 +120,17 @@
       "AccessToken        - the PERMANENT system-user token, not the 24-hour one the dashboard shows first.",
       "PhoneNumberId      - from WhatsApp > API Setup. A long number, not the phone number.",
       "DefaultCountryCode - prepended to a bare national number. Empty means never guess, and refuse instead.",
-      "LanguageCode       - must match the approved template exactly; en and en_US are different templates."
+      "LanguageCode       - must match the approved template exactly; en and en_US are different templates.",
+      "ReminderTemplate   - the appointment-reminder template (Appointments > Reminders > Send WhatsApp reminder).",
+      "ReminderParameterNames - its named placeholders in order, comma-separated; empty for {{1}} {{2}} style.",
+      "With SivaCom enabled the reminder template is set in SivaCom's Applications Templates.Reminder instead."
     ],
     "AccessToken": "",
     "PhoneNumberId": "",
     "WelcomeTemplate": "hms_welcome",
     "ResetCodeTemplate": "hms_password_reset",
+    "ReminderTemplate": "reminder",
+    "ReminderParameterNames": "name,msg1,msg2",
     "LanguageCode": "en",
     "DefaultCountryCode": "91"
   },

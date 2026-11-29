@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -146,11 +147,21 @@ public sealed class SivaComOtpGateway(SivaComClient client, IOptions<SivaComOpti
 /// </summary>
 public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMessageSender> logger) : IMessageSender
 {
+    /// <summary>SivaCom's limit per request on <c>/api/v1/messages/reminders</c>.</summary>
+    public const int ReminderBatchSize = 100;
+
     public async Task<bool> SendAsync(string phone, OutboundMessage message, CancellationToken ct = default)
     {
+        if (message.Purpose == MessagePurpose.Reminder)
+        {
+            var reminderRef = "reminder-" + Convert.ToHexStringLower(
+                SHA256.HashData(Encoding.UTF8.GetBytes(phone + "\n" + string.Join("\n", message.Parameters))))[..32];
+            return (await SendBatchAsync([new BatchMessage(reminderRef, phone, message)], ct))[0].Sent;
+        }
+
         if (message.Purpose != MessagePurpose.Welcome)
         {
-            logger.LogError("SivaComMessageSender was asked to send a {Purpose}; only Welcome goes this way.", message.Purpose);
+            logger.LogError("SivaComMessageSender was asked to send a {Purpose}; only Welcome and Reminder go this way.", message.Purpose);
             return false;
         }
 
@@ -168,5 +179,65 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Reminders go to SivaCom 100 to a request, which it counts once against
+    /// its per-minute limit; anything else falls back to one call each. Each
+    /// item's reference is its idempotency key at SivaCom, so pressing the
+    /// button again after a timeout sends nothing twice.
+    /// </summary>
+    public async Task<IReadOnlyList<BatchMessageResult>> SendBatchAsync(IReadOnlyList<BatchMessage> messages, CancellationToken ct = default)
+    {
+        var results = new List<BatchMessageResult>(messages.Count);
+
+        foreach (var other in messages.Where(m => m.Message.Purpose != MessagePurpose.Reminder))
+            results.Add(new(other.Reference, await SendAsync(other.Phone, other.Message, ct)));
+
+        foreach (var chunk in messages.Where(m => m.Message.Purpose == MessagePurpose.Reminder).Chunk(ReminderBatchSize))
+        {
+            var r = await client.PostAsync("/api/v1/messages/reminders", new
+            {
+                items = chunk.Select(m => new { clientReference = m.Reference, phone = m.Phone, parameters = m.Message.Parameters }).ToArray(),
+            }, ct);
+
+            if (r.Status != "QUEUED")
+            {
+                var why = r.Status switch
+                {
+                    "RATE_LIMITED" => "SivaCom is busy - try again in a minute.",
+                    "TEMPORARY_ERROR" => "SivaCom could not be reached - try again shortly.",
+                    _ => r.Str("message") ?? $"SivaCom refused the batch ({r.Status}).",
+                };
+                logger.LogWarning("SivaCom did not take a batch of {Count} reminder(s): {Status} - {Why}", chunk.Length, r.Status, why);
+                results.AddRange(chunk.Select(m => new BatchMessageResult(m.Reference, false, why)));
+                continue;
+            }
+
+            var answers = new Dictionary<string, (bool Success, string? Message)>();
+            if (r.Body.ValueKind == JsonValueKind.Object && r.Body.TryGetProperty("results", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in list.EnumerateArray())
+                {
+                    var reference = item.TryGetProperty("clientReference", out var c) ? c.GetString() ?? "" : "";
+                    var success = item.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
+                    var message = item.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
+                    answers[reference] = (success, message);
+                }
+            }
+
+            foreach (var m in chunk)
+            {
+                var (success, message) = answers.TryGetValue(m.Reference, out var a) ? a : (false, "SivaCom gave no answer for this one.");
+                results.Add(new(m.Reference, success, success ? null : message));
+            }
+
+            logger.LogInformation("SivaCom queued {Queued} of {Count} reminder(s).",
+                chunk.Count(m => answers.TryGetValue(m.Reference, out var a) && a.Success), chunk.Length);
+        }
+
+        // In the order asked, whatever order the purposes were handled in.
+        var byReference = results.ToDictionary(r => r.Reference);
+        return messages.Select(m => byReference[m.Reference]).ToList();
     }
 }

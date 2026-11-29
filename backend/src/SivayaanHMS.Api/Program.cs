@@ -97,6 +97,7 @@ builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<OpdService>();
 builder.Services.AddScoped<PharmacyService>();
 builder.Services.AddScoped<AppointmentsService>();
+builder.Services.AddScoped<SivayaanHMS.Data.Messaging.WhatsAppReminders>();
 builder.Services.AddScoped<PediatricsService>();
 builder.Services.AddScoped<DentistService>();
 builder.Services.AddScoped<DiagnosticsService>();

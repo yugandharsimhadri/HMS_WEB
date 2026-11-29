@@ -10,7 +10,18 @@ public enum MessagePurpose
 {
     Welcome,
     PasswordResetCode,
+
+    /// <summary>An appointment or follow-up reminder, sent from the Reminders screen.</summary>
+    Reminder,
 }
+
+/// <summary>One message of a batch. <paramref name="Reference"/> is the caller's
+/// idempotency key: the same reference sent twice is one message.</summary>
+public sealed record BatchMessage(string Reference, string Phone, OutboundMessage Message);
+
+/// <param name="Sent">Handed to the transport, not necessarily delivered.</param>
+/// <param name="Error">Why not, worded for the person who pressed the button.</param>
+public sealed record BatchMessageResult(string Reference, bool Sent, string? Error = null);
 
 /// <summary>
 /// One message to one phone, in both the forms a transport might want it.
@@ -49,6 +60,23 @@ public interface IMessageSender
     /// observe: telling them a message failed tells them the account exists.
     /// </returns>
     Task<bool> SendAsync(string phone, OutboundMessage message, CancellationToken ct = default);
+
+    /// <summary>
+    /// Several messages at once, each with its own result. By default one
+    /// <see cref="SendAsync"/> per message; SivaCom takes the whole batch in
+    /// one request. Unlike a reset code, the result is shown to the signed-in
+    /// staff member who sent it, so it may say what went wrong.
+    /// </summary>
+    async Task<IReadOnlyList<BatchMessageResult>> SendBatchAsync(IReadOnlyList<BatchMessage> messages, CancellationToken ct = default)
+    {
+        var results = new List<BatchMessageResult>(messages.Count);
+        foreach (var m in messages)
+        {
+            var sent = await SendAsync(m.Phone, m.Message, ct);
+            results.Add(new(m.Reference, sent, sent ? null : "WhatsApp did not accept it (the messages log says why)."));
+        }
+        return results;
+    }
 }
 
 /// <summary>

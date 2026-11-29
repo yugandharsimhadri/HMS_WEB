@@ -566,6 +566,33 @@ export interface ReminderItem {
   description: string;
   isReminded: boolean;
   statusLabel: string;
+  doctorName: string | null;
+  remindedVia: 'OnScreen' | 'Whatsapp' | 'Email' | null;
+  remindedOn: string | null;
+}
+
+/** GET /api/appointments/reminders/whatsapp — can the WhatsApp button send for this clinic? */
+export interface WhatsAppReminderStatus {
+  available: boolean;
+  reason: string | null;
+  template: string;
+  /** No SivaCom and no WhatsApp settings on the server: messages only go to its log. */
+  logOnly: boolean;
+}
+
+export interface ReminderSendResult {
+  sourceKind: ReminderSourceKind;
+  sourceId: string;
+  patientName: string;
+  outcome: 'sent' | 'alreadySent' | 'noPhone' | 'failed' | 'notFound';
+  message: string | null;
+}
+
+export interface ReminderSendSummary {
+  sent: number;
+  skipped: number;
+  failed: number;
+  results: ReminderSendResult[];
 }
 
 export interface CheckInResult {

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using SivayaanHMS.Data.Messaging;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -26,6 +27,8 @@ public record CancelAppointmentRequest(string Reason);
 /// appointment's time when the user leaves the field blank, so the decision
 /// is made where the original is on screen rather than here.</summary>
 public record RescheduleAppointmentRequest(DateTime ScheduledOn, int? DurationMinutes);
+
+public record SendWhatsAppRemindersRequest(IReadOnlyList<ReminderPick> Items);
 
 public record ToggleReminderRequest(
     ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, bool IsReminded);
@@ -212,6 +215,33 @@ public class AppointmentsController(
                 User.Identity?.Name);
 
         return NoContent();
+    }
+
+    /// <summary>Whether the WhatsApp reminder button can send for this clinic,
+    /// and if not why — so the screen can say so before anyone ticks rows.</summary>
+    [HttpGet("reminders/whatsapp")]
+    public async Task<ActionResult<WhatsAppReminderStatus>> WhatsAppReminderStatus(
+        [FromServices] WhatsAppReminders reminders)
+        => Ok(await reminders.StatusAsync());
+
+    /// <summary>
+    /// Sends the WhatsApp reminder template to every ticked row at once and
+    /// marks each one sent reminded (channel WhatsApp). Only the row keys come
+    /// from the browser; name, phone and time are read from the clinic's own
+    /// records. 200 with a result per row, whatever happened to each.
+    /// </summary>
+    [HttpPost("reminders/whatsapp")]
+    public async Task<ActionResult<ReminderSendSummary>> SendWhatsAppReminders(
+        SendWhatsAppRemindersRequest request, [FromServices] WhatsAppReminders reminders, CancellationToken ct)
+    {
+        try
+        {
+            return Ok(await reminders.SendAsync(request.Items ?? [], User.Identity?.Name, ct));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
+        }
     }
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

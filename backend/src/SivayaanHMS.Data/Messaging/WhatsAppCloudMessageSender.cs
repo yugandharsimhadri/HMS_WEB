@@ -36,9 +36,12 @@ public sealed class WhatsAppCloudMessageSender(
             return false;
         }
 
-        var template = message.Purpose == MessagePurpose.Welcome
-            ? _options.WelcomeTemplate
-            : _options.ResetCodeTemplate;
+        var template = message.Purpose switch
+        {
+            MessagePurpose.Welcome => _options.WelcomeTemplate,
+            MessagePurpose.Reminder => _options.ReminderTemplate,
+            _ => _options.ResetCodeTemplate,
+        };
 
         var payload = new
         {
@@ -54,9 +57,7 @@ public sealed class WhatsAppCloudMessageSender(
                     new
                     {
                         type = "body",
-                        parameters = message.Parameters
-                            .Select(p => new { type = "text", text = p })
-                            .ToArray(),
+                        parameters = BodyParameters(message),
                     },
                 },
             },
@@ -130,6 +131,16 @@ public sealed class WhatsAppCloudMessageSender(
             normalised = cc + normalised;
 
         return normalised.Length is >= 10 and <= 15;
+    }
+
+    /// <summary>Numbered unless this is a reminder and the reminder template has
+    /// named placeholders, in which case each value travels with its name.</summary>
+    public object[] BodyParameters(OutboundMessage message)
+    {
+        var names = message.Purpose == MessagePurpose.Reminder ? _options.ReminderNames() : [];
+        return names.Count == message.Parameters.Count && names.Count > 0
+            ? message.Parameters.Select((p, i) => (object)new { type = "text", parameter_name = names[i], text = p }).ToArray()
+            : message.Parameters.Select(p => (object)new { type = "text", text = p }).ToArray();
     }
 
     private static string Truncate(string s) => s.Length <= 400 ? s : s[..400] + "…";

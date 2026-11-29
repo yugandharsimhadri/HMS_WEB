@@ -1703,3 +1703,10 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 /* Platform console: the solution-wide WhatsApp state above the clinic table. */
 .whatsapp-summary { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--c-accent); }
 .whatsapp-summary.off { border-left-color: var(--c-crit, #b42318); }
+
+/* Reminders: the WhatsApp send bar and what came back. */
+.whatsapp-bar { margin: 8px 0; flex-wrap: wrap; }
+.whatsapp-result { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; border-left: 3px solid var(--c-ok); }
+.whatsapp-result ul { margin: 0; padding-left: 18px; color: var(--c-text-2); }
+.whatsapp-result li.failed { color: var(--c-crit); }
+.badge.whatsapp { background: var(--c-ok-weak); color: var(--c-ok); }

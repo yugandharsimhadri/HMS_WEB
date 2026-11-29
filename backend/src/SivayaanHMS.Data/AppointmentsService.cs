@@ -29,8 +29,19 @@ public class ReminderItem
     /// mistaken mark back off.</summary>
     public bool IsReminded { get; init; }
 
+    /// <summary>The doctor the appointment or the follow-up visit is with, for
+    /// the WhatsApp wording. Null only for data written before doctors were required.</summary>
+    public string? DoctorName { get; init; }
+
+    /// <summary>How and when it was reminded, when it has been: on screen
+    /// (marked by hand) or by WhatsApp.</summary>
+    public ReminderChannel? RemindedVia { get; init; }
+    public DateTime? RemindedOn { get; init; }
+
     /// <summary>What the status badge on the Reminders grid reads.</summary>
-    public string StatusLabel => IsReminded ? "Reminded" : "Not reminded";
+    public string StatusLabel => !IsReminded ? "Not reminded"
+        : RemindedVia == ReminderChannel.Whatsapp ? "WhatsApp sent"
+        : "Reminded";
 }
 
 /// <summary>
@@ -248,9 +259,13 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
 
         var actioned = await db.ReminderLogs.AsNoTracking()
             .Where(r => r.ActionedOn != null)
-            .Select(r => new { r.SourceKind, r.SourceId })
+            .Select(r => new { r.SourceKind, r.SourceId, r.Channel, ActionedOn = r.ActionedOn!.Value })
             .ToListAsync();
-        var isActioned = actioned.Select(a => (a.SourceKind, a.SourceId)).ToHashSet();
+        // The latest per source, should a source ever carry two.
+        var log = actioned
+            .GroupBy(a => (a.SourceKind, a.SourceId))
+            .ToDictionary(g => g.Key, g => g.MaxBy(a => a.ActionedOn)!);
+        var isActioned = log.Keys.ToHashSet();
 
         var items = new List<ReminderItem>();
 
@@ -266,6 +281,7 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 v.PatientId,
                 PatientName = v.Patient.Name,
                 PatientPhone = v.Patient.Phone,
+                DoctorName = v.Doctor.Name,
                 FollowUpOn = v.FollowUpOn!.Value
             })
             .ToListAsync();
@@ -280,7 +296,10 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 PatientPhone = v.PatientPhone,
                 DueOn = v.FollowUpOn,
                 Description = $"Follow-up for {v.PatientName}",
-                IsReminded = isActioned.Contains((ReminderSourceKind.FollowUp, v.Id))
+                DoctorName = v.DoctorName,
+                IsReminded = isActioned.Contains((ReminderSourceKind.FollowUp, v.Id)),
+                RemindedVia = log.GetValueOrDefault((ReminderSourceKind.FollowUp, v.Id))?.Channel,
+                RemindedOn = log.GetValueOrDefault((ReminderSourceKind.FollowUp, v.Id))?.ActionedOn,
             }));
 
         // Same floor, same projection. An appointment still sitting
@@ -304,7 +323,10 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 PatientPhone = a.PatientPhone,
                 DueOn = a.ScheduledOn,
                 Description = $"Appointment with {a.DoctorName} at {a.ScheduledOn:HH:mm}",
-                IsReminded = isActioned.Contains((ReminderSourceKind.Appointment, a.Id))
+                DoctorName = a.DoctorName,
+                IsReminded = isActioned.Contains((ReminderSourceKind.Appointment, a.Id)),
+                RemindedVia = log.GetValueOrDefault((ReminderSourceKind.Appointment, a.Id))?.Channel,
+                RemindedOn = log.GetValueOrDefault((ReminderSourceKind.Appointment, a.Id))?.ActionedOn,
             }));
 
         return items.OrderBy(i => i.IsReminded).ThenBy(i => i.DueOn).ToList();
@@ -332,6 +354,36 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
 
         log.ActionedOn = clock.Now;
         log.ActionedBy = actionedBy;
+
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Records that these reminders went out on WhatsApp, now. One row per
+    /// source, as on screen: a reminder already marked by hand becomes a
+    /// WhatsApp one rather than gaining a second row the toggle would not undo.
+    /// </summary>
+    public async Task MarkRemindedByWhatsAppAsync(IReadOnlyCollection<ReminderItem> sent, string? actionedBy)
+    {
+        if (sent.Count == 0) return;
+        await using var db = await factory.CreateDbContextAsync();
+
+        var ids = sent.Select(s => s.SourceId).ToList();
+        var existing = await db.ReminderLogs.Where(r => ids.Contains(r.SourceId)).ToListAsync();
+
+        foreach (var item in sent)
+        {
+            var row = existing.FirstOrDefault(r => r.SourceKind == item.SourceKind && r.SourceId == item.SourceId);
+            if (row is null)
+            {
+                row = new ReminderLog { SourceKind = item.SourceKind, SourceId = item.SourceId, PatientId = item.PatientId, DueOn = item.DueOn };
+                db.ReminderLogs.Add(row);
+                existing.Add(row);
+            }
+            row.Channel = ReminderChannel.Whatsapp;
+            row.ActionedOn = clock.Now;
+            row.ActionedBy = actionedBy;
+        }
 
         await db.SaveChangesAsync();
     }

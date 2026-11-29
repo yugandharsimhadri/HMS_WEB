@@ -90,6 +90,41 @@ category, or about a template that looks promotional.
 > already sends the Authentication shape (code as body parameter and button
 > parameter).
 
+### The reminder template
+
+The **Send WhatsApp reminder** button on Appointments → Reminders uses a
+third template, Utility, with **named** placeholders. Name `reminder`, body:
+
+```
+Hello {{name}},
+This is regarding your {{msg1}} for {{msg2}}
+Thank you, Sivayaan Technologies.
+```
+
+| Placeholder | Appointment | Follow-up |
+|---|---|---|
+| `{{name}}` | patient name | patient name |
+| `{{msg1}}` | `appointment with Dr. Priya Nair at Sunrise Clinic` | `follow-up visit with Dr. Priya Nair at Sunrise Clinic` |
+| `{{msg2}}` | `Mon, 30 Nov 2026 at 10:30 AM.` | `Mon, 30 Nov 2026.` |
+
+Named placeholders must be sent with their names, so the configuration lists
+them (`ReminderParameterNames`, below; with SivaCom, `Templates.Reminder` in
+SivaCom's file). The clinic name is the one in Settings → Clinic, or the
+registered name until that is filled in.
+
+How the button behaves:
+
+- Tick rows (or **Tick all not reminded**) and press it once: every ticked
+  patient is sent the template in one go. Through SivaCom that is one request
+  per 100 patients.
+- Each row gets its own answer — sent, no phone number, already sent today,
+  or failed with the reason — and every row sent is marked **WhatsApp sent**
+  with the time.
+- A patient is not messaged twice for the same reminder on the same day,
+  however often the button is pressed.
+- It sends only when WhatsApp is on for the solution and for the clinic
+  (platform console). Otherwise the button is greyed out with the reason.
+
 ## 4 · Configuration
 
 `appsettings.Local.json` on a developer machine, `appsettings.Production.json`
@@ -103,6 +138,8 @@ messages as your business:
     "PhoneNumberId": "123456789012345",
     "WelcomeTemplate": "hms_welcome",
     "ResetCodeTemplate": "hms_password_reset",
+    "ReminderTemplate": "reminder",
+    "ReminderParameterNames": "name,msg1,msg2",
     "LanguageCode": "en",
     "DefaultCountryCode": "91"
   }
