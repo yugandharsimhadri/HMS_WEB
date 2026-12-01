@@ -6,6 +6,7 @@ import type { CatalogueEntry, Visit } from '../api/types';
 import { DOSE_OPTIONS, describePacks, unitsForCourse } from '../clinical/doseMath';
 import { medicineDisplayName } from '../pharmacy/packing';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { useHotkey } from '../shell/hotkeys';
 
 interface RxLine {
@@ -410,6 +411,7 @@ export function ConsultationPage() {
           <button type="button" className="primary" onClick={save} disabled={saving}>Save</button>
           <button type="button" onClick={complete} disabled={saving}>Complete</button>
           <button type="button" className="ghost" onClick={print}>Save &amp; print</button>
+          <WhatsAppSendButton kind="Prescription" id={visitId} label="Save & send on WhatsApp" prepare={() => persist(false)} />
           {inpatientEnabled && (
             <button type="button" className="ghost" onClick={() => navigate(`/ip?${new URLSearchParams({
               admit: '1', patientNo: visit.patient.patientNo, doctor: visit.doctorId, visit: visit.id, reason: diagnosis.trim(),

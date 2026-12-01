@@ -36,12 +36,25 @@ public sealed class WhatsAppCloudMessageSender(
             return false;
         }
 
-        var template = message.Purpose switch
+        var template = _options.TemplateFor(message.Purpose);
+
+        var components = new List<object>();
+
+        // A bill or prescription: the PDF goes to WhatsApp's media store first
+        // and the template's document header names it by id - never a public
+        // link to a patient's document.
+        if (message.Document is { } document)
         {
-            MessagePurpose.Welcome => _options.WelcomeTemplate,
-            MessagePurpose.Reminder => _options.ReminderTemplate,
-            _ => _options.ResetCodeTemplate,
-        };
+            var mediaId = await UploadAsync(message, document, ct);
+            if (mediaId is null) return false;
+            components.Add(new
+            {
+                type = "header",
+                parameters = new object[] { new { type = "document", document = new { id = mediaId, filename = document.FileName } } },
+            });
+        }
+
+        components.Add(new { type = "body", parameters = BodyParameters(message) });
 
         var payload = new
         {
@@ -52,14 +65,7 @@ public sealed class WhatsAppCloudMessageSender(
             {
                 name = template,
                 language = new { code = _options.LanguageCode },
-                components = new object[]
-                {
-                    new
-                    {
-                        type = "body",
-                        parameters = BodyParameters(message),
-                    },
-                },
+                components,
             },
         };
 
@@ -133,11 +139,48 @@ public sealed class WhatsAppCloudMessageSender(
         return normalised.Length is >= 10 and <= 15;
     }
 
-    /// <summary>Numbered unless this is a reminder and the reminder template has
-    /// named placeholders, in which case each value travels with its name.</summary>
+    /// <summary>POST /{phone-number-id}/media. Null, logged, when WhatsApp refuses or cannot be reached.</summary>
+    private async Task<string?> UploadAsync(OutboundMessage message, MessageDocument document, CancellationToken ct)
+    {
+        var url = $"https://graph.facebook.com/{_options.ApiVersion}/{_options.PhoneNumberId}/media";
+        try
+        {
+            using var form = new MultipartFormDataContent
+            {
+                { new StringContent("whatsapp"), "messaging_product" },
+                { new StringContent("application/pdf"), "type" },
+            };
+            var file = new ByteArrayContent(document.Content);
+            file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+            form.Add(file, "file", document.FileName);
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = form };
+            request.Headers.Authorization = new("Bearer", _options.AccessToken);
+            using var response = await http.SendAsync(request, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+
+            if (response.IsSuccessStatusCode)
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(body);
+                if (json.RootElement.TryGetProperty("id", out var id) && id.GetString() is { Length: > 0 } mediaId) return mediaId;
+            }
+
+            logger.LogError("WhatsApp refused the PDF for a {Purpose} message ({Status}). Response: {Body}",
+                message.Purpose, (int)response.StatusCode, Truncate(body));
+            return null;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not upload the PDF for a {Purpose} message to WhatsApp.", message.Purpose);
+            return null;
+        }
+    }
+
+    /// <summary>Numbered unless this purpose's template has named placeholders
+    /// (reminder, bill, prescription), in which case each value travels with its name.</summary>
     public object[] BodyParameters(OutboundMessage message)
     {
-        var names = message.Purpose == MessagePurpose.Reminder ? _options.ReminderNames() : [];
+        var names = _options.NamesFor(message.Purpose);
         return names.Count == message.Parameters.Count && names.Count > 0
             ? message.Parameters.Select((p, i) => (object)new { type = "text", parameter_name = names[i], text = p }).ToArray()
             : message.Parameters.Select(p => (object)new { type = "text", text = p }).ToArray();

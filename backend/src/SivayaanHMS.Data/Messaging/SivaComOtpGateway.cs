@@ -159,27 +159,56 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
             return (await SendBatchAsync([new BatchMessage(reminderRef, phone, message)], ct))[0].Sent;
         }
 
-        if (message.Purpose != MessagePurpose.Welcome)
-        {
-            logger.LogError("SivaComMessageSender was asked to send a {Purpose}; only Welcome and Reminder go this way.", message.Purpose);
-            return false;
-        }
-
         // Derived from the content, so a retried registration does not send
         // the same welcome twice.
-        var reference = "welcome-" + Convert.ToHexStringLower(
+        var reference = message.Purpose.ToString().ToLowerInvariant() + "-" + Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(phone + "\n" + string.Join("\n", message.Parameters))))[..32];
 
-        var r = await client.PostAsync("/api/v1/messages/welcome",
-            new { clientReference = reference, phone, parameters = message.Parameters }, ct);
-
-        if (r.Status != "QUEUED")
-        {
-            logger.LogWarning("SivaCom did not queue a welcome message: {Status}.", r.Status);
-            return false;
-        }
-        return true;
+        return (await SendOneAsync(new BatchMessage(reference, phone, message), ct)).Sent;
     }
+
+    /// <summary>
+    /// One welcome, general message, bill or prescription - each to its own
+    /// SivaCom endpoint, with SivaCom's reason when it is not queued. A bill
+    /// or prescription carries its PDF (base64) to /messages/documents.
+    /// </summary>
+    private async Task<BatchMessageResult> SendOneAsync(BatchMessage m, CancellationToken ct)
+    {
+        var (path, body) = m.Message.Purpose switch
+        {
+            MessagePurpose.Welcome => ("/api/v1/messages/welcome",
+                (object)new { clientReference = m.Reference, phone = m.Phone, parameters = m.Message.Parameters }),
+            MessagePurpose.Common => ("/api/v1/messages/common",
+                new { clientReference = m.Reference, phone = m.Phone, parameters = m.Message.Parameters }),
+            MessagePurpose.Bill or MessagePurpose.Prescription when m.Message.Document is { } d => ("/api/v1/messages/documents",
+                new
+                {
+                    purpose = m.Message.Purpose.ToString(), clientReference = m.Reference, phone = m.Phone,
+                    parameters = m.Message.Parameters, fileName = d.FileName, contentBase64 = Convert.ToBase64String(d.Content),
+                }),
+            _ => ((string?)null, (object?)null),
+        };
+
+        if (path is null)
+        {
+            logger.LogError("SivaComMessageSender cannot send a {Purpose} this way (a bill or prescription needs its PDF).", m.Message.Purpose);
+            return new(m.Reference, false, "This message cannot be sent through SivaCom.");
+        }
+
+        var r = await client.PostAsync(path, body!, ct);
+        if (r.Status == "QUEUED") return new(m.Reference, true, null, r.Str("messageId"));
+
+        var why = Why(r);
+        logger.LogWarning("SivaCom did not queue a {Purpose} message: {Status} - {Why}", m.Message.Purpose, r.Status, why);
+        return new(m.Reference, false, why);
+    }
+
+    private static string Why(SivaComResponse r) => r.Status switch
+    {
+        "RATE_LIMITED" => "SivaCom is busy - try again in a minute.",
+        "TEMPORARY_ERROR" => "SivaCom could not be reached - try again shortly.",
+        _ => r.Str("message") ?? $"SivaCom refused it ({r.Status}).",
+    };
 
     /// <summary>
     /// Reminders go to SivaCom 100 to a request, which it counts once against
@@ -192,7 +221,7 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
         var results = new List<BatchMessageResult>(messages.Count);
 
         foreach (var other in messages.Where(m => m.Message.Purpose != MessagePurpose.Reminder))
-            results.Add(new(other.Reference, await SendAsync(other.Phone, other.Message, ct)));
+            results.Add(await SendOneAsync(other, ct));
 
         foreach (var chunk in messages.Where(m => m.Message.Purpose == MessagePurpose.Reminder).Chunk(ReminderBatchSize))
         {
@@ -203,18 +232,13 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
 
             if (r.Status != "QUEUED")
             {
-                var why = r.Status switch
-                {
-                    "RATE_LIMITED" => "SivaCom is busy - try again in a minute.",
-                    "TEMPORARY_ERROR" => "SivaCom could not be reached - try again shortly.",
-                    _ => r.Str("message") ?? $"SivaCom refused the batch ({r.Status}).",
-                };
+                var why = Why(r);
                 logger.LogWarning("SivaCom did not take a batch of {Count} reminder(s): {Status} - {Why}", chunk.Length, r.Status, why);
                 results.AddRange(chunk.Select(m => new BatchMessageResult(m.Reference, false, why)));
                 continue;
             }
 
-            var answers = new Dictionary<string, (bool Success, string? Message)>();
+            var answers = new Dictionary<string, (bool Success, string? Message, string? MessageId)>();
             if (r.Body.ValueKind == JsonValueKind.Object && r.Body.TryGetProperty("results", out var list) && list.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in list.EnumerateArray())
@@ -222,14 +246,15 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
                     var reference = item.TryGetProperty("clientReference", out var c) ? c.GetString() ?? "" : "";
                     var success = item.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
                     var message = item.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
-                    answers[reference] = (success, message);
+                    var id = item.TryGetProperty("messageId", out var mid) && mid.ValueKind == JsonValueKind.String ? mid.GetString() : null;
+                    answers[reference] = (success, message, id);
                 }
             }
 
             foreach (var m in chunk)
             {
-                var (success, message) = answers.TryGetValue(m.Reference, out var a) ? a : (false, "SivaCom gave no answer for this one.");
-                results.Add(new(m.Reference, success, success ? null : message));
+                var (success, message, id) = answers.TryGetValue(m.Reference, out var a) ? a : (false, "SivaCom gave no answer for this one.", null);
+                results.Add(new(m.Reference, success, success ? null : message, id));
             }
 
             logger.LogInformation("SivaCom queued {Queued} of {Count} reminder(s).",

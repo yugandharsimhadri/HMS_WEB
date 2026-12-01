@@ -17,6 +17,7 @@ import { GrowthChart } from '../pediatrics/GrowthChart';
 import { RecordGrowthDialog, type GrowthDraft } from '../pediatrics/RecordGrowthDialog';
 import { RecordVaccinationDialog, type VaccinationDraft } from '../pediatrics/RecordVaccinationDialog';
 import { PatientPicker } from '../shell/PatientPicker';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
@@ -107,6 +108,8 @@ export function PediatricsPage() {
   const [recordingGrowth, setRecordingGrowth] = useState(false);
 
   const [status, setStatus] = useState('');
+  // The procedure bill just saved - the form clears, so its WhatsApp button lives by the status line.
+  const [lastBillId, setLastBillId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -140,6 +143,7 @@ export function PediatricsPage() {
 
   const selectPatient = useCallback((p: Patient) => {
     setPatient(p);
+    setLastBillId(null);
     setError(null);
     // Whatever metric was showing for the last child may not exist for this
     // one; weight is the reading most likely on file, so it beats landing
@@ -225,6 +229,7 @@ export function PediatricsPage() {
     ]);
     setRecordingVaccine(false);
     setPreselectVaccineId(null);
+    setLastBillId(null);
     setStatus(
       `${draft.vaccine.name} added to the bill at ₹${draft.price.toFixed(2)} — recorded once the bill is saved.`,
     );
@@ -280,6 +285,7 @@ export function PediatricsPage() {
       // not pass quietly — the card is now short a dose the bill charged for.
       if (result.warning) setError(result.warning);
 
+      setLastBillId(result.id);
       if (print) await openPdf(`/api/print/procedure-bill/${result.id}`);
 
       newBill();
@@ -302,6 +308,7 @@ export function PediatricsPage() {
         headCircumferenceCm: draft.headCircumferenceCm,
       });
       setRecordingGrowth(false);
+      setLastBillId(null);
       setStatus('Measurement recorded.');
       await loadPatientData(patient.id);
     } catch (err) {
@@ -398,7 +405,7 @@ export function PediatricsPage() {
       </div>
 
       {error && <p className="auth-error">{error}</p>}
-      {status && <p className="hint status-line">{status}</p>}
+      {status && <p className="hint status-line">{status} {lastBillId && <WhatsAppSendButton kind="ProcedureBill" id={lastBillId} />}</p>}
 
       {tab === 'growth' && (
         <>

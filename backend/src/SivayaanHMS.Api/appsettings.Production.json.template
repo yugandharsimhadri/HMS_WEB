@@ -84,11 +84,13 @@
 
   "Messaging": {
     "//": [
-      "Who gets WhatsApp messages (welcome, password-reset codes, appointment reminders). A message goes out only when BOTH are on:",
+      "Who gets WhatsApp messages (welcome, reset codes, reminders, bills, prescriptions, general messages). A message goes out only when BOTH are on:",
       "WhatsAppEnabled    - the whole solution. true by default; false stops WhatsApp for every clinic.",
       "NewClinicsWhatsApp - what a newly registered clinic starts with. false by default.",
       "Each clinic is then switched on or off by platform support in the platform console (Clinics & licences).",
       "A clinic with WhatsApp off gets no reset codes: its staff ask their clinic admin to reset a password.",
+      "With WhatsApp on, the clinic then chooses in Settings > Features: bills, prescriptions and reminders on WhatsApp (each off until chosen).",
+      "SivaCom:TimeoutSeconds also covers sending a bill or prescription PDF; raise it if PDFs time out on a slow line."
       "How messages are sent (SivaCom, WhatsApp directly, or only the log) is the SivaCom and WhatsApp sections below."
     ],
     "WhatsAppEnabled": true,
@@ -121,9 +123,11 @@
       "PhoneNumberId      - from WhatsApp > API Setup. A long number, not the phone number.",
       "DefaultCountryCode - prepended to a bare national number. Empty means never guess, and refuse instead.",
       "LanguageCode       - must match the approved template exactly; en and en_US are different templates.",
-      "ReminderTemplate   - the appointment-reminder template (Appointments > Reminders > Send WhatsApp reminder).",
-      "ReminderParameterNames - its named placeholders in order, comma-separated; empty for {{1}} {{2}} style.",
-      "With SivaCom enabled the reminder template is set in SivaCom's Applications Templates.Reminder instead."
+      "ReminderTemplate   - the reminder template (Appointments > Reminders > Send WhatsApp reminder).",
+      "CommonTemplate     - the general name-and-message template (Patients > WhatsApp message). Numbered {{1}} {{2}}.",
+      "BillTemplate, PrescriptionTemplate - templates with a Document header; the bill or prescription PDF goes there.",
+      "...ParameterNames  - a template's named placeholders in order, comma-separated; empty for {{1}} {{2}} style.",
+      "With SivaCom enabled these templates are set in SivaCom's Applications Templates instead, and this section is unused."
     ],
     "AccessToken": "",
     "PhoneNumberId": "",
@@ -131,6 +135,11 @@
     "ResetCodeTemplate": "hms_password_reset",
     "ReminderTemplate": "reminder",
     "ReminderParameterNames": "name,msg1,msg2",
+    "CommonTemplate": "common",
+    "BillTemplate": "bill",
+    "BillParameterNames": "name",
+    "PrescriptionTemplate": "prescription",
+    "PrescriptionParameterNames": "name",
     "LanguageCode": "en",
     "DefaultCountryCode": "91"
   },

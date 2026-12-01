@@ -278,6 +278,18 @@ public class GeneralSettings
     /// admitted patient's bill on their IP bill instead of taking payment - the counter still chooses per bill.</summary>
     public bool IpLinkedBilling { get; set; }
 
+    /// <summary>
+    /// What this clinic sends on WhatsApp, each off until the clinic opts in.
+    /// They only take effect while platform support has WhatsApp switched on
+    /// for the clinic (the platform console) - each message costs money.
+    ///   Bills         - a "Send on WhatsApp" button beside every bill and receipt print.
+    ///   Prescriptions - the same beside the prescription print.
+    ///   Reminders     - the "Send WhatsApp reminder" button on Appointments > Reminders.
+    /// </summary>
+    public bool WhatsAppBills { get; set; }
+    public bool WhatsAppPrescriptions { get; set; }
+    public bool WhatsAppReminders { get; set; }
+
 
     /// <summary>
     /// Whether at least one clinical module — OPD, Pharmacy, or any of the
@@ -377,6 +389,9 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyIpGraceHours = "inpatient.gracehours";
     private const string KeyIpAllowDischargeWithDues = "inpatient.dischargewithdues";
     private const string KeyIpLinkedBilling = "inpatient.linkedbilling";
+    private const string KeyWhatsAppBills = "whatsapp.bills";
+    private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
+    private const string KeyWhatsAppReminders = "whatsapp.reminders";
 
     public async Task<ClinicProfile> GetClinicAsync()
     {
@@ -541,7 +556,10 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             IpBedDayRule = Enum.TryParse<BedDayRule>(Get(map, KeyIpBedDayRule, ""), out var rule) ? rule : fallback.IpBedDayRule,
             IpGraceHours = int.TryParse(Get(map, KeyIpGraceHours, ""), out var grace) ? Math.Clamp(grace, 0, 12) : fallback.IpGraceHours,
             IpAllowDischargeWithDues = BoolDefault(map, KeyIpAllowDischargeWithDues, true),
-            IpLinkedBilling = BoolDefault(map, KeyIpLinkedBilling, false)
+            IpLinkedBilling = BoolDefault(map, KeyIpLinkedBilling, false),
+            WhatsAppBills = Bool(map, KeyWhatsAppBills),
+            WhatsAppPrescriptions = Bool(map, KeyWhatsAppPrescriptions),
+            WhatsAppReminders = Bool(map, KeyWhatsAppReminders),
         };
     }
 
@@ -573,6 +591,9 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyIpGraceHours, Math.Clamp(settings.IpGraceHours, 0, 12).ToString());
         await SetAsync(db, KeyIpAllowDischargeWithDues, settings.IpAllowDischargeWithDues.ToString());
         await SetAsync(db, KeyIpLinkedBilling, settings.IpLinkedBilling.ToString());
+        await SetAsync(db, KeyWhatsAppBills, settings.WhatsAppBills.ToString());
+        await SetAsync(db, KeyWhatsAppPrescriptions, settings.WhatsAppPrescriptions.ToString());
+        await SetAsync(db, KeyWhatsAppReminders, settings.WhatsAppReminders.ToString());
 
         await db.SaveChangesAsync();
     }

@@ -8,6 +8,7 @@ import type {
 } from '../api/types';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { useHotkey } from '../shell/hotkeys';
+import { WhatsAppMessageButton, WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 
 /**
@@ -116,6 +117,7 @@ export function PatientsPage() {
           <button type="button" disabled={!selected} onClick={() => selected && setEditing(selected)}>
             Edit
           </button>
+          {selected && <WhatsAppMessageButton patient={selected} />}
           <button type="button" className="primary" onClick={() => setEditing(null)}>+ New patient</button>
         </div>
       </div>
@@ -174,6 +176,7 @@ export function PatientsPage() {
                         >
                           Rx
                         </button>
+                        <WhatsAppSendButton kind="Prescription" id={v.id} label="WhatsApp Rx" />
                         {v.feeSettled && (
                           <button
                             type="button"
@@ -183,6 +186,7 @@ export function PatientsPage() {
                             {v.isReview ? 'Slip' : 'Receipt'}
                           </button>
                         )}
+                        {v.feeSettled && <WhatsAppSendButton kind="OpdReceipt" id={v.id} label={v.isReview ? 'WhatsApp slip' : 'WhatsApp receipt'} />}
                       </td>
                     </tr>
                   ))}
@@ -231,6 +235,7 @@ export function PatientsPage() {
                         >
                           Bill
                         </button>
+                        <WhatsAppSendButton kind="PharmacyBill" id={b.id} label="WhatsApp" />
                       </td>
                     </tr>
                   ))}
@@ -263,6 +268,7 @@ export function PatientsPage() {
                             >
                               Bill
                             </button>
+                            <WhatsAppSendButton kind="DiagnosticBill" id={b.id} label="WhatsApp" />
                           </td>
                         </tr>
                       ))}

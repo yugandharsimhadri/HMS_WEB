@@ -13,6 +13,7 @@ import type {
   Procedure,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
@@ -603,6 +604,7 @@ export function DentistPage() {
                           >
                             Reprint
                           </button>
+                          <WhatsAppSendButton kind="DentalReceipt" id={p.id} label="WhatsApp" />
                         </td>
                       </tr>
                     ))}

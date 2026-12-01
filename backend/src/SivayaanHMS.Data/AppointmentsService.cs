@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using SivayaanHMS.Core;
 
 namespace SivayaanHMS.Data;
@@ -32,6 +33,9 @@ public class ReminderItem
     /// <summary>The doctor the appointment or the follow-up visit is with, for
     /// the WhatsApp wording. Null only for data written before doctors were required.</summary>
     public string? DoctorName { get; init; }
+
+    /// <summary>For a vaccine-due row, the vaccine - for the WhatsApp wording.</summary>
+    public string? VaccineName { get; init; }
 
     /// <summary>How and when it was reminded, when it has been: on screen
     /// (marked by hand) or by WhatsApp.</summary>
@@ -329,7 +333,51 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 RemindedOn = log.GetValueOrDefault((ReminderSourceKind.Appointment, a.Id))?.ActionedOn,
             }));
 
+        // Vaccine doses due, when Pediatrics is on. Same window and floor; a
+        // dose is "due" until a vaccination record for it exists, so it leaves
+        // the list on its own once given. Only children with a date of birth.
+        if ((await settings.GetGeneralAsync()).PediatricsEnabled)
+        {
+            var doses = (await new PediatricsService(factory, clock, NullLogger<PediatricsService>.Instance).GetDueVaccinesAsync(leadDays))
+                .Where(d => d.DueOn >= floor)
+                .ToList();
+            var ids = doses.Select(d => d.PatientId).Distinct().ToList();
+            var phones = await db.Patients.AsNoTracking().Where(p => ids.Contains(p.Id))
+                .Select(p => new { p.Id, p.Phone }).ToDictionaryAsync(p => p.Id, p => p.Phone);
+
+            items.AddRange(doses.Select(d =>
+            {
+                var id = VaccineDueId(d.PatientId, d.VaccineId);
+                return new ReminderItem
+                {
+                    SourceKind = ReminderSourceKind.VaccineDue,
+                    SourceId = id,
+                    PatientId = d.PatientId,
+                    PatientName = d.PatientName,
+                    PatientPhone = phones.GetValueOrDefault(d.PatientId),
+                    DueOn = d.DueOn,
+                    Description = d.DoseNumber > 1 ? $"{d.VaccineName} (dose {d.DoseNumber}) vaccine due" : $"{d.VaccineName} vaccine due",
+                    VaccineName = d.VaccineName,
+                    IsReminded = isActioned.Contains((ReminderSourceKind.VaccineDue, id)),
+                    RemindedVia = log.GetValueOrDefault((ReminderSourceKind.VaccineDue, id))?.Channel,
+                    RemindedOn = log.GetValueOrDefault((ReminderSourceKind.VaccineDue, id))?.ActionedOn,
+                };
+            }));
+        }
+
         return items.OrderBy(i => i.IsReminded).ThenBy(i => i.DueOn).ToList();
+    }
+
+    /// <summary>
+    /// A due dose is computed, not stored, so it has no row id of its own for
+    /// <see cref="ReminderLog.SourceId"/>. This one is derived from the patient
+    /// and the vaccine, so it is the same on every read and the dose can be
+    /// marked reminded (or sent on WhatsApp) like any other row.
+    /// </summary>
+    public static Guid VaccineDueId(Guid patientId, Guid vaccineId)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData([.. patientId.ToByteArray(), .. vaccineId.ToByteArray()]);
+        return new Guid(hash.AsSpan(0, 16));
     }
 
     /// <summary>Marks one reminder actioned — on screen today, "sent" once

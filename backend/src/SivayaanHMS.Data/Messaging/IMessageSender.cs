@@ -11,9 +11,21 @@ public enum MessagePurpose
     Welcome,
     PasswordResetCode,
 
-    /// <summary>An appointment or follow-up reminder, sent from the Reminders screen.</summary>
+    /// <summary>An appointment, follow-up or vaccine reminder, sent from the Reminders screen.</summary>
     Reminder,
+
+    /// <summary>A general message typed by staff: the "common" template, name and message.</summary>
+    Common,
+
+    /// <summary>A bill or receipt PDF, in the "bill" template's document header.</summary>
+    Bill,
+
+    /// <summary>A prescription PDF, in the "prescription" template's document header.</summary>
+    Prescription,
 }
+
+/// <summary>A PDF for a template's document header.</summary>
+public sealed record MessageDocument(string FileName, byte[] Content);
 
 /// <summary>One message of a batch. <paramref name="Reference"/> is the caller's
 /// idempotency key: the same reference sent twice is one message.</summary>
@@ -21,7 +33,9 @@ public sealed record BatchMessage(string Reference, string Phone, OutboundMessag
 
 /// <param name="Sent">Handed to the transport, not necessarily delivered.</param>
 /// <param name="Error">Why not, worded for the person who pressed the button.</param>
-public sealed record BatchMessageResult(string Reference, bool Sent, string? Error = null);
+/// <param name="MessageId">SivaCom's id for the message, when it went through SivaCom - the id to look
+/// for in SivaCom's messages log and dashboard, which say whether WhatsApp delivered it.</param>
+public sealed record BatchMessageResult(string Reference, bool Sent, string? Error = null, string? MessageId = null);
 
 /// <summary>
 /// One message to one phone, in both the forms a transport might want it.
@@ -42,7 +56,11 @@ public sealed record BatchMessageResult(string Reference, bool Sent, string? Err
 /// the message and the reset code silently becomes the clinic's phone
 /// number.
 /// </summary>
-public record OutboundMessage(MessagePurpose Purpose, string Text, IReadOnlyList<string> Parameters);
+public record OutboundMessage(MessagePurpose Purpose, string Text, IReadOnlyList<string> Parameters)
+{
+    /// <summary>Set for a bill or prescription: the PDF the template's header carries.</summary>
+    public MessageDocument? Document { get; init; }
+}
 
 /// <summary>
 /// Sends a message to a phone. One method, because everything above it only
@@ -96,8 +114,9 @@ public sealed class LoggingMessageSender(ILogger<LoggingMessageSender> logger) :
     {
         logger.LogWarning(
             "No SMS/WhatsApp provider is configured, so this message was NOT sent.\n" +
-            "  To      : {Phone}\n  Purpose : {Purpose}\n  Message : {Message}",
-            phone, message.Purpose, message.Text);
+            "  To      : {Phone}\n  Purpose : {Purpose}\n  Message : {Message}\n  Document: {Document}",
+            phone, message.Purpose, message.Text,
+            message.Document is { } d ? $"{d.FileName} ({d.Content.Length / 1024} KB)" : "none");
 
         return Task.FromResult(true);
     }

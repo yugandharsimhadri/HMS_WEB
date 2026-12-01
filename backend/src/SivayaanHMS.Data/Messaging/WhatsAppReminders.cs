@@ -62,13 +62,14 @@ public sealed class WhatsAppReminders(
         var tenant = await TenantAsync();
         var template = sivaComOptions.Value.Enabled ? "reminder (set in SivaCom)" : whatsAppOptions.Value.ReminderTemplate;
         var logOnly = !sivaComOptions.Value.Enabled && !whatsAppOptions.Value.IsConfigured;
-        return new(ClinicReason(tenant) is null, ClinicReason(tenant), template, logOnly);
+        var reason = await ClinicReasonAsync(tenant);
+        return new(reason is null, reason, template, logOnly);
     }
 
     public async Task<ReminderSendSummary> SendAsync(IReadOnlyList<ReminderPick> picks, string? sentBy, CancellationToken ct = default)
     {
         var tenant = await TenantAsync();
-        if (ClinicReason(tenant) is { } why)
+        if (await ClinicReasonAsync(tenant) is { } why)
             throw new InvalidOperationException(why);
         if (picks.Count == 0)
             throw new InvalidOperationException("Tick at least one reminder to send.");
@@ -116,12 +117,20 @@ public sealed class WhatsAppReminders(
             {
                 sent.Add(item);
                 results.Add(new(item.SourceKind, item.SourceId, item.PatientName, "sent"));
+                logger.LogInformation("WhatsApp reminder ({Kind}, due {Due:yyyy-MM-dd}) to {Phone:l}: {Outcome:l} [{Reference:l}]",
+                    item.SourceKind, item.DueOn, ResetLogText.Mask(item.PatientPhone), Transport(answer), message.Reference);
             }
             else
             {
                 results.Add(new(item.SourceKind, item.SourceId, item.PatientName, "failed", answer?.Error ?? "Not sent."));
+                logger.LogWarning("WhatsApp reminder ({Kind}, due {Due:yyyy-MM-dd}) to {Phone:l}: NOT SENT - {Reason:l} [{Reference:l}]",
+                    item.SourceKind, item.DueOn, ResetLogText.Mask(item.PatientPhone), answer?.Error ?? "no answer", message.Reference);
             }
         }
+
+        // Skipped rows (no phone, already sent today, gone from the list) are not sends; one line says how many.
+        foreach (var skip in results.Where(r => r.Outcome is "noPhone" or "alreadySent" or "notFound"))
+            logger.LogInformation("WhatsApp reminder ({Kind}) skipped: {Why:l}", skip.SourceKind, skip.Message);
 
         await appointments.MarkRemindedByWhatsAppAsync(sent, sentBy);
 
@@ -143,11 +152,14 @@ public sealed class WhatsAppReminders(
         var doctor = string.IsNullOrWhiteSpace(item.DoctorName) ? null : Doctor(Clean(item.DoctorName));
         var at = string.IsNullOrWhiteSpace(clinic) ? "" : $" at {Clean(clinic)}";
 
-        var (msg1, msg2) = item.SourceKind == ReminderSourceKind.Appointment
-            ? ($"appointment{(doctor is null ? "" : $" with {doctor}")}{at}",
-               item.DueOn.ToString("ddd, d MMM yyyy 'at' h:mm tt", CultureInfo.InvariantCulture) + ".")
-            : ($"follow-up visit{(doctor is null ? "" : $" with {doctor}")}{at}",
-               item.DueOn.ToString("ddd, d MMM yyyy", CultureInfo.InvariantCulture) + ".");
+        var day = item.DueOn.ToString("ddd, d MMM yyyy", CultureInfo.InvariantCulture) + ".";
+        var (msg1, msg2) = item.SourceKind switch
+        {
+            ReminderSourceKind.Appointment => ($"appointment{(doctor is null ? "" : $" with {doctor}")}{at}",
+                item.DueOn.ToString("ddd, d MMM yyyy 'at' h:mm tt", CultureInfo.InvariantCulture) + "."),
+            ReminderSourceKind.VaccineDue => ($"{Clean(item.VaccineName ?? "")} vaccination{at}".TrimStart(), day),
+            _ => ($"follow-up visit{(doctor is null ? "" : $" with {doctor}")}{at}", day),
+        };
 
         string[] parameters = [Cap(name), Cap(msg1), Cap(msg2)];
         var text = $"Hello {parameters[0]}, This is regarding your {parameters[1]} for {parameters[2]} Thank you, Sivayaan Technologies.";
@@ -171,10 +183,19 @@ public sealed class WhatsAppReminders(
         "reminder-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{tenantId:N}|{item.SourceKind}|{item.SourceId:N}|{item.DueOn:O}|{day:yyyy-MM-dd}")))[..32];
 
-    private string? ClinicReason(Tenant? tenant) =>
+    /// <summary>How it went, for the messages log: SivaCom's message id when there is one.</summary>
+    private string Transport(BatchMessageResult answer) =>
+        answer.MessageId is { } id ? $"queued at SivaCom as message {id}"
+        : sivaComOptions.Value.Enabled ? "queued at SivaCom"
+        : whatsAppOptions.Value.IsConfigured ? "accepted by WhatsApp"
+        : "written to the log only, NOT delivered (no SivaCom and no WhatsApp settings)";
+
+    /// <summary>The platform's switches first (solution, then clinic), then the clinic's own choice in Settings.</summary>
+    private async Task<string?> ClinicReasonAsync(Tenant? tenant) =>
         tenant is null ? "This clinic could not be found."
         : !messagingOptions.Value.WhatsAppEnabled ? "WhatsApp messaging is switched off for this installation."
         : !tenant.WhatsAppEnabled ? "WhatsApp messages are not enabled for this clinic. Platform support can switch them on."
+        : !(await settings.GetGeneralAsync()).WhatsAppReminders ? "WhatsApp reminders are switched off for this clinic (Settings > Features)."
         : null;
 
     private async Task<Tenant?> TenantAsync()

@@ -101,11 +101,15 @@ This is regarding your {{msg1}} for {{msg2}}
 Thank you, Sivayaan Technologies.
 ```
 
-| Placeholder | Appointment | Follow-up |
-|---|---|---|
-| `{{name}}` | patient name | patient name |
-| `{{msg1}}` | `appointment with Dr. Priya Nair at Sunrise Clinic` | `follow-up visit with Dr. Priya Nair at Sunrise Clinic` |
-| `{{msg2}}` | `Mon, 30 Nov 2026 at 10:30 AM.` | `Mon, 30 Nov 2026.` |
+| Placeholder | Appointment | Follow-up | Vaccine due (Pediatrics on) |
+|---|---|---|---|
+| `{{name}}` | patient name | patient name | child's name |
+| `{{msg1}}` | `appointment with Dr. Priya Nair at Sunrise Clinic` | `follow-up visit with Dr. Priya Nair at Sunrise Clinic` | `Pentavalent vaccination at Sunrise Clinic` |
+| `{{msg2}}` | `Mon, 30 Nov 2026 at 10:30 AM.` | `Mon, 30 Nov 2026.` | `Mon, 30 Nov 2026.` |
+
+Vaccine doses appear on the Reminders list when Pediatrics is on, for
+children with a date of birth on file, from the clinic's Vaccine Master; a
+dose leaves the list once it is recorded as given.
 
 Named placeholders must be sent with their names, so the configuration lists
 them (`ReminderParameterNames`, below; with SivaCom, `Templates.Reminder` in
@@ -123,7 +127,46 @@ How the button behaves:
 - A patient is not messaged twice for the same reminder on the same day,
   however often the button is pressed.
 - It sends only when WhatsApp is on for the solution and for the clinic
-  (platform console). Otherwise the button is greyed out with the reason.
+  (platform console), and the clinic has chosen **Reminders on WhatsApp**
+  (Settings → Features). Otherwise the button is greyed out with the reason.
+
+### Bills, prescriptions and general messages
+
+Three more Utility templates:
+
+| Name | Header | Body | Placeholders |
+|---|---|---|---|
+| `bill` | **Document** (PDF) | `Hello {{name}}, Thanks for visiting. Please find the bill.` | named: `name` |
+| `prescription` | **Document** (PDF) | `Hello {{name}}, Thanks for visiting. Please find the Prescription.` | named: `name` |
+| `common` | none | `Hello {{1}}, {{2}} Thank you, Sivayaan Technologies.` | numbered: patient name, the message |
+
+The bill or prescription goes as the PDF the print button opens - the same
+document, built from what was saved. It is uploaded to WhatsApp's own media
+store and the template's header names it by id, so no patient document is ever
+on a public link.
+
+Who decides what is sent:
+
+| Level | Where | Switches |
+|---|---|---|
+| Solution | `Messaging:WhatsAppEnabled` | everything |
+| Clinic, by platform support | Platform console → Clinics & licences → WhatsApp | everything for that clinic |
+| Clinic, by its own admin | Settings → Features → WhatsApp | **Bills**, **Prescriptions**, **Reminders** - each off until chosen |
+
+Where the buttons are, once switched on:
+
+- **Prescription** - *Save & send on WhatsApp* on the consultation, *WhatsApp Rx* on the OPD queue and in the patient's visit history.
+- **Bills and receipts** - *Send on WhatsApp* beside the print/reprint of the
+  OPD receipt, pharmacy bill (registered patients only - a walk-in sale has no
+  number), diagnostic bill, procedure bill, dental receipt, IP bill and IP
+  receipt, and in the patient's history.
+- **General message** - Patients → select a patient → *WhatsApp message*: one
+  line, at most 200 characters, shown with the template's fixed opening and
+  closing. Needs only WhatsApp on for the clinic.
+
+Every message goes to the phone number on the patient's record; the screen
+says plainly when there is none. Each send is written to the main log (who
+sent what kind of document, and whether it went).
 
 ## 4 · Configuration
 
@@ -140,6 +183,11 @@ messages as your business:
     "ResetCodeTemplate": "hms_password_reset",
     "ReminderTemplate": "reminder",
     "ReminderParameterNames": "name,msg1,msg2",
+    "CommonTemplate": "common",
+    "BillTemplate": "bill",
+    "BillParameterNames": "name",
+    "PrescriptionTemplate": "prescription",
+    "PrescriptionParameterNames": "name",
     "LanguageCode": "en",
     "DefaultCountryCode": "91"
   }
@@ -158,6 +206,40 @@ Restart the API. The startup warning about messages going to the log
 disappears when the section is read.
 
 ---
+
+## Was it sent? Reading the two messages logs
+
+Every reminder, bill, prescription and general message leaves one line in
+HMS's `logs\messages-<date>.log`, and - with SivaCom - its story continues in
+SivaCom's `logs\messages-<date>.log` under the **same message id**. Numbers
+are masked to their last four digits; no PDF, code or message text beyond the
+counts is written.
+
+HMS (`messages-<date>.log`):
+
+```
+[INF] WhatsApp OpdReceipt receipt-RCP00001.pdf (41 KB) to ******3210 for clinic sunrise by admin@sunrise: queued at SivaCom as message 01a2329f-5303-... [bill-5d70...]
+[INF] WhatsApp reminder (Appointment, due 2026-12-02) to ******3210: queued at SivaCom as message 01a2329f-55b0-... [reminder-f826...]
+[INF] WhatsApp general message (47 characters) to ******3210 for clinic sunrise by admin@sunrise: queued at SivaCom as message 01a2329f-53be-...
+[WRN] WhatsApp Prescription <visit id> by admin@sunrise: NOT SENT - Token 1 has no prescription yet.
+[WRN] WhatsApp reminder (Appointment, due 2026-12-02) to ******3210: NOT SENT - SivaCom is busy - try again in a minute.
+```
+
+Search SivaCom's messages log for that message id:
+
+```
+[INF] hms-web Bill bill-5d70...: PDF receipt-RCP00001.pdf (41 KB) -> QUEUED message 01a2329f-5303-...
+[INF] Sending message 01a2329f-5303-... (Bill, template bill/en, 1 parameter(s), PDF receipt-RCP00001.pdf 41 KB) to 91******3210 via whatsapp-cloud, attempt 1 of 5.
+[INF] Message 01a2329f-5303-... accepted by whatsapp-cloud as wamid.HBg...: SUBMITTED.
+[INF] Message 01a2329f-5303-... (Bill): WhatsApp reported Delivered. Now Delivered.      <- from Meta's webhook
+[ERR] Message 01a2329f-5303-... (Bill) FAILED on attempt 1: WhatsApp 400 (#132001) Template name does not exist
+```
+
+So: **queued** in HMS means SivaCom has it; **accepted** in SivaCom means
+WhatsApp took it; **Delivered / Read** (webhook) means it reached the phone.
+The SivaCom dashboard's Messages page shows the same per message. Without
+SivaCom, HMS's line says `accepted by WhatsApp`, or - with no WhatsApp
+settings at all - `written to the log only, NOT delivered`.
 
 ## Checking it works
 

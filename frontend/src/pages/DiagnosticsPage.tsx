@@ -9,6 +9,7 @@ import type {
   Visit,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
@@ -579,6 +580,7 @@ export function DiagnosticsPage() {
                   Reprint
                 </button>
               )}
+              <WhatsAppSendButton kind="DiagnosticBill" id={billId} />
               <button type="button" className="ghost" onClick={newBill}>New bill</button>
             </div>
 
@@ -610,6 +612,7 @@ export function DiagnosticsPage() {
                         >
                           Reprint
                         </button>
+                        <WhatsAppSendButton kind="DiagnosticBill" id={b.id} label="WhatsApp" />
                       </td>
                     </tr>
                   ))}

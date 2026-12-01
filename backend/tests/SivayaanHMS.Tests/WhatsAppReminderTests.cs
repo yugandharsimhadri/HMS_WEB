@@ -53,6 +53,9 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
         await db.SaveChangesAsync();
         _apptWithPhone = a1.Id;
         _apptNoPhone = a2.Id;
+
+        // The clinic's own choice: reminders on WhatsApp (Settings > Features).
+        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppReminders = true });
     }
 
     public Task DisposeAsync()
@@ -173,7 +176,45 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
         Assert.True((await Service().StatusAsync()).Available);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Service(solutionOn: false).SendAsync([Pick(_apptWithPhone)], "x"));
 
+        // On for the clinic, but the clinic has not chosen reminders on WhatsApp.
+        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppReminders = false });
+        var off = await Service().StatusAsync();
+        Assert.False(off.Available);
+        Assert.Contains("Settings > Features", off.Reason);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendAsync([Pick(_apptWithPhone)], "x"));
+
         Assert.Empty(_sender.Messages);
+    }
+
+    [Fact]
+    public async Task A_vaccine_due_is_on_the_list_and_its_reminder_names_the_vaccine()
+    {
+        var child = Guid.NewGuid();
+        var vaccine = Guid.NewGuid();
+        await using (var db = _db.CreateContext(_tenant.Id))
+        {
+            // Due tomorrow: six weeks old then.
+            db.Patients.Add(new Patient
+            {
+                Id = child, PatientNo = "P00003", Name = "Baby Aarav", Phone = "98765 40002",
+                DateOfBirth = _clock.Now.Date.AddDays(1 - 42), Age = 0,
+            });
+            db.VaccineMasters.Add(new VaccineMaster { Id = vaccine, Name = "Pentavalent", DoseNumber = 1, RecommendedAgeDays = 42, Active = true });
+            await db.SaveChangesAsync();
+        }
+        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppReminders = true, PediatricsEnabled = true });
+
+        var appointments = new AppointmentsService(_db.CreateFactory(_tenant.Id), new SettingsService(_db.CreateFactory(_tenant.Id)), _clock);
+        var row = (await appointments.GetDueRemindersAsync(3)).Single(r => r.SourceKind == ReminderSourceKind.VaccineDue);
+        Assert.Equal(AppointmentsService.VaccineDueId(child, vaccine), row.SourceId);
+        Assert.Equal("Pentavalent vaccine due", row.Description);
+
+        Assert.Equal(["Baby Aarav", "Pentavalent vaccination at Sunrise Clinic", "Mon, 30 Nov 2026."],
+            WhatsAppReminders.Build(row, "Sunrise Clinic").Parameters);
+
+        var r = await Service().SendAsync([new ReminderPick(ReminderSourceKind.VaccineDue, row.SourceId)], "nurse@sunrise");
+        Assert.Equal(1, r.Sent);
+        Assert.Equal("WhatsApp sent", (await appointments.GetDueRemindersAsync(3)).Single(x => x.SourceId == row.SourceId).StatusLabel);
     }
 }
 

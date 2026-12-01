@@ -5,6 +5,7 @@ import type {
   PharmacyProfile, TemporaryPasswordResponse,
 } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
+import { useSettings } from '../settings/SettingsContext';
 import { StaffEditorDialog } from '../settings/StaffEditorDialog';
 import { DoctorEditorDialog } from '../settings/DoctorEditorDialog';
 import { DataHealthTab } from '../settings/DataHealthTab';
@@ -708,6 +709,7 @@ const MODULE_TOGGLES: { key: keyof GeneralSettings; label: string; description: 
 ];
 
 function ModulesTab() {
+  const { whatsApp } = useSettings();
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, flash] = useSavedFlash();
@@ -785,6 +787,27 @@ function ModulesTab() {
           <p className="hint">A day spent in two beds is charged at the higher rate.</p>
         </fieldset>
       )}
+
+      <fieldset className="ip-rules">
+        <legend>WhatsApp</legend>
+        {whatsApp && !whatsApp.available && <p className="hint">{whatsApp.reason} These choices are kept and take effect once it is on.</p>}
+        <label className="checkbox-label">
+          <input type="checkbox" checked={general.whatsAppBills}
+                 onChange={() => setGeneral({ ...general, whatsAppBills: !general.whatsAppBills })} />
+          <span>Bills on WhatsApp <span className="hint">(a &ldquo;Send on WhatsApp&rdquo; button beside every bill and receipt - pharmacy, OPD, diagnostics, procedures, dental and in-patient)</span></span>
+        </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={general.whatsAppPrescriptions}
+                 onChange={() => setGeneral({ ...general, whatsAppPrescriptions: !general.whatsAppPrescriptions })} />
+          <span>Prescriptions on WhatsApp <span className="hint">(the same beside the prescription print)</span></span>
+        </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={general.whatsAppReminders}
+                 onChange={() => setGeneral({ ...general, whatsAppReminders: !general.whatsAppReminders })} />
+          <span>Reminders on WhatsApp <span className="hint">(appointments, follow-ups and vaccines due, from Appointments &gt; Reminders)</span></span>
+        </label>
+        <p className="hint">Each message is sent to the phone number on the patient&apos;s record, as a PDF for bills and prescriptions.</p>
+      </fieldset>
 
       {error && <p className="auth-error">{error}</p>}
 

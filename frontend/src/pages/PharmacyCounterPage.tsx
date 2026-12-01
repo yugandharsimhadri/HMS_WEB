@@ -11,6 +11,7 @@ import { medicineDisplayName, unitWordFor } from '../pharmacy/packing';
 import { QuickStockDialog } from '../pharmacy/QuickStockDialog';
 import { EditQuantityDialog } from '../pharmacy/EditQuantityDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 
 interface Allocation {
@@ -603,7 +604,8 @@ export function PharmacyCounterPage() {
             Net ₹{savedSale.netAmount.toFixed(2)} ({savedSale.admissionId ? 'on the IP bill' : savedSale.paymentMode}){' '}
             <button type="button" className="ghost" onClick={() => openPdf(`/api/print/bill/${savedSale.id}?reprint=true`)}>
               Reprint
-            </button>
+            </button>{' '}
+            {savedSale.patientId && <WhatsAppSendButton kind="PharmacyBill" id={savedSale.id} />}
           </p>
         </section>
       )}

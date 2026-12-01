@@ -3,7 +3,7 @@ import {
 } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import type { GeneralSettings } from '../api/types';
+import type { GeneralSettings, WhatsAppStatus } from '../api/types';
 
 /**
  * The clinic's module switches, fetched once per session instead of once per
@@ -34,6 +34,9 @@ interface SettingsContextValue {
   error: string | null;
   /** Re-read from the server. Called after Features is saved. */
   refresh: () => void;
+  /** Which WhatsApp buttons to show. Null until loaded, or if it could not
+   *  be read - the buttons then simply do not appear. */
+  whatsApp: WhatsAppStatus | null;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -48,9 +51,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [whatsApp, setWhatsApp] = useState<WhatsAppStatus | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    // Separate from the settings read: a failure here hides the WhatsApp
+    // buttons and nothing else.
+    void api.get<WhatsAppStatus>('/api/whatsapp/status').then(setWhatsApp).catch(() => setWhatsApp(null));
     try {
       setGeneral(await api.get<GeneralSettings>('/api/settings/general'));
       setError(null);
@@ -70,6 +77,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAuthenticated) {
       setGeneral(null);
+      setWhatsApp(null);
       return;
     }
     void load();
@@ -82,8 +90,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const value = useMemo(
-    () => ({ general, loading, error, refresh: () => void load() }),
-    [general, loading, error, load],
+    () => ({ general, loading, error, refresh: () => void load(), whatsApp }),
+    [general, loading, error, load, whatsApp],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

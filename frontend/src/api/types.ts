@@ -356,6 +356,30 @@ export interface GeneralSettings {
   ipAllowDischargeWithDues: boolean;
   /** The counters may put an admitted patient's bill on their IP bill. */
   ipLinkedBilling: boolean;
+  /** The clinic's own WhatsApp choices; they work only while platform support has WhatsApp on for the clinic. */
+  whatsAppBills: boolean;
+  whatsAppPrescriptions: boolean;
+  whatsAppReminders: boolean;
+}
+
+/** GET /api/whatsapp/status - which WhatsApp buttons to show. Each flag already includes `available`. */
+export interface WhatsAppStatus {
+  available: boolean;
+  reason: string | null;
+  bills: boolean;
+  prescriptions: boolean;
+  reminders: boolean;
+  /** No SivaCom and no WhatsApp settings on the server: messages only go to its log. */
+  logOnly: boolean;
+}
+
+export type ClinicDocumentKind =
+  | 'Prescription' | 'OpdReceipt' | 'PharmacyBill' | 'DiagnosticBill'
+  | 'ProcedureBill' | 'DentalReceipt' | 'IpBill' | 'IpReceipt';
+
+export interface WhatsAppSendResult {
+  sent: boolean;
+  message: string;
 }
 
 export type DrugSchedule = 'None' | 'H' | 'H1' | 'X';
@@ -430,6 +454,8 @@ export function lastReceivedMrp(product: Product): number | null {
 
 export interface Sale {
   id: string;
+  /** Null for a walk-in sale with no patient record - such a bill cannot go on WhatsApp. */
+  patientId?: string | null;
   /** Set when the bill went on an admitted patient's IP bill instead of being paid here. */
   admissionId?: string | null;
   billNo: string;
@@ -567,6 +593,7 @@ export interface ReminderItem {
   isReminded: boolean;
   statusLabel: string;
   doctorName: string | null;
+  vaccineName: string | null;
   remindedVia: 'OnScreen' | 'Whatsapp' | 'Email' | null;
   remindedOn: string | null;
 }

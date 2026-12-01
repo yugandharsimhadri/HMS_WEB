@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SivayaanHMS.Api.Documents;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using SivayaanHMS.Printing;
@@ -20,10 +21,8 @@ namespace SivayaanHMS.Api.Controllers;
 [Authorize]
 [Route("api/print")]
 public class PrintController(
-    OpdService opd, PharmacyService pharmacy, SettingsService settings,
-    DiagnosticsService diagnostics, PediatricsService pediatrics, ProcedureBillsService procedureBills,
-    DentistService dentist, PathologyLabService lab,
-    InpatientService ip,
+    SettingsService settings, PediatricsService pediatrics, PathologyLabService lab,
+    InpatientService ip, ClinicDocuments documents,
     IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
     /// <summary>
@@ -54,34 +53,10 @@ public class PrintController(
     /// whole point and has to be the balance as stored.
     /// </summary>
     [HttpGet("dental-receipt/{paymentId:guid}")]
-    public async Task<IActionResult> DentalReceipt(Guid paymentId, [FromQuery] bool reprint = false)
-    {
-        await using var db = await factory.CreateDbContextAsync();
-        var payment = await db.DentalPayments.AsNoTracking().FirstOrDefaultAsync(p => p.Id == paymentId);
-        if (payment is null) return NotFound();
-
-        var dentalCase = await dentist.GetCaseAsync(payment.DentalCaseId);
-        if (dentalCase is null) return NotFound();
-
-        var clinic = await settings.GetClinicAsync();
-        var theme = await settings.GetDocumentThemeAsync();
-
-        return Inline(DentalReceiptDocument.Generate(payment, dentalCase, clinic, theme, reprint),
-                      $"dental-receipt-{payment.ReceiptNo}.pdf");
-    }
+    public Task<IActionResult> DentalReceipt(Guid paymentId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.DentalReceipt, paymentId, reprint);
 
     [HttpGet("procedure-bill/{billId:guid}")]
-    public async Task<IActionResult> ProcedureBill(Guid billId, [FromQuery] bool reprint = false)
-    {
-        var bill = await procedureBills.GetBillAsync(billId);
-        if (bill is null) return NotFound();
-
-        var clinic = await settings.GetClinicAsync();
-        var theme = await settings.GetDocumentThemeAsync();
-
-        return Inline(ProcedureBillDocument.Generate(bill, clinic, theme, reprint),
-                      $"procedure-bill-{bill.BillNo}.pdf");
-    }
+    public Task<IActionResult> ProcedureBill(Guid billId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.ProcedureBill, billId, reprint);
 
     /// <summary>
     /// The card a parent carries. Printed even with no doses on it — an
@@ -104,17 +79,7 @@ public class PrintController(
     }
 
     [HttpGet("diagnostic-bill/{billId:guid}")]
-    public async Task<IActionResult> DiagnosticBill(Guid billId, [FromQuery] bool reprint = false)
-    {
-        var bill = await diagnostics.GetBillAsync(billId);
-        if (bill is null) return NotFound();
-
-        var clinic = await settings.GetClinicAsync();
-        var theme = await settings.GetDocumentThemeAsync();
-
-        return Inline(DiagnosticBillDocument.Generate(bill, clinic, theme, reprint),
-                      $"diagnostic-bill-{bill.BillNo}.pdf");
-    }
+    public Task<IActionResult> DiagnosticBill(Guid billId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.DiagnosticBill, billId, reprint);
 
     /// <summary>
     /// The appointment slip. Reachable for any appointment, not only at the
@@ -138,53 +103,13 @@ public class PrintController(
     }
 
     [HttpGet("prescription/{visitId:guid}")]
-    public async Task<IActionResult> Prescription(Guid visitId)
-    {
-        var visit = await opd.GetVisitAsync(visitId);
-        if (visit is null) return NotFound();
-
-        if (visit.Prescription.Count == 0 && visit.DiagnosticRequests.Count == 0)
-            return BadRequest($"Token {visit.TokenNo} has no prescription yet.");
-
-        var clinic = await settings.GetClinicAsync();
-        var theme = await settings.GetDocumentThemeAsync();
-
-        return Inline(PrescriptionDocument.Generate(visit, clinic, theme), $"prescription-{visit.VisitNo}.pdf");
-    }
+    public Task<IActionResult> Prescription(Guid visitId) => Render(ClinicDocumentKind.Prescription, visitId);
 
     [HttpGet("receipt/{visitId:guid}")]
-    public async Task<IActionResult> Receipt(Guid visitId, [FromQuery] bool reprint = false)
-    {
-        var visit = await opd.GetVisitAsync(visitId);
-        if (visit is null) return NotFound();
-
-        // A review takes no money and gets no receipt number, but it still gets
-        // paper: the slip names the doctor, the token and the receipt the fee
-        // was actually paid on, which is what the patient needs if anyone later
-        // asks why they were seen without paying.
-        if (!visit.FeeSettled)
-            return BadRequest($"Token {visit.TokenNo} has not paid yet — there is no receipt to print.");
-
-        var clinic = await settings.GetClinicAsync();
-        var theme = await settings.GetDocumentThemeAsync();
-
-        // A review is not a duplicate of anything — it is its own slip, so it is
-        // never stamped DUPLICATE however the screen asked for it.
-        return Inline(FeeReceiptDocument.Generate(visit, clinic, theme, reprint && visit.FeePaid),
-                      visit.IsReview ? $"visit-slip-{visit.VisitNo}.pdf" : $"receipt-{visit.FeeReceiptNo}.pdf");
-    }
+    public Task<IActionResult> Receipt(Guid visitId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.OpdReceipt, visitId, reprint);
 
     [HttpGet("bill/{saleId:guid}")]
-    public async Task<IActionResult> Bill(Guid saleId, [FromQuery] bool reprint = false)
-    {
-        var sale = await pharmacy.GetSaleAsync(saleId);
-        if (sale is null) return NotFound();
-
-        var profile = await settings.GetPharmacyAsync();
-        var theme = await settings.GetDocumentThemeAsync();
-
-        return Inline(PharmacyInvoiceDocument.Generate(sale, profile, theme, reprint), $"bill-{sale.BillNo}.pdf");
-    }
+    public Task<IActionResult> Bill(Guid saleId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.PharmacyBill, saleId, reprint);
 
     // ── In-patient ─────────────────────────────────────────────────────────
 
@@ -199,14 +124,7 @@ public class PrintController(
 
     /// <summary>The interim bill while there is no final bill, the final bill once there is.</summary>
     [HttpGet("ip/{admissionId:guid}/bill")]
-    public async Task<IActionResult> IpBill(Guid admissionId)
-    {
-        var a = await ip.GetAdmissionAsync(admissionId);
-        if (a is null) return NotFound();
-        var bill = await ip.GetBillAsync(admissionId);
-        var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
-        return Inline(IpDocuments.Bill(a, bill, a.Payments, clinic, theme), $"{(bill.IsFinal ? bill.BillNo : "interim-" + a.IpNo)}.pdf");
-    }
+    public Task<IActionResult> IpBill(Guid admissionId) => Render(ClinicDocumentKind.IpBill, admissionId);
 
     [HttpGet("ip/{admissionId:guid}/summary")]
     public async Task<IActionResult> DischargeSummary(Guid admissionId)
@@ -221,22 +139,28 @@ public class PrintController(
 
     /// <summary>The same receipt by payment alone - what a Collections row carries.</summary>
     [HttpGet("ip-receipt/{paymentId:guid}")]
-    public async Task<IActionResult> IpReceiptById(Guid paymentId)
-    {
-        await using var db = await factory.CreateDbContextAsync();
-        var admissionId = await db.IpPayments.AsNoTracking().Where(p => p.Id == paymentId).Select(p => (Guid?)p.AdmissionId).FirstOrDefaultAsync();
-        return admissionId is { } id ? await IpReceipt(id, paymentId) : NotFound();
-    }
+    public Task<IActionResult> IpReceiptById(Guid paymentId) => Render(ClinicDocumentKind.IpReceipt, paymentId);
 
     [HttpGet("ip/{admissionId:guid}/receipt/{paymentId:guid}")]
     public async Task<IActionResult> IpReceipt(Guid admissionId, Guid paymentId)
+        => Result(await documents.IpReceiptAsync(admissionId, paymentId));
+
+    /// <summary>Bills, receipts and the prescription come from <see cref="ClinicDocuments"/>,
+    /// which WhatsApp uses too, so the printed copy and the sent copy are one document.</summary>
+    private async Task<IActionResult> Render(ClinicDocumentKind kind, Guid id, bool reprint = false)
     {
-        var a = await ip.GetAdmissionAsync(admissionId);
-        var payment = a?.Payments.FirstOrDefault(p => p.Id == paymentId);
-        if (a is null || payment is null) return NotFound();
-        var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
-        return Inline(IpDocuments.Receipt(a, payment, clinic, theme), $"{payment.ReceiptNo}.pdf");
+        try
+        {
+            return Result(await documents.RenderAsync(kind, id, reprint));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
+
+    private IActionResult Result(RenderedDocument? document) =>
+        document is null ? NotFound() : Inline(document.Pdf, document.FileName);
 
     private FileContentResult Inline(byte[] pdf, string fileName)
     {

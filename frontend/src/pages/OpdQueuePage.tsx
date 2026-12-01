@@ -8,6 +8,7 @@ import { BookVisitDialog } from '../opd/BookVisitDialog';
 import { CollectFeeDialog } from '../opd/CollectFeeDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 
 /** How a status should read at a glance. The word still appears — colour
  *  alone would fail a colour-blind receptionist and a monochrome screen. */
@@ -287,6 +288,9 @@ export function OpdQueuePage() {
           {visit.isReview ? 'Slip' : 'Receipt'}
         </button>
       )}
+      {visit.feeSettled && visit.status !== 'Cancelled' && (
+        <WhatsAppSendButton kind="OpdReceipt" id={visit.id} label={visit.isReview ? 'WhatsApp slip' : 'WhatsApp receipt'} />
+      )}
       <button
         type="button"
         className="ghost"
@@ -294,6 +298,7 @@ export function OpdQueuePage() {
       >
         Rx
       </button>
+      {visit.status !== 'Cancelled' && <WhatsAppSendButton kind="Prescription" id={visit.id} label="WhatsApp Rx" />}
       {canCancel(visit) && (
         <button type="button" className="danger" onClick={() => cancel(visit)}>Cancel</button>
       )}

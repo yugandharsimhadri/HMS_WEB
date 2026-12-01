@@ -247,9 +247,9 @@ export function PlatformConsolePage() {
                     <span>{c.whatsAppEnabled ? 'On' : 'Off'}</span>
                   </label>
                   <div className="hint">
-                    {!c.whatsAppEnabled ? 'No welcome or reset codes'
+                    {!c.whatsAppEnabled ? 'No WhatsApp messages'
                       : messaging && !messaging.solutionWhatsAppEnabled ? 'Off for the solution'
-                      : 'Welcome and reset codes'}
+                      : 'Welcome, reset codes, and the bills, prescriptions and reminders the clinic chooses'}
                   </div>
                 </td>
                 <td>

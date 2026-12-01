@@ -44,8 +44,42 @@ public class WhatsAppOptions
     /// </summary>
     public string ReminderParameterNames { get; set; } = "name,msg1,msg2";
 
-    public IReadOnlyList<string> ReminderNames() =>
-        ReminderParameterNames.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    public IReadOnlyList<string> ReminderNames() => Split(ReminderParameterNames);
+
+    /// <summary>The general template: "Hello {{1}}, {{2}} Thank you, Sivayaan Technologies." Numbered.</summary>
+    public string CommonTemplate { get; set; } = "common";
+
+    /// <summary>The bill template: a Document (PDF) header and "Hello {{name}}, Thanks for
+    /// visiting. Please find the bill."</summary>
+    public string BillTemplate { get; set; } = "bill";
+    public string BillParameterNames { get; set; } = "name";
+
+    /// <summary>The prescription template: a Document (PDF) header and "Hello {{name}},
+    /// Thanks for visiting. Please find the Prescription."</summary>
+    public string PrescriptionTemplate { get; set; } = "prescription";
+    public string PrescriptionParameterNames { get; set; } = "name";
+
+    public string TemplateFor(MessagePurpose purpose) => purpose switch
+    {
+        MessagePurpose.Welcome => WelcomeTemplate,
+        MessagePurpose.Reminder => ReminderTemplate,
+        MessagePurpose.Common => CommonTemplate,
+        MessagePurpose.Bill => BillTemplate,
+        MessagePurpose.Prescription => PrescriptionTemplate,
+        _ => ResetCodeTemplate,
+    };
+
+    /// <summary>Named placeholders for this purpose's template; empty for a numbered one.</summary>
+    public IReadOnlyList<string> NamesFor(MessagePurpose purpose) => purpose switch
+    {
+        MessagePurpose.Reminder => Split(ReminderParameterNames),
+        MessagePurpose.Bill => Split(BillParameterNames),
+        MessagePurpose.Prescription => Split(PrescriptionParameterNames),
+        _ => [],
+    };
+
+    private static string[] Split(string? names) =>
+        (names ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>Must match the language the template was approved in, exactly
     /// — "en" and "en_US" are different templates as far as Meta is

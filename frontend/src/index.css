@@ -1710,3 +1710,10 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 .whatsapp-result ul { margin: 0; padding-left: 18px; color: var(--c-text-2); }
 .whatsapp-result li.failed { color: var(--c-crit); }
 .badge.whatsapp { background: var(--c-ok-weak); color: var(--c-ok); }
+
+/* "Send on WhatsApp" beside a print button, and its one-line answer. */
+.whatsapp-send { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.whatsapp-ok { color: var(--c-ok); }
+.whatsapp-failed { color: var(--c-crit); }
+.whatsapp-compose { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.whatsapp-compose input { min-width: 260px; }

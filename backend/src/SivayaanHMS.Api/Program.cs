@@ -98,6 +98,8 @@ builder.Services.AddScoped<OpdService>();
 builder.Services.AddScoped<PharmacyService>();
 builder.Services.AddScoped<AppointmentsService>();
 builder.Services.AddScoped<SivayaanHMS.Data.Messaging.WhatsAppReminders>();
+builder.Services.AddScoped<SivayaanHMS.Api.Documents.ClinicDocuments>();
+builder.Services.AddScoped<SivayaanHMS.Api.Documents.WhatsAppMessages>();
 builder.Services.AddScoped<PediatricsService>();
 builder.Services.AddScoped<DentistService>();
 builder.Services.AddScoped<DiagnosticsService>();

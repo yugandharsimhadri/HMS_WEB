@@ -142,6 +142,13 @@ the per-clinic switches:
 | `WhatsAppEnabled` | `true` | The whole solution. `false` stops WhatsApp for every clinic, whatever its switch says. |
 | `NewClinicsWhatsApp` | `false` | What a newly registered clinic starts with. Off: no welcome message until support turns it on. |
 
+With WhatsApp on, each clinic then chooses for itself, in **Settings →
+Features → WhatsApp**, whether to send **bills**, **prescriptions** and
+**reminders** on WhatsApp - each off until its admin turns it on. The platform
+switch is the outer one: off here, none of the clinic's choices send anything,
+and the clinic's Settings page says so. General messages (Patients → WhatsApp
+message) need only this switch. See docs/WHATSAPP_SETUP.md for the templates.
+
 Clinics that existed when this switch arrived were set **on**, so they keep the
 messages they already had. The console shows the solution setting and how
 messages are sent (SivaCom, WhatsApp directly, or the log only) above the

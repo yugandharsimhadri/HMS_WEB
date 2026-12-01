@@ -38,6 +38,8 @@ public static class MessagingLog
         "SivayaanHMS.Data.PasswordResetFlow",
         "SivayaanHMS.Api.Controllers.AuthController",
         "SivayaanHMS.Messaging",
+        // Bills, prescriptions and general messages on WhatsApp (WhatsAppMessages).
+        "SivayaanHMS.Api.Documents",
     ];
 
     // Each file has its own switch, both on by default: Logging:File:Enabled

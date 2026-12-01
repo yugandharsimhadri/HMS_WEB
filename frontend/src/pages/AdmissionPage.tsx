@@ -10,6 +10,7 @@ import {
   dateTime, dayOfStay, money, nowInput, shortDate, todayInput, toLocalInput,
 } from '../inpatient/ip';
 import { useHotkey } from '../shell/hotkeys';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 
 type Tab = 'bill' | 'payments' | 'notes' | 'discharge' | 'details';
 
@@ -247,6 +248,7 @@ function BillTab({ data, act, print }: { data: AdmissionDetail; act: Act; print:
         <button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/bill`)}>
           {bill.isFinal ? 'Print final bill' : 'Print interim bill'}
         </button>
+        <WhatsAppSendButton kind="IpBill" id={a.id} />
       </div>
     </section>
   );
@@ -368,7 +370,7 @@ function PaymentsTab({ data, act, print }: { data: AdmissionDetail; act: Act; pr
               <td>{PAYMENT_KIND_LABEL[p.kind]}</td>
               <td>{p.mode ?? ''}{p.reference ? ` · ${p.reference}` : ''}{p.remarks ? <span className="hint"> · {p.remarks}</span> : null}</td>
               <td className="num">{p.kind === 'Refund' ? '−' : ''}{money(p.amount)}</td>
-              <td><button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/receipt/${p.id}`)}>Receipt</button></td>
+              <td><button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/receipt/${p.id}`)}>Receipt</button> <WhatsAppSendButton kind="IpReceipt" id={p.id} label="WhatsApp" /></td>
             </tr>
           ))}
           {a.payments.length === 0 && <tr><td colSpan={6} className="hint">No payments yet.</td></tr>}
@@ -654,6 +656,7 @@ function SettleCard({ data, act, print }: { data: AdmissionDetail; act: Act; pri
 
       <div className="inline-form">
         <button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/bill`)}>Print final bill</button>
+        <WhatsAppSendButton kind="IpBill" id={a.id} />
       </div>
     </section>
   );
