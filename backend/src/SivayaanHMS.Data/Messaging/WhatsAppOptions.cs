@@ -90,10 +90,11 @@ public class WhatsAppOptions
     /// Prepended when somebody typed a bare national number. "98765 43210"
     /// is what an Indian clinic types and WhatsApp needs "919876543210".
     ///
-    /// Empty means never guess: a number without a country code is then
+    /// India ("91") unless the config says otherwise, as in SivaCom. Set it
+    /// to "" to never guess: a number without a country code is then
     /// rejected rather than sent to whichever country shares those digits.
     /// </summary>
-    public string DefaultCountryCode { get; set; } = "";
+    public string DefaultCountryCode { get; set; } = "91";
 
     /// <summary>Both halves or neither. A token without a number id, or the
     /// reverse, is a misconfiguration and not a reason to start sending.</summary>

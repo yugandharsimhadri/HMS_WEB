@@ -30,6 +30,10 @@ public class WhatsAppNumberTests
     [InlineData("91 98765-43210", "919876543210")]    // hyphens and no plus
     [InlineData("0091 9876543210", "919876543210")]   // 00 is the other way of writing +
     [InlineData("9876543210", "919876543210")]        // bare national: the default is prepended
+    [InlineData("9160494929", "919160494929")]        // starts with 91 but is still a bare national number
+    [InlineData("+91 91604 94929", "919160494929")]
+    [InlineData("09160494929", "919160494929")]       // trunk 0
+    [InlineData("919160494929", "919160494929")]      // already has it
     public void Reduces_what_was_typed_to_digits_with_a_country_code(string typed, string expected)
     {
         Assert.True(Sender("91").TryNormalise(typed, out var normalised));
@@ -53,6 +57,17 @@ public class WhatsAppNumberTests
     public void Refuses_a_number_too_short_to_carry_a_country_code_when_none_is_configured()
     {
         Assert.False(Sender("").TryNormalise("12345678", out _));
+        // Ten digits is a national number too; without a default it would go to +98.
+        Assert.False(Sender("").TryNormalise("9876543210", out _));
+    }
+
+    [Fact]
+    public void India_is_the_default_when_the_config_does_not_say()
+    {
+        var sender = new WhatsAppCloudMessageSender(new HttpClient(), Options.Create(new WhatsAppOptions()),
+            NullLogger<WhatsAppCloudMessageSender>.Instance);
+        Assert.True(sender.TryNormalise("9160494929", out var normalised));
+        Assert.Equal("919160494929", normalised);
     }
 
     [Theory]

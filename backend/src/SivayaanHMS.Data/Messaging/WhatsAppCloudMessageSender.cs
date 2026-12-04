@@ -128,15 +128,23 @@ public sealed class WhatsAppCloudMessageSender(
 
         // 00 is the other way of writing +, and some clinics type it.
         if (normalised.StartsWith("00")) normalised = normalised[2..];
+        // A single leading 0 is the trunk prefix dialled inside the country
+        // ("09876543210"), not part of the number.
+        else if (normalised.StartsWith('0') && normalised.Length <= 11) normalised = normalised[1..];
 
-        var cc = new string(_options.DefaultCountryCode.Where(char.IsDigit).ToArray());
+        var cc = new string((_options.DefaultCountryCode ?? "").Where(char.IsDigit).ToArray());
 
-        // Ten digits or fewer is a national number; anything longer already
-        // carries its country code.
-        if (normalised.Length <= 10 && cc.Length > 0 && !normalised.StartsWith(cc))
+        // Ten digits or fewer is a national number, whatever it starts with:
+        // "9160494929" is an Indian mobile, not +91 60494929. (This once
+        // skipped numbers that happened to begin with the country code's
+        // digits, and such a number then went out without one.)
+        if (normalised.Length <= 10 && cc.Length > 0)
             normalised = cc + normalised;
 
-        return normalised.Length is >= 10 and <= 15;
+        // Eleven or more: a country code and a national number. A bare
+        // ten-digit number with no default configured is refused, not sent -
+        // "9876543210" would otherwise go to +98.
+        return normalised.Length is >= 11 and <= 15;
     }
 
     /// <summary>POST /{phone-number-id}/media. Null, logged, when WhatsApp refuses or cannot be reached.</summary>
