@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Doctor, DoctorSpeciality } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { SpecialityPicker } from './SpecialityPicker';
 
 interface Props {
   existing: Doctor | null;
@@ -23,8 +24,6 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
         : list.filter((s) => s.code === 'general-physician').map((s) => s.id));
     }).catch(() => setSpecialities([]));
   }, []);
-  const toggleSpeciality = (id: string) =>
-    setSpecialityIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   const [registrationNo, setRegistrationNo] = useState(existing?.registrationNo ?? '');
   const [consultationFee, setConsultationFee] = useState(existing ? String(existing.consultationFee) : '');
   const [qualification, setQualification] = useState(existing?.qualification ?? '');
@@ -53,7 +52,7 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
     }
 
     if (specialityIds.length === 0) {
-      setError('Tick at least one speciality.');
+      setError('Choose at least one speciality.');
       return;
     }
 
@@ -105,18 +104,9 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
             />
           </div>
 
-          <div className="settings-row">
-            <label>Specialities</label>
-            <div className="speciality-picks" role="group" aria-label="Specialities">
-              {specialities.length === 0 && <span className="hint">Loading…</span>}
-              {specialities.filter((s) => s.active || specialityIds.includes(s.id)).map((s) => (
-                <label key={s.id} className="checkbox-label">
-                  <input type="checkbox" checked={specialityIds.includes(s.id)} onChange={() => toggleSpeciality(s.id)} />
-                  <span>{s.name}{s.active ? '' : ' (switched off)'}</span>
-                </label>
-              ))}
-            </div>
-            <p className="hint">One or more, from the speciality list below the doctors. Add one there if it is missing.</p>
+          <div className="spec-field">
+            <span className="spec-field-label">Specialities <span className="hint">· one or more</span></span>
+            <SpecialityPicker specialities={specialities} selected={specialityIds} onChange={setSpecialityIds} />
           </div>
 
           <div className="settings-row">
