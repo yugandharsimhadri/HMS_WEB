@@ -48,6 +48,9 @@ public class AppDbContext : DbContext
     public DbSet<VaccinationRecord> VaccinationRecords => Set<VaccinationRecord>();
     public DbSet<GrowthMeasurement> GrowthMeasurements => Set<GrowthMeasurement>();
     public DbSet<PediatricProfile> PediatricProfiles => Set<PediatricProfile>();
+    public DbSet<GynecProfile> GynecProfiles => Set<GynecProfile>();
+    public DbSet<Pregnancy> Pregnancies => Set<Pregnancy>();
+    public DbSet<AntenatalVisit> AntenatalVisits => Set<AntenatalVisit>();
     public DbSet<Procedure> Procedures => Set<Procedure>();
     public DbSet<ProcedureBill> ProcedureBills => Set<ProcedureBill>();
     public DbSet<ProcedureBillItem> ProcedureBillItems => Set<ProcedureBillItem>();
@@ -81,6 +84,8 @@ public class AppDbContext : DbContext
     public DbSet<DiagnosticTest> DiagnosticTests => Set<DiagnosticTest>();
     public DbSet<DiagnosticBill> DiagnosticBills => Set<DiagnosticBill>();
     public DbSet<DiagnosticBillItem> DiagnosticBillItems => Set<DiagnosticBillItem>();
+    public DbSet<HealthPackage> HealthPackages => Set<HealthPackage>();
+    public DbSet<HealthPackageTest> HealthPackageTests => Set<HealthPackageTest>();
 
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<Counter> Counters => Set<Counter>();
@@ -187,6 +192,13 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.FeeWaivedAgainstVisit).WithMany()
                 .HasForeignKey(x => x.FeeWaivedAgainstVisitId).OnDelete(DeleteBehavior.Restrict);
 
+            // The package bill whose consultation this visit is. Restrict: a
+            // package bill whose consultation was used cannot be deleted
+            // (DiagnosticsService refuses first, with a reason).
+            e.HasOne<DiagnosticBill>().WithMany()
+                .HasForeignKey(x => x.PackageBillId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.PackageBillId);
+
             // Looked up on every booking once a doctor turns the scheme on:
             // "has this patient already paid this doctor inside a live window?"
             e.HasIndex(x => new { x.PatientId, x.DoctorId, x.FreeFollowUpUntil });
@@ -197,6 +209,7 @@ public class AppDbContext : DbContext
             e.Ignore(x => x.RowSummary);
             e.Ignore(x => x.WaitedFor);
             e.Ignore(x => x.IsReview);
+            e.Ignore(x => x.IsPackageConsultation);
             e.Ignore(x => x.FeeSettled);
             e.Ignore(x => x.VisitKind);
             e.Ignore(x => x.CanCollectFee);
@@ -303,6 +316,7 @@ public class AppDbContext : DbContext
             e.HasIndex(x => new { x.TenantId, x.BillNo }).IsUnique();
             e.HasIndex(x => x.BillDate);
             e.HasIndex(x => x.AdmissionId);
+            e.HasIndex(x => new { x.PatientId, x.PackageId });
             e.HasOne<Admission>().WithMany()
                 .HasForeignKey(x => x.AdmissionId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Patient).WithMany()
@@ -311,6 +325,21 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Items).WithOne(i => i.Bill)
                 .HasForeignKey(i => i.BillId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<HealthPackage>(e =>
+        {
+            e.HasIndex(x => x.Name);
+            e.HasMany(x => x.Tests).WithOne(t => t.Package)
+                .HasForeignKey(t => t.PackageId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Doctor>().WithMany()
+                .HasForeignKey(x => x.ConsultationDoctorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<HealthPackageTest>(e =>
+        {
+            e.HasOne<DiagnosticTest>().WithMany()
+                .HasForeignKey(x => x.TestId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<DiagnosticBillItem>(e =>
@@ -389,6 +418,34 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.PatientId).IsUnique();
             e.HasOne(x => x.Patient).WithMany()
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── Gynecology (doctors only, at the API) ───────────────────────
+        b.Entity<GynecProfile>(e =>
+        {
+            e.HasIndex(x => x.PatientId).IsUnique();
+            e.HasOne(x => x.Patient).WithMany()
+                .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Pregnancy>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.Property(x => x.BabyWeightKg).HasPrecision(6, 3);
+            e.HasOne(x => x.Patient).WithMany()
+                .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Patient>().WithMany()
+                .HasForeignKey(x => x.BabyPatientId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Visits).WithOne(v => v.Pregnancy)
+                .HasForeignKey(v => v.PregnancyId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<AntenatalVisit>(e =>
+        {
+            e.HasIndex(x => x.VisitedOn);
+            e.Property(x => x.WeightKg).HasPrecision(6, 2);
+            e.Property(x => x.FundalHeightCm).HasPrecision(5, 1);
+            e.Property(x => x.HbGdl).HasPrecision(4, 1);
         });
 
         // ── In-patient ──────────────────────────────────────────────────

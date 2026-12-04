@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Doctor, FeeCover, Gender, Patient, Visit } from '../api/types';
+import type { Doctor, FeeCover, Gender, PackageCover, Patient, Visit } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { agePartsFromDob, parseMonths } from './PatientEditorDialog';
 
@@ -56,6 +56,9 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
   // Null the rest of the time, which is every booking until a doctor turns the
   // scheme on in Settings.
   const [cover, setCover] = useState<FeeCover | null>(null);
+  // A health package bought on a diagnostic bill whose consultation is still
+  // unused: this visit is that consultation, so no fee.
+  const [packageCover, setPackageCover] = useState<PackageCover | null>(null);
 
   // Booking from a doctor's tab defaults to that doctor, and the fee follows
   // whichever doctor is chosen — and, when the patient is still inside that
@@ -71,27 +74,32 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
     const doctor = doctors.find((d) => d.id === doctorId);
     if (!doctor) return;
 
-    if (!patientId || doctor.opdValidDays <= 0) {
+    // Asked for every doctor once a patient is picked: a package's
+    // consultation applies whether or not the doctor runs a validity window.
+    if (!patientId) {
       setCover(null);
+      setPackageCover(null);
       setFee(String(doctor.consultationFee));
       return;
     }
 
     let stale = false;
     api
-      .get<{ cover: FeeCover | null }>(
+      .get<{ cover: FeeCover | null; package: PackageCover | null }>(
         `/api/visits/fee-cover?patientId=${patientId}&doctorId=${doctor.id}&date=${date}`,
       )
       .then((r) => {
         if (stale) return;
         setCover(r.cover);
-        setFee(r.cover ? '0' : String(doctor.consultationFee));
+        setPackageCover(r.cover ? null : r.package);
+        setFee(r.cover || r.package ? '0' : String(doctor.consultationFee));
       })
       .catch(() => {
         // Not being able to ask must never stop a booking: fall back to the
         // ordinary fee and let the server decide when the visit is booked.
         if (stale) return;
         setCover(null);
+        setPackageCover(null);
         setFee(String(doctor.consultationFee));
       });
 
@@ -111,7 +119,12 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
       `, free with this doctor until ${cover.freeUntil
         ? new Date(cover.freeUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
         : ''}.`
-    : '';
+    : packageCover
+      ? `Package consultation (${packageCover.packageName}) — paid on bill ${packageCover.billNo} (${short(packageCover.billDate)})` +
+        (packageCover.validUntil
+          ? `, use by ${new Date(packageCover.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
+          : '') + '. No fee.'
+      : '';
 
   useEffect(() => {
     if (!newDob) return;
@@ -213,7 +226,9 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
       onBooked(
         visit.isReview
           ? `Token ${visit.tokenNo} booked for ${patient.name} — review, no fee due.`
-          : `Token ${visit.tokenNo} booked for ${patient.name}.`,
+          : visit.isPackageConsultation
+            ? `Token ${visit.tokenNo} booked for ${patient.name} — package consultation, no fee due.`
+            : `Token ${visit.tokenNo} booked for ${patient.name}.`,
       );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not book the visit.');
@@ -382,7 +397,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                 until when, so the desk can answer the parent without opening
                 another screen — and the fee box above stays editable, because
                 a return for a new complaint is usually still chargeable. */}
-            {cover && (
+            {(cover || packageCover) && (
               <p className="hint cover-note" role="status" data-testid="opd-fee-cover-note">
                 {coverNote}
               </p>

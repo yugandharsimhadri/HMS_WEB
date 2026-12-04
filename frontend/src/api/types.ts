@@ -348,6 +348,8 @@ export interface GeneralSettings {
   pharmacyEnabled: boolean;
   appointmentsEnabled: boolean;
   pediatricsEnabled: boolean;
+  /** Gynecology and antenatal care - doctors only. */
+  gynecologyEnabled: boolean;
   dentistEnabled: boolean;
   pathologyLabEnabled: boolean;
   inpatientEnabled: boolean;
@@ -360,6 +362,8 @@ export interface GeneralSettings {
   whatsAppBills: boolean;
   whatsAppPrescriptions: boolean;
   whatsAppReminders: boolean;
+  /** The WhatsApp welcome goes out by itself when an appointment is booked. */
+  whatsAppWelcome: boolean;
 }
 
 /** GET /api/whatsapp/status - which WhatsApp buttons to show. Each flag already includes `available`. */
@@ -371,6 +375,8 @@ export interface WhatsAppStatus {
   reminders: boolean;
   /** No SivaCom and no WhatsApp settings on the server: messages only go to its log. */
   logOnly: boolean;
+  /** The welcome goes out by itself on booking. Without it the desk sends it with a click. */
+  welcome: boolean;
 }
 
 export type ClinicDocumentKind =
@@ -520,11 +526,14 @@ export interface Visit {
   feeWaivedAgainstVisitId: string | null;
   /** A return inside the paying visit's window — free, and not the same as unpaid. */
   isReview: boolean;
-  /** Paid, or free because it is a review. `feePaid` alone only means "still owes". */
+  /** The package bill whose consultation this visit is: free, paid for on that bill. */
+  packageBillId: string | null;
+  isPackageConsultation: boolean;
+  /** Paid, or free because it is a review or a package's consultation. `feePaid` alone only means "still owes". */
   feeSettled: boolean;
-  /** Whether there is still money to take. False on a review. */
+  /** Whether there is still money to take. False on a review or a package's consultation. */
   canCollectFee: boolean;
-  visitKind: 'New' | 'Review';
+  visitKind: 'New' | 'Review' | 'Package';
   feeBadge: string;
   followUpOn: string | null;
   prescription: PrescriptionItem[];
@@ -538,6 +547,15 @@ export interface FeeCover {
   receiptNo: string | null;
   paidOn: string | null;
   freeUntil: string | null;
+}
+
+/** What GET /api/visits/fee-cover answers when a health package's consultation is still unused. */
+export interface PackageCover {
+  billId: string;
+  billNo: string;
+  packageName: string;
+  billDate: string;
+  validUntil: string | null;
 }
 
 /** Which sitting the OPD screen is showing. Mirrors the desktop's
@@ -576,7 +594,15 @@ export interface Appointment {
   notes: string | null;
   rescheduledFromId: string | null;
   linkedRecordId: string | null;
+  /** When the WhatsApp welcome went out, if it has. */
+  welcomeSentAt: string | null;
   isPending: boolean;
+}
+
+/** POST /api/appointments: the booking, and the automatic WhatsApp welcome (null when the clinic does not send it by itself). */
+export interface BookAppointmentResult {
+  appointment: Appointment;
+  welcome: WhatsAppSendResult | null;
 }
 
 /** One row on the shared reminder call list. A reminded row stays on the
@@ -628,6 +654,8 @@ export interface CheckInResult {
   patientName: string;
   /** True when the patient was still inside their doctor's OPD validity window, so no fee is due. */
   isReview: boolean;
+  /** Set when the visit is a health package's consultation, so no fee is due. */
+  packageName: string | null;
 }
 
 // ── Diagnostics ──────────────────────────────────────────────────────────
@@ -654,6 +682,32 @@ export interface DiagnosticBillItem {
   price: number;
   quantity: number;
   amount: number;
+  /** One of the package's tests: charged in the package price, so its amount is 0. */
+  inPackage: boolean;
+}
+
+/** A health package: tests and, optionally, a doctor's consultation for one price. */
+export interface HealthPackage {
+  id: string;
+  name: string;
+  price: number;
+  includesConsultation: boolean;
+  /** The doctor the consultation is with; null for any doctor. */
+  consultationDoctorId: string | null;
+  /** Days after billing the consultation can be used; 0 for no limit. */
+  validDays: number;
+  description: string | null;
+  active: boolean;
+  tests: { id: string; testId: string; testName: string }[];
+}
+
+/** GET /api/diagnostics/bills/{id}/package-consultation */
+export interface PackageConsultationStatus {
+  included: boolean;
+  usedOnVisit: string | null;
+  usedOn: string | null;
+  validUntil: string | null;
+  doctorName: string | null;
 }
 
 export interface DiagnosticBill {
@@ -673,6 +727,12 @@ export interface DiagnosticBill {
   remarks: string | null;
   visitId: string | null;
   referredBy: string | null;
+  packageId: string | null;
+  packageName: string | null;
+  packagePrice: number;
+  packageIncludesConsultation: boolean;
+  packageDoctorId: string | null;
+  packageValidUntil: string | null;
   items: DiagnosticBillItem[];
 }
 
@@ -1380,4 +1440,87 @@ export interface PatientAdmission {
   reason: string | null;
   net: number;
   balance: number;
+}
+
+// ── Gynecology (doctors only) ───────────────────────────────────────────
+// Every detail is optional. There is deliberately no foetal-sex field (PCPNDT).
+
+export type PregnancyStatus = 'Ongoing' | 'Ended';
+export type PregnancyOutcome = 'NormalDelivery' | 'Caesarean' | 'AssistedDelivery' | 'Miscarriage' | 'Other';
+
+export interface GynecProfile {
+  gravida: number | null;
+  para: number | null;
+  living: number | null;
+  abortions: number | null;
+  previousCaesareans: number | null;
+  menarcheAge: number | null;
+  cycleLengthDays: number | null;
+  cycleRegular: boolean | null;
+  rhNegative: boolean | null;
+  contraception: string | null;
+  pastHistory: string | null;
+  notes: string | null;
+}
+
+export interface MilestoneView {
+  key: string;
+  label: string;
+  fromWeek: number;
+  toWeek: number;
+  from: string | null;
+  to: string | null;
+  done: boolean;
+  state: 'done' | 'due' | 'overdue' | 'upcoming';
+}
+
+export interface AntenatalVisitView {
+  id: string;
+  visitedOn: string;
+  gestationalAge: string | null;
+  weightKg: number | null;
+  bloodPressure: string | null;
+  fundalHeightCm: number | null;
+  fetalHeartRate: number | null;
+  presentation: string | null;
+  oedema: boolean | null;
+  urineAlbumin: string | null;
+  urineSugar: string | null;
+  hbGdl: number | null;
+  notes: string | null;
+  nextVisitOn: string | null;
+}
+
+export interface PregnancyView {
+  id: string;
+  status: PregnancyStatus;
+  lmp: string | null;
+  scanEdd: string | null;
+  edd: string | null;
+  gestationalWeeks: number | null;
+  gestationalDays: number | null;
+  trimester: number | null;
+  riskNotes: string | null;
+  riskFlags: string[];
+  milestones: MilestoneView[];
+  visits: AntenatalVisitView[];
+  nextVisitOn: string | null;
+  outcomeOn: string | null;
+  outcome: PregnancyOutcome | null;
+  babyGender: Gender | null;
+  babyWeightKg: number | null;
+  babyPatientId: string | null;
+  babyPatientNo: string | null;
+  outcomeNotes: string | null;
+  createdAt: string;
+}
+
+export interface GynecChart {
+  patientId: string;
+  patientName: string;
+  patientNo: string;
+  ageText: string;
+  gender: Gender;
+  profile: GynecProfile | null;
+  pregnancies: PregnancyView[];
 }

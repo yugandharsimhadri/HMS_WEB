@@ -8,7 +8,7 @@ import type {
 } from '../api/types';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { useHotkey } from '../shell/hotkeys';
-import { WhatsAppMessageButton, WhatsAppSendButton } from '../shell/WhatsAppSendButton';
+import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 
 /**
@@ -117,7 +117,6 @@ export function PatientsPage() {
           <button type="button" disabled={!selected} onClick={() => selected && setEditing(selected)}>
             Edit
           </button>
-          {selected && <WhatsAppMessageButton patient={selected} />}
           <button type="button" className="primary" onClick={() => setEditing(null)}>+ New patient</button>
         </div>
       </div>
@@ -167,7 +166,7 @@ export function PatientsPage() {
                       <td>{v.visitNo}</td>
                       <td>{new Date(v.scheduledOn).toLocaleDateString()}</td>
                       <td>{v.doctor?.name ?? ''}</td>
-                      <td>{v.fee.toFixed(2)}{v.isReview ? ' (review)' : v.feePaid ? ' (paid)' : ''}</td>
+                      <td>{v.fee.toFixed(2)}{v.isReview ? ' (review)' : v.isPackageConsultation ? ' (package)' : v.feePaid ? ' (paid)' : ''}</td>
                       <td className="row-actions">
                         <button
                           type="button"
@@ -183,10 +182,10 @@ export function PatientsPage() {
                             className="ghost"
                             onClick={() => print(`/api/print/receipt/${v.id}?reprint=true`, 'No receipt recorded.')}
                           >
-                            {v.isReview ? 'Slip' : 'Receipt'}
+                            {v.feePaid ? 'Receipt' : 'Slip'}
                           </button>
                         )}
-                        {v.feeSettled && <WhatsAppSendButton kind="OpdReceipt" id={v.id} label={v.isReview ? 'WhatsApp slip' : 'WhatsApp receipt'} />}
+                        {v.feeSettled && <WhatsAppSendButton kind="OpdReceipt" id={v.id} label={v.feePaid ? 'WhatsApp receipt' : 'WhatsApp slip'} />}
                       </td>
                     </tr>
                   ))}

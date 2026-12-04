@@ -95,6 +95,20 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
             patient.PatientNo = await NumberService.NextAsync(db, NumberService.Patient);
             db.Patients.Add(patient);
         }
+        else
+        {
+            // Appointments carry a copy of the name and phone for the day list.
+            // A corrected name or a new number must reach them too, or the
+            // list, the slip and the WhatsApp reminder keep the old ones.
+            var appointments = await db.Appointments
+                .Where(a => a.PatientId == patient.Id && (a.PatientName != patient.Name || a.PatientPhone != patient.Phone))
+                .ToListAsync();
+            foreach (var a in appointments)
+            {
+                a.PatientName = patient.Name;
+                a.PatientPhone = patient.Phone;
+            }
+        }
 
         await db.SaveChangesAsync();
         return Ok(patient);

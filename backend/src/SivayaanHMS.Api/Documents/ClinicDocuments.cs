@@ -62,8 +62,14 @@ public sealed class ClinicDocuments(
                 // was actually paid on. A review is never stamped DUPLICATE.
                 if (!visit.FeeSettled)
                     throw new InvalidOperationException($"Token {visit.TokenNo} has not paid yet — there is no receipt to print.");
-                return new(FeeReceiptDocument.Generate(visit, await settings.GetClinicAsync(), theme, reprint && visit.FeePaid),
-                    visit.IsReview ? $"visit-slip-{visit.VisitNo}.pdf" : $"receipt-{visit.FeeReceiptNo}.pdf", visit.PatientId);
+                SivayaanHMS.Core.DiagnosticBill? packageBill = null;
+                if (visit.PackageBillId is { } billId)
+                {
+                    await using var db = await factory.CreateDbContextAsync();
+                    packageBill = await db.DiagnosticBills.AsNoTracking().FirstOrDefaultAsync(b => b.Id == billId);
+                }
+                return new(FeeReceiptDocument.Generate(visit, await settings.GetClinicAsync(), theme, reprint && visit.FeePaid, packageBill),
+                    visit.FeePaid ? $"receipt-{visit.FeeReceiptNo}.pdf" : $"visit-slip-{visit.VisitNo}.pdf", visit.PatientId);
             }
 
             case ClinicDocumentKind.PharmacyBill:

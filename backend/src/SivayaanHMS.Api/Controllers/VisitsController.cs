@@ -13,7 +13,11 @@ public record SetStatusRequest(VisitStatus Status);
 /// booking screen needs in order to say "free, because of receipt X until Y".
 /// Wrapped so "nobody covers them" is a normal answer rather than an empty body.</summary>
 public record FeeCoverResult(Guid VisitId, decimal Fee, string? ReceiptNo, DateTime? PaidOn, DateTime? FreeUntil);
-public record FeeCoverResponse(FeeCoverResult? Cover);
+public record FeeCoverResponse(FeeCoverResult? Cover, PackageCoverResult? Package = null);
+
+/// <summary>A health package bought on a diagnostic bill whose consultation the patient
+/// has not used yet: the visit being booked is that consultation, free.</summary>
+public record PackageCoverResult(Guid BillId, string BillNo, string PackageName, DateTime BillDate, DateTime? ValidUntil);
 
 public record PrescriptionLineRequest(
     Guid? ProductId, string MedicineName, string? Dosage, string? Frequency,
@@ -64,9 +68,12 @@ public class VisitsController(OpdService opd) : ControllerBase
         [FromQuery] Guid patientId, [FromQuery] Guid doctorId, [FromQuery] DateTime date)
     {
         var cover = await opd.FindCoverForBookingAsync(patientId, doctorId, date, fee: 0m);
-        return Ok(new FeeCoverResponse(cover is null
-            ? null
-            : new FeeCoverResult(cover.Id, cover.Fee, cover.FeeReceiptNo, cover.FeePaidOn, cover.FreeFollowUpUntil)));
+        // A review inside a paid window costs nothing and keeps the package's
+        // consultation for later; only without one is the package offered.
+        var package = cover is null ? await opd.FindPackageCoverAsync(patientId, doctorId, date) : null;
+        return Ok(new FeeCoverResponse(
+            cover is null ? null : new FeeCoverResult(cover.Id, cover.Fee, cover.FeeReceiptNo, cover.FeePaidOn, cover.FreeFollowUpUntil),
+            package is null ? null : new PackageCoverResult(package.Id, package.BillNo, package.PackageName ?? "Package", package.BillDate, package.PackageValidUntil)));
     }
 
     [HttpPost]
@@ -82,9 +89,15 @@ public class VisitsController(OpdService opd) : ControllerBase
             var cover = await opd.FindCoverForBookingAsync(
                 request.PatientId, request.DoctorId, request.ScheduledOn, request.Fee);
 
+            // The same rule for a package's consultation: used when the fee was
+            // left at nothing, never when the desk typed one in.
+            var package = cover is null && request.Fee <= 0
+                ? await opd.FindPackageCoverAsync(request.PatientId, request.DoctorId, request.ScheduledOn)
+                : null;
+
             var visit = await opd.BookVisitAsync(
                 request.PatientId, request.DoctorId, request.ScheduledOn, request.Complaint, request.Fee,
-                feeWaivedAgainstVisitId: cover?.Id);
+                feeWaivedAgainstVisitId: cover?.Id, packageBillId: package?.Id);
             return Ok(visit);
         }
         catch (InvalidOperationException ex)

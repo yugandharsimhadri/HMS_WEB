@@ -15,21 +15,25 @@ namespace SivayaanHMS.Api.Documents;
 /// three below it are the clinic's own choices in Settings, already combined
 /// with it - a button shows only when its flag here is true.
 /// </summary>
+/// <param name="Welcome">The welcome goes out by itself when an appointment is booked.
+/// Without it the desk can still send it with a click while <c>Available</c>.</param>
 public sealed record WhatsAppStatus(
-    bool Available, string? Reason, bool Bills, bool Prescriptions, bool Reminders, bool LogOnly);
+    bool Available, string? Reason, bool Bills, bool Prescriptions, bool Reminders, bool LogOnly, bool Welcome = false);
 
 /// <summary>What happened to one message; <c>Message</c> is worded for the screen.</summary>
 public sealed record WhatsAppSendResult(bool Sent, string Message);
 
 /// <summary>
-/// Bills, receipts and prescriptions as PDFs on WhatsApp, and general messages
-/// typed by staff. Two switches must be on for any of it: WhatsApp for the
-/// clinic (platform support, which pays per message) and, for documents, the
-/// clinic's own choice in Settings - bills and prescriptions separately.
+/// Bills, receipts and prescriptions as PDFs on WhatsApp, and the welcome for
+/// a booked appointment. Two switches must be on for any of it: WhatsApp for
+/// the clinic (platform support, which pays per message) and, for documents,
+/// the clinic's own choice in Settings - bills and prescriptions separately.
 ///
 /// Templates (approved in WhatsApp Manager):
 ///   bill / prescription - Document header (the PDF) and "Hello {{name}}, Thanks for visiting. Please find the bill." / "...the Prescription."
-///   common              - "Hello {{1}}, {{2}} Thank you, Sivayaan Technologies."
+///   common              - "Hello {{1}}, {{2}} Thank you, Sivayaan Technologies." The welcome, worded
+///                         here and never typed by staff: free text on a template is how a
+///                         clinic's number gets reported and its quality rating dropped.
 /// </summary>
 public sealed class WhatsAppMessages(
     ClinicDocuments documents,
@@ -52,7 +56,7 @@ public sealed class WhatsAppMessages(
         var general = await settings.GetGeneralAsync();
         var on = reason is null;
         return new(on, reason, on && general.WhatsAppBills, on && general.WhatsAppPrescriptions, on && general.WhatsAppReminders,
-            !sivaComOptions.Value.Enabled && !whatsAppOptions.Value.IsConfigured);
+            !sivaComOptions.Value.Enabled && !whatsAppOptions.Value.IsConfigured, on && general.WhatsAppWelcome);
     }
 
     /// <summary>Sends a bill, receipt or prescription to the patient it belongs to.</summary>
@@ -97,10 +101,80 @@ public sealed class WhatsAppMessages(
             : result;
     }
 
-    /// <summary>A general message to one patient, on the common template.</summary>
-    /// <returns>Null when the patient does not exist.</returns>
-    public Task<WhatsAppSendResult?> SendCommonAsync(Guid patientId, string text, string? sentBy, CancellationToken ct = default) =>
-        Refusals($"general message to patient {patientId}", sentBy, () => SendCommonCoreAsync(patientId, text, sentBy, ct));
+    /// <summary>
+    /// The welcome for a booked appointment, on the common template:
+    /// "Hello {name}, Welcome to {clinic}. Your appointment with {doctor} is
+    /// booked for {day} at {time}. Thank you, Sivayaan Technologies."
+    /// </summary>
+    /// <returns>Null when the appointment does not exist.</returns>
+    public Task<WhatsAppSendResult?> SendWelcomeAsync(Guid appointmentId, string? sentBy, CancellationToken ct = default) =>
+        Refusals($"welcome for appointment {appointmentId}", sentBy, () => SendWelcomeCoreAsync(appointmentId, sentBy, ct));
+
+    /// <summary>
+    /// The automatic welcome right after booking, when the clinic has it on
+    /// (Settings > Features). Never throws: the appointment is booked whatever
+    /// happens to the message. Null when it is not on for this clinic.
+    /// </summary>
+    public async Task<WhatsAppSendResult?> SendWelcomeOnBookingAsync(Guid appointmentId, string? sentBy, CancellationToken ct = default)
+    {
+        try
+        {
+            if (!(await StatusAsync()).Welcome) return null;
+            return await SendWelcomeAsync(appointmentId, sentBy, ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new(false, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "WhatsApp welcome for appointment {Appointment} failed", appointmentId);
+            return new(false, "The WhatsApp welcome could not be sent.");
+        }
+    }
+
+    private async Task<WhatsAppSendResult?> SendWelcomeCoreAsync(Guid appointmentId, string? sentBy, CancellationToken ct)
+    {
+        var tenant = await TenantAsync();
+        if (PlatformReason(tenant) is { } why) throw new InvalidOperationException(why);
+
+        await using var db = await factory.CreateDbContextAsync();
+        var appointment = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId);
+        if (appointment is null) return null;
+        if (appointment.Status is AppointmentStatus.Cancelled or AppointmentStatus.Rescheduled)
+            throw new InvalidOperationException($"This appointment is {appointment.Status.ToString().ToLowerInvariant()}; there is nothing to welcome the patient to.");
+
+        // The patient as on file now, not as when the appointment was made.
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appointment.PatientId);
+        if (patient is null) return null;
+        if (string.IsNullOrWhiteSpace(patient.Phone))
+            throw new InvalidOperationException($"{patient.Name} has no phone number on file.");
+
+        var message = Welcome(patient.Name, await ClinicNameAsync(tenant!), appointment.DoctorName, appointment.ScheduledOn);
+        var result = await SendAsync(tenant!, $"welcome|{appointmentId:N}", $"welcome for {appointment.AppointmentNo}",
+            patient.Phone, message, sentBy, ct);
+        if (!result.Sent) return result;
+
+        appointment.WelcomeSentAt = clock.Now;
+        await db.SaveChangesAsync(ct);
+        return new(true, $"Welcome sent to {patient.Name} on WhatsApp.");
+    }
+
+    /// <summary>
+    /// The two values of the common template for a welcome, and the sentence
+    /// whole for the log. Public and static so the wording is pinned by a test.
+    /// </summary>
+    public static OutboundMessage Welcome(string patientName, string clinic, string? doctorName, DateTime scheduledOn)
+    {
+        var name = Cap(Clean(patientName));
+        var with = string.IsNullOrWhiteSpace(doctorName) ? "" : $" with {WhatsAppReminders.Doctor(Clean(doctorName))}";
+        var at = scheduledOn.ToString("ddd, d MMM yyyy 'at' h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        var welcome = string.IsNullOrWhiteSpace(clinic) ? "Welcome." : $"Welcome to {Clean(clinic)}.";
+        var body = Cap($"{welcome} Your appointment{with} is booked for {at}.");
+        return new OutboundMessage(MessagePurpose.Common, $"Hello {name}, {body} Thank you, Sivayaan Technologies.", [name, body]);
+    }
+
+    private static string Cap(string s) => s.Length <= MaxMessageLength ? s : s[..(MaxMessageLength - 1)] + "…";
 
     /// <summary>A send refused before it reached SivaCom or WhatsApp (switched off, no phone, nothing to send)
     /// is a line in the messages log too, so "why did it not go?" is answered there.</summary>
@@ -117,30 +191,6 @@ public sealed class WhatsAppMessages(
             logger.LogWarning("WhatsApp {What:l} by {User:l}: NOT SENT - {Reason:l}", what, sentBy ?? "-", ex.Message);
             throw;
         }
-    }
-
-    private async Task<WhatsAppSendResult?> SendCommonCoreAsync(Guid patientId, string text, string? sentBy, CancellationToken ct)
-    {
-        var tenant = await TenantAsync();
-        if (PlatformReason(tenant) is { } why) throw new InvalidOperationException(why);
-
-        var body = Clean(text);
-        if (body.Length == 0) throw new InvalidOperationException("Type the message to send.");
-        if (body.Length > MaxMessageLength)
-            throw new InvalidOperationException($"Keep the message to {MaxMessageLength} characters - it is {body.Length}.");
-
-        var patient = await PatientAsync(patientId);
-        if (patient is null) return null;
-        if (string.IsNullOrWhiteSpace(patient.Phone))
-            throw new InvalidOperationException($"{patient.Name} has no phone number on file.");
-
-        var name = Clean(patient.Name);
-        var message = new OutboundMessage(MessagePurpose.Common,
-            $"Hello {name}, {body} Thank you, Sivayaan Technologies.", [name, body]);
-
-        var result = await SendAsync(tenant!, $"common|{patientId:N}|{body}", $"general message ({body.Length} characters)",
-            patient.Phone, message, sentBy, ct);
-        return result.Sent ? new(true, $"Message sent to {patient.Name} on WhatsApp.") : result;
     }
 
     /// <summary>
@@ -187,6 +237,16 @@ public sealed class WhatsAppMessages(
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantContext.TenantId);
+    }
+
+    /// <summary>The name on the clinic's printed documents (Settings), or the
+    /// name it registered with while Settings still has the default.</summary>
+    private async Task<string> ClinicNameAsync(Tenant tenant)
+    {
+        var profile = await settings.GetClinicAsync();
+        return string.IsNullOrWhiteSpace(profile.Name) || profile.Name == new ClinicProfile().Name
+            ? tenant.ClinicName
+            : profile.Name;
     }
 
     private async Task<Patient?> PatientAsync(Guid id)

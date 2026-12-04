@@ -1715,5 +1715,24 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 .whatsapp-send { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .whatsapp-ok { color: var(--c-ok); }
 .whatsapp-failed { color: var(--c-crit); }
-.whatsapp-compose { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.whatsapp-compose input { min-width: 260px; }
+
+/* A health package on a diagnostic bill, and the package editor's test list. */
+.package-on-bill { border: 1px solid var(--c-line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.package-on-bill-head { display: flex; justify-content: space-between; gap: 12px; }
+.package-on-bill ul, .package-tests { margin: 6px 0 0; padding-left: 18px; }
+.package-on-bill li .badge { margin-left: 8px; }
+.package-tests li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.package-matches { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+
+/* Gynecology: label-above-field grid, the pregnancy summary, checklist states. */
+.gyn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; margin: 8px 0; }
+.gyn-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gyn-field.wide { grid-column: span 2; }
+.gyn-field input, .gyn-field select { width: 100%; }
+.gyn-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0; }
+.gyn-summary > div { display: flex; flex-direction: column; gap: 2px; }
+.gyn-risks { display: flex; flex-wrap: wrap; gap: 6px; }
+.gyn-visit-form { border: 1px solid var(--c-line); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+.badge.gyn-done { background: var(--c-ok-weak); color: var(--c-ok); }
+.badge.gyn-overdue { color: var(--c-crit); }
+@media (max-width: 560px) { .gyn-field.wide { grid-column: span 1; } }

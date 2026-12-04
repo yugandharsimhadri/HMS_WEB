@@ -29,6 +29,7 @@ const MedicinesPage = lazy(() => import('./pages/MedicinesPage').then((m) => ({ 
 const InventoryPage = lazy(() => import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage })));
 const AppointmentsPage = lazy(() => import('./pages/AppointmentsPage').then((m) => ({ default: m.AppointmentsPage })));
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage').then((m) => ({ default: m.DiagnosticsPage })));
+const GynecologyPage = lazy(() => import('./pages/GynecologyPage').then((m) => ({ default: m.GynecologyPage })));
 const PediatricsPage = lazy(() => import('./pages/PediatricsPage').then((m) => ({ default: m.PediatricsPage })));
 const DentistPage = lazy(() => import('./pages/DentistPage').then((m) => ({ default: m.DentistPage })));
 const PathologyLabPage = lazy(() => import('./pages/PathologyLabPage').then((m) => ({ default: m.PathologyLabPage })));
@@ -159,6 +160,7 @@ function AppRoutes() {
           <Route path="appointments" element={<AppointmentsPage />} />
           <Route path="diagnostics" element={<DiagnosticsPage />} />
           <Route path="pediatrics" element={<PediatricsPage />} />
+          <Route path="gynecology" element={<GynecologyPage />} />
           <Route path="dentist" element={<DentistPage />} />
           <Route path="lab" element={<PathologyLabPage />} />
           <Route path="ip" element={<InpatientPage />} />

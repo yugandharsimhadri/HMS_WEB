@@ -33,7 +33,7 @@ public static class FeeReceiptDocument
 {
     private const double SizeDelta = 2;
 
-    public static byte[] Generate(Visit visit, ClinicProfile clinic, DocumentTheme theme, bool isReprint = false)
+    public static byte[] Generate(Visit visit, ClinicProfile clinic, DocumentTheme theme, bool isReprint = false, DiagnosticBill? packageBill = null)
     {
         var doc = new FlowDoc();
 
@@ -56,9 +56,12 @@ public static class FeeReceiptDocument
         // number the fee was actually taken on instead, under the same label —
         // so a review slip and the receipt it rides on quote the same number,
         // and the Visit line and the nil amount are what tell them apart.
+        // A package's consultation likewise quotes the bill the package was paid on.
         var receiptNo = visit.IsReview
             ? visit.FeeWaivedAgainstVisit?.FeeReceiptNo ?? "—"
-            : visit.FeeReceiptNo ?? "(not issued)";
+            : visit.IsPackageConsultation
+                ? packageBill?.BillNo ?? "—"
+                : visit.FeeReceiptNo ?? "(not issued)";
 
         grid.Rows.Add(IdentityRow(SizeDelta,
             ("Receipt No", receiptNo),
@@ -86,7 +89,9 @@ public static class FeeReceiptDocument
             : $"Consultation fee — {visit.Doctor.Speciality}";
 
         lines.Rows.Add(Row(false, SizeDelta,
-            visit.IsReview ? $"{particulars} (review — already paid)" : particulars,
+            visit.IsReview ? $"{particulars} (review — already paid)"
+            : visit.IsPackageConsultation ? $"{particulars} (package: {packageBill?.PackageName ?? "health package"})"
+            : particulars,
             "", visit.Fee.ToString("0.00")));
         doc.Add(lines);
 
@@ -102,6 +107,13 @@ public static class FeeReceiptDocument
                 paidOn is { } on ? $"No fee — already paid on {on:dd MMM yyyy}" : "No fee — already paid",
                 8 + SizeDelta, brush: Muted, align: Align.Right, role: SizeRole.Contact));
         }
+        else if (visit.IsPackageConsultation)
+        {
+            doc.Add(Text(
+                packageBill is null ? "No fee — included in a health package"
+                    : $"No fee — included in {packageBill.PackageName}, paid on bill {packageBill.BillNo} ({packageBill.BillDate:dd MMM yyyy})",
+                8 + SizeDelta, brush: Muted, align: Align.Right, role: SizeRole.Contact));
+        }
         else
         {
             doc.Add(Text($"Paid by {visit.FeePaymentMode?.ToString() ?? "Cash"}",
@@ -113,7 +125,7 @@ public static class FeeReceiptDocument
 
         // Says the date, not a number of days to count. This is the line the
         // desk points at when a parent asks whether they have to pay again.
-        if (!visit.IsReview && visit.FreeFollowUpUntil is { } coverUntil)
+        if (!visit.IsReview && !visit.IsPackageConsultation && visit.FreeFollowUpUntil is { } coverUntil)
             doc.Add(Text($"Free review with {visit.Doctor.Name} until {coverUntil:dd MMM yyyy}",
                          9 + SizeDelta, Weight.SemiBold, topMargin: 5, role: SizeRole.Body));
 

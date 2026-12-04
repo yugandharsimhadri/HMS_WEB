@@ -250,6 +250,10 @@ public class GeneralSettings
     /// history, and pediatric procedure billing.</summary>
     public bool PediatricsEnabled { get; set; }
 
+    /// <summary>Off by default. Gynecology and antenatal care - background,
+    /// pregnancies, antenatal visits and the checklist. Seen by doctors only.</summary>
+    public bool GynecologyEnabled { get; set; }
+
     /// <summary>Off by default. Dental cases, sittings, replacements,
     /// packages and per-case payment collection.</summary>
     public bool DentistEnabled { get; set; }
@@ -290,6 +294,10 @@ public class GeneralSettings
     public bool WhatsAppPrescriptions { get; set; }
     public bool WhatsAppReminders { get; set; }
 
+    /// <summary>The WhatsApp welcome goes out by itself when an appointment is
+    /// booked. Off, the desk sends it with the "WhatsApp welcome" button.</summary>
+    public bool WhatsAppWelcome { get; set; }
+
 
     /// <summary>
     /// Whether at least one clinical module — OPD, Pharmacy, or any of the
@@ -300,7 +308,7 @@ public class GeneralSettings
     /// </summary>
     public bool AnyModuleEnabled =>
         OpdEnabled || PharmacyEnabled || DiagnosticsEnabled || AppointmentsEnabled
-        || PediatricsEnabled || DentistEnabled || PathologyLabEnabled || InpatientEnabled;
+        || PediatricsEnabled || GynecologyEnabled || DentistEnabled || PathologyLabEnabled || InpatientEnabled;
 }
 
 public enum QueueLayout
@@ -382,6 +390,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyPharmacyEnabled = "features.pharmacy.enabled";
     private const string KeyAppointmentsEnabled = "features.appointments.enabled";
     private const string KeyPediatricsEnabled = "features.pediatrics.enabled";
+    private const string KeyGynecologyEnabled = "features.gynecology.enabled";
     private const string KeyDentistEnabled = "features.dentist.enabled";
     private const string KeyPathologyLabEnabled = "features.pathologylab.enabled";
     private const string KeyInpatientEnabled = "features.inpatient.enabled";
@@ -392,6 +401,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyWhatsAppBills = "whatsapp.bills";
     private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
     private const string KeyWhatsAppReminders = "whatsapp.reminders";
+    private const string KeyWhatsAppWelcome = "whatsapp.welcome";
 
     public async Task<ClinicProfile> GetClinicAsync()
     {
@@ -550,6 +560,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             PharmacyEnabled = BoolDefault(map, KeyPharmacyEnabled, true),
             AppointmentsEnabled = Bool(map, KeyAppointmentsEnabled),
             PediatricsEnabled = Bool(map, KeyPediatricsEnabled),
+            GynecologyEnabled = Bool(map, KeyGynecologyEnabled),
             DentistEnabled = Bool(map, KeyDentistEnabled),
             PathologyLabEnabled = Bool(map, KeyPathologyLabEnabled),
             InpatientEnabled = Bool(map, KeyInpatientEnabled),
@@ -560,6 +571,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             WhatsAppBills = Bool(map, KeyWhatsAppBills),
             WhatsAppPrescriptions = Bool(map, KeyWhatsAppPrescriptions),
             WhatsAppReminders = Bool(map, KeyWhatsAppReminders),
+            WhatsAppWelcome = Bool(map, KeyWhatsAppWelcome),
         };
     }
 
@@ -584,6 +596,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyPharmacyEnabled, settings.PharmacyEnabled.ToString());
         await SetAsync(db, KeyAppointmentsEnabled, settings.AppointmentsEnabled.ToString());
         await SetAsync(db, KeyPediatricsEnabled, settings.PediatricsEnabled.ToString());
+        await SetAsync(db, KeyGynecologyEnabled, settings.GynecologyEnabled.ToString());
         await SetAsync(db, KeyDentistEnabled, settings.DentistEnabled.ToString());
         await SetAsync(db, KeyPathologyLabEnabled, settings.PathologyLabEnabled.ToString());
         await SetAsync(db, KeyInpatientEnabled, settings.InpatientEnabled.ToString());
@@ -594,6 +607,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyWhatsAppBills, settings.WhatsAppBills.ToString());
         await SetAsync(db, KeyWhatsAppPrescriptions, settings.WhatsAppPrescriptions.ToString());
         await SetAsync(db, KeyWhatsAppReminders, settings.WhatsAppReminders.ToString());
+        await SetAsync(db, KeyWhatsAppWelcome, settings.WhatsAppWelcome.ToString());
 
         await db.SaveChangesAsync();
     }

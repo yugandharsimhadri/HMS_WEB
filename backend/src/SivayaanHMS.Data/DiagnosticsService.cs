@@ -99,8 +99,128 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
         var test = await db.DiagnosticTests.FirstOrDefaultAsync(t => t.Id == testId);
         if (test is null) return;
 
+        if (await db.HealthPackageTests.Where(t => t.TestId == testId).Select(t => t.Package.Name).FirstOrDefaultAsync() is { } package)
+            throw new InvalidOperationException(
+                $"This test is part of {package}. Take it out of the package first, or deactivate the test instead.");
+
         db.DiagnosticTests.Remove(test);
         await db.SaveChangesAsync();
+    }
+
+    // ── Health packages ────────────────────────────────────────────────────
+
+    /// <summary>Every package with its tests, by name. The master lists inactive
+    /// ones too; the bill screen asks for active ones only.</summary>
+    public async Task<List<HealthPackage>> GetPackagesAsync(bool activeOnly = false)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var query = db.HealthPackages.AsNoTracking().Include(p => p.Tests).AsQueryable();
+        if (activeOnly) query = query.Where(p => p.Active);
+        var packages = await query.OrderBy(p => p.Name).ToListAsync();
+        foreach (var p in packages)
+        {
+            p.Tests = p.Tests.OrderBy(t => t.TestName).ToList();
+            foreach (var t in p.Tests) t.Package = null!;   // no cycle in the JSON
+        }
+        return packages;
+    }
+
+    /// <summary>
+    /// Adds a package, or updates one when its id names an existing row. The
+    /// tests are replaced by <paramref name="testIds"/>, each read from the test
+    /// master. Bills already raised keep the package as it was sold.
+    /// </summary>
+    public async Task<HealthPackage> SavePackageAsync(HealthPackage package, IReadOnlyCollection<Guid> testIds)
+    {
+        if (string.IsNullOrWhiteSpace(package.Name))
+            throw new InvalidOperationException("Package name is required.");
+        if (package.Price < 0)
+            throw new InvalidOperationException("The package price cannot be negative.");
+        if (package.ValidDays < 0)
+            throw new InvalidOperationException("Valid days cannot be negative.");
+        if (testIds.Count == 0 && !package.IncludesConsultation)
+            throw new InvalidOperationException("Add at least one test, or include a consultation.");
+
+        await using var db = await factory.CreateDbContextAsync();
+
+        var ids = testIds.Distinct().ToList();
+        var tests = await db.DiagnosticTests.AsNoTracking().Where(t => ids.Contains(t.Id)).ToListAsync();
+        if (tests.Count != ids.Count)
+            throw new InvalidOperationException("One of the tests is no longer in the test master. Pick the tests again.");
+
+        if (package.IncludesConsultation && package.ConsultationDoctorId is { } doctorId
+            && !await db.Doctors.AnyAsync(d => d.Id == doctorId))
+            throw new InvalidOperationException("That doctor is no longer on the list.");
+
+        var name = package.Name.Trim();
+        if (await db.HealthPackages.AnyAsync(p => p.Id != package.Id && p.Name.ToLower() == name.ToLower()))
+            throw new InvalidOperationException($"There is already a package called {name}.");
+
+        var entity = package.Id == Guid.Empty ? null
+            : await db.HealthPackages.Include(p => p.Tests).FirstOrDefaultAsync(p => p.Id == package.Id);
+        if (entity is null)
+        {
+            entity = new HealthPackage { Id = package.Id == Guid.Empty ? Guid.NewGuid() : package.Id };
+            db.HealthPackages.Add(entity);
+        }
+        else
+        {
+            db.HealthPackageTests.RemoveRange(entity.Tests);
+            entity.Tests.Clear();
+        }
+
+        entity.Name = name;
+        entity.Price = package.Price;
+        entity.IncludesConsultation = package.IncludesConsultation;
+        entity.ConsultationDoctorId = package.IncludesConsultation ? package.ConsultationDoctorId : null;
+        entity.ValidDays = package.ValidDays;
+        entity.Description = string.IsNullOrWhiteSpace(package.Description) ? null : package.Description.Trim();
+        entity.Active = package.Active;
+
+        foreach (var t in tests.OrderBy(t => t.Name))
+            db.HealthPackageTests.Add(new HealthPackageTest { PackageId = entity.Id, TestId = t.Id, TestName = t.Name });
+
+        await db.SaveChangesAsync();
+        return (await GetPackagesAsync()).First(p => p.Id == entity.Id);
+    }
+
+    public async Task SetPackageActiveAsync(Guid packageId, bool active)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var package = await db.HealthPackages.FirstOrDefaultAsync(p => p.Id == packageId);
+        if (package is null) return;
+        package.Active = active;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Refused once the package has been sold: deactivate it instead, so
+    /// the bills that sold it still say what it was.</summary>
+    public async Task DeletePackageAsync(Guid packageId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.DiagnosticBills.AnyAsync(b => b.PackageId == packageId))
+            throw new InvalidOperationException("This package has already been sold and cannot be deleted. Deactivate it instead.");
+
+        var package = await db.HealthPackages.Include(p => p.Tests).FirstOrDefaultAsync(p => p.Id == packageId);
+        if (package is null) return;
+        db.HealthPackageTests.RemoveRange(package.Tests);
+        db.HealthPackages.Remove(package);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>The visit number that used this package bill's consultation, or null while it is unused.</summary>
+    private static Task<string?> ConsultationVisitAsync(AppDbContext db, Guid billId) =>
+        db.Visits.Where(v => v.PackageBillId == billId && v.Status != VisitStatus.Cancelled)
+            .Select(v => v.VisitNo).FirstOrDefaultAsync();
+
+    /// <summary>What a package bill's consultation is doing: unused (and until when), or used on which visit.</summary>
+    public async Task<(string? UsedOnVisit, DateTime? UsedOn)> PackageConsultationAsync(Guid billId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var visit = await db.Visits.AsNoTracking()
+            .Where(v => v.PackageBillId == billId && v.Status != VisitStatus.Cancelled)
+            .Select(v => new { v.VisitNo, v.ScheduledOn }).FirstOrDefaultAsync();
+        return (visit?.VisitNo, visit?.ScheduledOn);
     }
 
     // ── Billing ────────────────────────────────────────────────────────────
@@ -113,9 +233,13 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
     /// <see cref="DiagnosticBillStatus.Completed"/> — editing it after that
     /// point is exactly what the status exists to prevent.
     /// </summary>
-    public async Task<DiagnosticBill> SaveBillAsync(DiagnosticBill bill, IReadOnlyList<DiagnosticBillLine> lines)
+    /// <param name="lines">The tests billed on their own. A package's tests are not
+    /// among them: the server adds those from the package.</param>
+    /// <param name="packageId">The health package sold on this bill, if any. Its
+    /// price is charged once and its tests are added as included lines.</param>
+    public async Task<DiagnosticBill> SaveBillAsync(DiagnosticBill bill, IReadOnlyList<DiagnosticBillLine> lines, Guid? packageId = null)
     {
-        if (lines.Count == 0) throw new InvalidOperationException("Add at least one test to the bill.");
+        if (lines.Count == 0 && packageId is null) throw new InvalidOperationException("Add at least one test or a package to the bill.");
 
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -123,6 +247,27 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
         var existing = bill.Id == Guid.Empty
             ? null
             : await db.DiagnosticBills.Include(b => b.Items).FirstOrDefaultAsync(b => b.Id == bill.Id);
+
+        // The package's lines as already billed, kept when the bill is saved
+        // again with the same package: what was sold does not change because
+        // the package master did.
+        var keptPackageLines = existing is not null && existing.PackageId == packageId && packageId is not null
+            ? existing.Items.Where(i => i.InPackage).Select(i => (i.TestId, i.TestName, i.Price)).ToList()
+            : null;
+
+        if (existing?.PackageId is { } soldPackage && soldPackage != packageId
+            && await ConsultationVisitAsync(db, existing.Id) is { } usedBy)
+            throw new InvalidOperationException(
+                $"The consultation in {existing.PackageName} on this bill was used on visit {usedBy}, so the package cannot be removed or changed.");
+
+        HealthPackage? package = null;
+        if (packageId is { } pid && keptPackageLines is null)
+        {
+            package = await db.HealthPackages.AsNoTracking().Include(p => p.Tests).FirstOrDefaultAsync(p => p.Id == pid)
+                ?? throw new InvalidOperationException("That package no longer exists.");
+            if (!package.Active)
+                throw new InvalidOperationException($"{package.Name} is inactive. Reactivate it under Diagnostics > Packages to sell it.");
+        }
 
         DiagnosticBill entity;
 
@@ -156,9 +301,59 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             entity.Items.Clear();
         }
 
-        decimal total = 0;
+        // The package: copied onto the bill when first sold, kept as sold after that.
+        if (package is not null)
+        {
+            entity.PackageId = package.Id;
+            entity.PackageName = package.Name;
+            entity.PackagePrice = package.Price;
+            entity.PackageIncludesConsultation = package.IncludesConsultation;
+            entity.PackageDoctorId = package.IncludesConsultation ? package.ConsultationDoctorId : null;
+            entity.PackageValidUntil = package.IncludesConsultation && package.ValidDays > 0
+                ? entity.BillDate.Date.AddDays(package.ValidDays)
+                : null;
+        }
+        else if (packageId is null)
+        {
+            entity.PackageId = null;
+            entity.PackageName = null;
+            entity.PackagePrice = 0;
+            entity.PackageIncludesConsultation = false;
+            entity.PackageDoctorId = null;
+            entity.PackageValidUntil = null;
+        }
+
+        var packageLines = keptPackageLines
+            ?? package?.Tests.Select(t => ((Guid?)t.TestId, t.TestName, 0m)).ToList()
+            ?? [];
+        if (package is not null)
+        {
+            // The list price of each included test, for reference on the bill.
+            var ids = package.Tests.Select(t => t.TestId).ToList();
+            var prices = await db.DiagnosticTests.AsNoTracking().Where(t => ids.Contains(t.Id))
+                .ToDictionaryAsync(t => t.Id, t => t.Price);
+            packageLines = packageLines.Select(l => (l.Item1, l.Item2, l.Item1 is { } id ? prices.GetValueOrDefault(id) : 0m)).ToList();
+        }
+
+        foreach (var (testId, testName, price) in packageLines)
+            db.DiagnosticBillItems.Add(new DiagnosticBillItem
+            {
+                BillId = entity.Id,
+                TestId = testId,
+                TestName = testName,
+                Price = price,
+                Quantity = 1,
+                Amount = 0,
+                InPackage = true
+            });
+
+        var inPackage = packageLines.Where(l => l.Item1 is not null).Select(l => l.Item1!.Value).ToHashSet();
+        decimal total = entity.PackageId is null ? 0 : entity.PackagePrice;
         foreach (var line in lines)
         {
+            // Already included in the package: not charged a second time.
+            if (line.TestId is { } tid && inPackage.Contains(tid)) continue;
+
             if (line.Quantity <= 0)
                 throw new InvalidOperationException($"Quantity must be at least 1 for {line.TestName}.");
             if (line.Price < 0)
@@ -208,6 +403,9 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
 
         if (bill.Status == DiagnosticBillStatus.Completed)
             throw new InvalidOperationException("This bill is Completed and can no longer be deleted.");
+        if (await ConsultationVisitAsync(db, bill.Id) is { } usedBy)
+            throw new InvalidOperationException(
+                $"The consultation in {bill.PackageName} on this bill was used on visit {usedBy}, so the bill cannot be deleted.");
         await IpLink.EnsureOpenAsync(db, bill.AdmissionId);
 
         db.DiagnosticBills.Remove(bill);

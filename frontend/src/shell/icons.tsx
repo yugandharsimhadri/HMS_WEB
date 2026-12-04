@@ -63,6 +63,13 @@ export const IconDiagnostics = (p: P) => (
   </svg>
 );
 
+export const IconGynecology = (p: P) => (
+  <svg {...box} {...p}>
+    <circle cx="12" cy="8" r="5" />
+    <path d="M12 13v8M9 18h6" />
+  </svg>
+);
+
 export const IconPediatrics = (p: P) => (
   <svg {...box} {...p}>
     <circle cx="12" cy="9" r="4.6" />

@@ -238,18 +238,25 @@ public class Visit : BaseEntity
     /// same thing as a visit that simply has not paid yet.</summary>
     public bool IsReview => FeeWaivedAgainstVisitId is not null;
 
+    /// <summary>The consultation a health package included — already paid for on
+    /// that package's diagnostic bill. Found by the server when the visit is
+    /// booked, never named by the client.</summary>
+    public Guid? PackageBillId { get; set; }
+
+    public bool IsPackageConsultation => PackageBillId is not null;
+
     /// <summary>
     /// Whether the money side of this visit is finished — paid, or free because
-    /// it is a review. The screens ask this rather than <see cref="FeePaid"/>,
+    /// it is a review or a package's consultation. The screens ask this rather than <see cref="FeePaid"/>,
     /// which on its own means only "still owes", and would put a Fee button on
     /// a review and chase it as an unpaid visit.
     /// </summary>
-    public bool FeeSettled => FeePaid || IsReview;
+    public bool FeeSettled => FeePaid || IsReview || IsPackageConsultation;
 
-    /// <summary>"New" or "Review", as the receipt prints it.</summary>
-    public string VisitKind => IsReview ? "Review" : "New";
+    /// <summary>"New", "Review" or "Package", as the receipt prints it.</summary>
+    public string VisitKind => IsReview ? "Review" : IsPackageConsultation ? "Package" : "New";
 
-    public string FeeBadge => IsReview ? "Review · no fee" : FeePaid ? "Fee paid" : "Fee due";
+    public string FeeBadge => IsReview ? "Review · no fee" : IsPackageConsultation ? "Package · no fee" : FeePaid ? "Fee paid" : "Fee due";
 
     /// <summary>
     /// Whether there is still money to take. False on a review, which owes
@@ -351,9 +358,10 @@ public class Appointment : BaseEntity
     public Guid PatientId { get; set; }
     public Patient Patient { get; set; } = null!;
 
-    // Denormalized so the daily list and a reminder both read correctly
-    // without a join, and survive a later name/phone edit — same reasoning
-    // as every other billed/printed line in this codebase.
+    // Copied from the patient so the daily list reads without a join. Unlike a
+    // bill, an appointment is not a document that must keep the old details:
+    // editing the patient updates these too (PatientsController.Save), so the
+    // list, the slip and a reminder carry the name and number on file now.
     public string PatientName { get; set; } = string.Empty;
     public string PatientPhone { get; set; } = string.Empty;
 
@@ -388,6 +396,9 @@ public class Appointment : BaseEntity
     /// does not need a different typed FK per module.
     /// </summary>
     public Guid? LinkedRecordId { get; set; }
+
+    /// <summary>When the WhatsApp welcome for this booking went out, or null if it has not.</summary>
+    public DateTime? WelcomeSentAt { get; set; }
 
     /// <summary>Still to be seen — mirrors <see cref="Visit.IsWaiting"/>'s
     /// own reasoning for the pre-check-in list.</summary>
@@ -907,6 +918,24 @@ public class DiagnosticBill : BaseEntity
     /// counter. No money was taken for it here; it is settled with the IP bill.</summary>
     public Guid? AdmissionId { get; set; }
 
+    // ── A health package sold on this bill ───────────────────────────────
+    // Copied from the package when it is billed, so a later change to the
+    // package (its price, its doctor) does not change a package already sold.
+
+    public Guid? PackageId { get; set; }
+    public string? PackageName { get; set; }
+    public decimal PackagePrice { get; set; }
+
+    /// <summary>The package includes a consultation. It is used by the OPD visit
+    /// whose <see cref="Visit.PackageBillId"/> points here (and is not cancelled).</summary>
+    public bool PackageIncludesConsultation { get; set; }
+
+    /// <summary>The doctor the consultation is with, or null for any doctor.</summary>
+    public Guid? PackageDoctorId { get; set; }
+
+    /// <summary>The last day the consultation can be used, or null for no limit.</summary>
+    public DateTime? PackageValidUntil { get; set; }
+
     public ICollection<DiagnosticBillItem> Items { get; set; } = [];
 }
 
@@ -925,6 +954,49 @@ public class DiagnosticBillItem : BaseEntity
     public decimal Price { get; set; }
     public int Quantity { get; set; } = 1;
     public decimal Amount { get; set; }
+
+    /// <summary>One of the tests a package on this bill includes. Its <see cref="Price"/>
+    /// is the test's list price, kept for reference; its <see cref="Amount"/> is
+    /// nothing, because the bill charges <see cref="DiagnosticBill.PackagePrice"/> for
+    /// the package as a whole.</summary>
+    public bool InPackage { get; set; }
+}
+
+/// <summary>
+/// A health package — "Diabetes package: six tests and one consultation with a
+/// doctor for ₹1999". Sold on a diagnostic bill, which takes the package price
+/// once; the tests go through the lab like any other, and the consultation is
+/// used later at the OPD desk, where booking the patient finds it and charges
+/// no fee.
+/// </summary>
+public class HealthPackage : BaseEntity
+{
+    public string Name { get; set; } = string.Empty;
+    public decimal Price { get; set; }
+
+    /// <summary>Whether the package includes a doctor's consultation.</summary>
+    public bool IncludesConsultation { get; set; }
+
+    /// <summary>The doctor the consultation is with, or null for any doctor.</summary>
+    public Guid? ConsultationDoctorId { get; set; }
+
+    /// <summary>Days after the bill that the consultation can still be used; 0 for no limit.</summary>
+    public int ValidDays { get; set; } = 30;
+
+    public string? Description { get; set; }
+    public bool Active { get; set; } = true;
+
+    public ICollection<HealthPackageTest> Tests { get; set; } = [];
+}
+
+/// <summary>One test a package includes.</summary>
+public class HealthPackageTest : BaseEntity
+{
+    public Guid PackageId { get; set; }
+    public HealthPackage Package { get; set; } = null!;
+
+    public Guid TestId { get; set; }
+    public string TestName { get; set; } = string.Empty;
 }
 
 // ── Pediatrics ───────────────────────────────────────────────────────────

@@ -130,7 +130,7 @@ How the button behaves:
   (platform console), and the clinic has chosen **Reminders on WhatsApp**
   (Settings → Features). Otherwise the button is greyed out with the reason.
 
-### Bills, prescriptions and general messages
+### Bills, prescriptions and the appointment welcome
 
 Three more Utility templates:
 
@@ -138,7 +138,7 @@ Three more Utility templates:
 |---|---|---|---|
 | `bill` | **Document** (PDF) | `Hello {{name}}, Thanks for visiting. Please find the bill.` | named: `name` |
 | `prescription` | **Document** (PDF) | `Hello {{name}}, Thanks for visiting. Please find the Prescription.` | named: `name` |
-| `common` | none | `Hello {{1}}, {{2}} Thank you, Sivayaan Technologies.` | numbered: patient name, the message |
+| `common` | none | `Hello {{1}}, {{2}} Thank you, Sivayaan Technologies.` | numbered: patient name, the welcome |
 
 The bill or prescription goes as the PDF the print button opens - the same
 document, built from what was saved. It is uploaded to WhatsApp's own media
@@ -151,7 +151,7 @@ Who decides what is sent:
 |---|---|---|
 | Solution | `Messaging:WhatsAppEnabled` | everything |
 | Clinic, by platform support | Platform console → Clinics & licences → WhatsApp | everything for that clinic |
-| Clinic, by its own admin | Settings → Features → WhatsApp | **Bills**, **Prescriptions**, **Reminders** - each off until chosen |
+| Clinic, by its own admin | Settings → Features → WhatsApp | **Bills**, **Prescriptions**, **Reminders**, **Welcome on booking** - each off until chosen |
 
 Where the buttons are, once switched on:
 
@@ -160,9 +160,14 @@ Where the buttons are, once switched on:
   OPD receipt, pharmacy bill (registered patients only - a walk-in sale has no
   number), diagnostic bill, procedure bill, dental receipt, IP bill and IP
   receipt, and in the patient's history.
-- **General message** - Patients → select a patient → *WhatsApp message*: one
-  line, at most 200 characters, shown with the template's fixed opening and
-  closing. Needs only WhatsApp on for the clinic.
+- **Appointment welcome** - on the `common` template, worded by HMS and never
+  typed by staff: *Hello Ravi Kumar, Welcome to Sunrise Clinic. Your appointment
+  with Dr. Priya Nair is booked for Sat, 5 Dec 2026 at 10:30 AM. Thank you,
+  Sivayaan Technologies.* With **Welcome on booking** chosen it goes out by
+  itself when the appointment is booked (a failed welcome never stops the
+  booking; the booking screen says what happened). Without it, Appointments →
+  the day's list → *WhatsApp welcome* sends it with one click, and *Resend
+  welcome* sends it again. Needs only WhatsApp on for the clinic.
 
 Every message goes to the phone number on the patient's record; the screen
 says plainly when there is none. Each send is written to the main log (who
@@ -209,7 +214,7 @@ disappears when the section is read.
 
 ## Was it sent? Reading the two messages logs
 
-Every reminder, bill, prescription and general message leaves one line in
+Every reminder, bill, prescription and welcome leaves one line in
 HMS's `logs\messages-<date>.log`, and - with SivaCom - its story continues in
 SivaCom's `logs\messages-<date>.log` under the **same message id**. Numbers
 are masked to their last four digits; no PDF, code or message text beyond the
@@ -220,7 +225,7 @@ HMS (`messages-<date>.log`):
 ```
 [INF] WhatsApp OpdReceipt receipt-RCP00001.pdf (41 KB) to ******3210 for clinic sunrise by admin@sunrise: queued at SivaCom as message 01a2329f-5303-... [bill-5d70...]
 [INF] WhatsApp reminder (Appointment, due 2026-12-02) to ******3210: queued at SivaCom as message 01a2329f-55b0-... [reminder-f826...]
-[INF] WhatsApp general message (47 characters) to ******3210 for clinic sunrise by admin@sunrise: queued at SivaCom as message 01a2329f-53be-...
+[INF] WhatsApp welcome for APT00012 to ******3210 for clinic sunrise by admin@sunrise: queued at SivaCom as message 01a2329f-53be-...
 [WRN] WhatsApp Prescription <visit id> by admin@sunrise: NOT SENT - Token 1 has no prescription yet.
 [WRN] WhatsApp reminder (Appointment, due 2026-12-02) to ******3210: NOT SENT - SivaCom is busy - try again in a minute.
 ```

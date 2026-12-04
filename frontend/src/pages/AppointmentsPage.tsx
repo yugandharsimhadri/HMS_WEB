@@ -4,6 +4,7 @@ import { api, ApiError, openPdf } from '../api/client';
 import type {
   Appointment,
   AppointmentModuleContext,
+  BookAppointmentResult,
   CheckInResult,
   Doctor,
   Patient,
@@ -16,6 +17,7 @@ import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
+import { WhatsAppWelcomeButton } from '../shell/WhatsAppSendButton';
 
 /** Today as a naive local date, deliberately NOT `toISOString().slice(0,10)`
  * — that converts to UTC first, so anywhere east of Greenwich the date
@@ -199,7 +201,9 @@ export function AppointmentsPage() {
       const result = await api.post<CheckInResult>(`/api/appointments/${a.id}/check-in`);
       return result.isReview
         ? `${result.patientName} checked in — token ${result.tokenNo}, review, no fee due.`
-        : `${result.patientName} checked in — token ${result.tokenNo}.`;
+        : result.packageName
+          ? `${result.patientName} checked in — token ${result.tokenNo}, package consultation (${result.packageName}), no fee due.`
+          : `${result.patientName} checked in — token ${result.tokenNo}.`;
     });
 
   const cancel = (a: Appointment) => {
@@ -289,7 +293,7 @@ export function AppointmentsPage() {
     try {
       // Naive local date-time, never .toISOString(): the server stores and
       // returns clinic-local times with no offset. See BookVisitDialog.
-      const saved = await api.post<Appointment>('/api/appointments', {
+      const { appointment: saved, welcome } = await api.post<BookAppointmentResult>('/api/appointments', {
         patientId: patient.id,
         doctorId,
         scheduledOn: `${bookingDate}T${bookingTime || '00:00'}:00`,
@@ -300,7 +304,12 @@ export function AppointmentsPage() {
       });
 
       const when = new Date(saved.scheduledOn);
-      setBookingStatus(`${saved.appointmentNo} booked for ${when.toLocaleDateString()} ${timeOf(saved.scheduledOn)}.`);
+      // The automatic WhatsApp welcome, when the clinic sends it on booking:
+      // said either way, since a failed welcome is not a failed booking.
+      const welcomeNote = !welcome ? ''
+        : welcome.sent ? ' WhatsApp welcome sent.'
+        : ` WhatsApp welcome not sent: ${welcome.message}`;
+      setBookingStatus(`${saved.appointmentNo} booked for ${when.toLocaleDateString()} ${timeOf(saved.scheduledOn)}.${welcomeNote}`);
 
       // Printed after the booking is saved, never before: the slip carries
       // the appointment number, and that number is allocated server-side.
@@ -437,6 +446,7 @@ export function AppointmentsPage() {
                     <td>
                       {a.patientName}
                       {a.patientPhone && <div className="hint">{a.patientPhone}</div>}
+                      {a.welcomeSentAt && <div className="hint whatsapp-ok">Welcome sent on WhatsApp</div>}
                       {a.reason && <div className="hint">{a.reason}</div>}
                     </td>
                     <td>{a.doctorName}</td>
@@ -462,6 +472,7 @@ export function AppointmentsPage() {
                       >
                         Slip
                       </button>
+                      <WhatsAppWelcomeButton appointment={a} onSent={() => void loadDay(date)} />
                     </td>
                   </tr>
                 ))}

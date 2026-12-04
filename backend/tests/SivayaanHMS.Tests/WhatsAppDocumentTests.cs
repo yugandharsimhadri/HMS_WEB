@@ -11,7 +11,7 @@ using SivayaanHMS.Data.Messaging;
 namespace SivayaanHMS.Tests;
 
 /// <summary>
-/// Bills and prescriptions on WhatsApp, and the general message. These pin the
+/// Bills and prescriptions on WhatsApp, and the appointment welcome. These pin the
 /// two switches (platform support's per-clinic WhatsApp, and the clinic's own
 /// choice per kind), that the PDF sent is the one the print button builds, and
 /// that it goes to the number on the patient's record.
@@ -25,6 +25,8 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
     private readonly Guid _noPhone = Guid.NewGuid();
     private readonly Guid _bill = Guid.NewGuid();
     private readonly Guid _billNoPhone = Guid.NewGuid();
+    private readonly Guid _appointment = Guid.NewGuid();
+    private readonly Guid _cancelled = Guid.NewGuid();
 
     private sealed class Clock : IClock
     {
@@ -40,6 +42,19 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
         db.Patients.Add(new Patient { Id = _noPhone, PatientNo = "P00002", Name = "Sita Devi", Phone = "", Age = 35 });
         db.DiagnosticBills.Add(new DiagnosticBill { Id = _bill, BillNo = "DB0001", PatientId = _patient, PatientName = "Ravi Kumar", PatientNo = "P00001", TotalAmount = 500, FinalAmount = 500 });
         db.DiagnosticBills.Add(new DiagnosticBill { Id = _billNoPhone, BillNo = "DB0002", PatientId = _noPhone, PatientName = "Sita Devi", PatientNo = "P00002", TotalAmount = 300, FinalAmount = 300 });
+        var doctor = new Doctor { Name = "Priya Nair", ConsultationFee = 300m };
+        db.Doctors.Add(doctor);
+        // Booked as "Ravi K" with an old number; the patient has been edited since.
+        db.Appointments.Add(new Appointment
+        {
+            Id = _appointment, AppointmentNo = "AP0001", PatientId = _patient, PatientName = "Ravi K", PatientPhone = "90000 00000",
+            DoctorId = doctor.Id, DoctorName = "Priya Nair", ScheduledOn = new DateTime(2026, 12, 2, 10, 30, 0),
+        });
+        db.Appointments.Add(new Appointment
+        {
+            Id = _cancelled, AppointmentNo = "AP0002", PatientId = _patient, PatientName = "Ravi Kumar", PatientPhone = "98765 43210",
+            DoctorId = doctor.Id, DoctorName = "Priya Nair", ScheduledOn = new DateTime(2026, 12, 3, 9, 0, 0), Status = AppointmentStatus.Cancelled,
+        });
         await db.SaveChangesAsync();
     }
 
@@ -102,7 +117,7 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
         Assert.False(status.Available);
         Assert.False(status.Bills);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendDocumentAsync(ClinicDocumentKind.DiagnosticBill, _bill, "x"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendCommonAsync(_patient, "Your report is ready.", "x"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendWelcomeAsync(_appointment, "x"));
 
         Assert.Empty(_sender.Messages);
     }
@@ -118,18 +133,52 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_general_message_fills_the_common_template_on_one_line()
+    public async Task The_welcome_fills_the_common_template_with_the_booking_and_the_patient_as_on_file()
     {
-        var r = await Service().SendCommonAsync(_patient, "Your report is ready.\nPlease collect it after 5 pm.", "desk@sunrise");
+        var r = await Service().SendWelcomeAsync(_appointment, "desk@sunrise");
 
         Assert.True(r!.Sent);
         var sent = Assert.Single(_sender.Messages);
         Assert.Equal(MessagePurpose.Common, sent.Purpose);
-        Assert.Equal(["Ravi Kumar", "Your report is ready. Please collect it after 5 pm."], sent.Parameters);
+        // The name on the patient's record now, not the one it was booked under.
+        Assert.Equal(["Ravi Kumar", "Welcome to Sunrise Clinic. Your appointment with Dr. Priya Nair is booked for Wed, 2 Dec 2026 at 10:30 AM."],
+            sent.Parameters);
         Assert.Null(sent.Document);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendCommonAsync(_patient, new string('x', 201), "x"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendCommonAsync(_patient, "   ", "x"));
+        await using var db = _db.CreateContext(_tenant.Id);
+        Assert.Equal(new Clock().Now, (await db.Appointments.SingleAsync(a => a.Id == _appointment)).WelcomeSentAt);
+    }
+
+    [Fact]
+    public async Task The_welcome_goes_by_itself_only_when_the_clinic_chose_it()
+    {
+        Assert.False((await Service().StatusAsync()).Welcome);
+        Assert.Null(await Service().SendWelcomeOnBookingAsync(_appointment, "x"));
+        Assert.Empty(_sender.Messages);
+
+        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppWelcome = true });
+        Assert.True((await Service().StatusAsync()).Welcome);
+        Assert.True((await Service().SendWelcomeOnBookingAsync(_appointment, "x"))!.Sent);
+        Assert.Single(_sender.Messages);
+    }
+
+    [Fact]
+    public async Task No_welcome_for_a_cancelled_appointment_and_no_exception_from_the_automatic_one()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().SendWelcomeAsync(_cancelled, "x"));
+
+        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppWelcome = true });
+        var r = await Service().SendWelcomeOnBookingAsync(_cancelled, "x");
+        Assert.False(r!.Sent);
+        Assert.Empty(_sender.Messages);
+    }
+
+    [Fact]
+    public void The_welcome_stays_inside_one_template_value()
+    {
+        var m = WhatsAppMessages.Welcome("Ravi", new string('C', 300), "Dr Priya", new DateTime(2026, 12, 2, 10, 30, 0));
+        Assert.True(m.Parameters[1].Length <= WhatsAppMessages.MaxMessageLength);
+        Assert.Equal("Ravi", m.Parameters[0]);
     }
 
     [Fact]

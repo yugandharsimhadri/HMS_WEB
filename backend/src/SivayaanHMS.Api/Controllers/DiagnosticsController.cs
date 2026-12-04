@@ -32,9 +32,18 @@ public record DiagnosticBillLineRequest(Guid? TestId, string TestName, decimal P
 public record SaveDiagnosticBillRequest(
     Guid? Id, Guid PatientId, PaymentMode PaymentMode, string? TransactionNo,
     decimal Discount, string? Remarks, Guid? VisitId, string? ReferredBy,
-    List<DiagnosticBillLineRequest> Lines, bool ChargeToIp = false);
+    List<DiagnosticBillLineRequest> Lines, bool ChargeToIp = false, Guid? PackageId = null);
 
 public record SetBillStatusRequest(DiagnosticBillStatus Status);
+
+/// <summary>What the package editor may set. The tests are ids from the test master.</summary>
+public record SaveHealthPackageRequest(
+    Guid? Id, string Name, decimal Price, bool IncludesConsultation, Guid? ConsultationDoctorId,
+    int ValidDays, string? Description, bool Active, List<Guid> TestIds);
+
+/// <summary>A package bill's consultation: used on which visit, or still open and until when.</summary>
+public record PackageConsultationStatus(
+    bool Included, string? UsedOnVisit, DateTime? UsedOn, DateTime? ValidUntil, string? DoctorName);
 
 /// <summary>
 /// The Diagnostics module: the test master billing draws from, and the bills
@@ -136,6 +145,72 @@ public class DiagnosticsController(
         }
     }
 
+    // ── Health packages ────────────────────────────────────────────────────
+
+    [HttpGet("packages")]
+    public async Task<ActionResult<List<HealthPackage>>> Packages([FromQuery] bool activeOnly = false)
+        => Ok(await diagnostics.GetPackagesAsync(activeOnly));
+
+    [HttpPost("packages")]
+    public async Task<ActionResult<HealthPackage>> SavePackage(SaveHealthPackageRequest request)
+    {
+        try
+        {
+            return Ok(await diagnostics.SavePackageAsync(new HealthPackage
+            {
+                Id = request.Id ?? Guid.Empty,
+                Name = request.Name ?? "",
+                Price = request.Price,
+                IncludesConsultation = request.IncludesConsultation,
+                ConsultationDoctorId = request.ConsultationDoctorId,
+                ValidDays = request.ValidDays,
+                Description = request.Description,
+                Active = request.Active,
+            }, request.TestIds ?? []));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("packages/{id:guid}/active")]
+    public async Task<IActionResult> SetPackageActive(Guid id, SetTestActiveRequest request)
+    {
+        await diagnostics.SetPackageActiveAsync(id, request.Active);
+        return NoContent();
+    }
+
+    [HttpPost("packages/{id:guid}/remove")]
+    public async Task<IActionResult> DeletePackage(Guid id)
+    {
+        try
+        {
+            await diagnostics.DeletePackageAsync(id);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>Whether a package bill's consultation has been used, for the bill screen.</summary>
+    [HttpGet("bills/{id:guid}/package-consultation")]
+    public async Task<ActionResult<PackageConsultationStatus>> PackageConsultation(Guid id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var bill = await db.DiagnosticBills.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
+        if (bill is null) return NotFound();
+        if (!bill.PackageIncludesConsultation) return Ok(new PackageConsultationStatus(false, null, null, null, null));
+
+        var doctor = bill.PackageDoctorId is { } d
+            ? await db.Doctors.AsNoTracking().Where(x => x.Id == d).Select(x => x.Name).FirstOrDefaultAsync()
+            : null;
+        var (visitNo, usedOn) = await diagnostics.PackageConsultationAsync(id);
+        return Ok(new PackageConsultationStatus(true, visitNo, usedOn, bill.PackageValidUntil, doctor));
+    }
+
     // ── Tests requested during a consultation ──────────────────────────────
 
     /// <summary>Visits that requested tests and have not been billed yet —
@@ -165,8 +240,8 @@ public class DiagnosticsController(
     [HttpPost("bills")]
     public async Task<ActionResult<DiagnosticBill>> SaveBill(SaveDiagnosticBillRequest request)
     {
-        if (request.Lines.Count == 0)
-            return BadRequest("Add at least one test to the bill.");
+        if ((request.Lines?.Count ?? 0) == 0 && request.PackageId is null)
+            return BadRequest("Add at least one test or a package to the bill.");
 
         await using var db = await factory.CreateDbContextAsync();
 
@@ -192,7 +267,7 @@ public class DiagnosticsController(
             ReferredBy = request.VisitId is null ? NullIfBlank(request.ReferredBy) : null
         };
 
-        var lines = request.Lines
+        var lines = (request.Lines ?? [])
             .Select(l => new DiagnosticBillLine
             {
                 TestId = l.TestId,
@@ -206,7 +281,7 @@ public class DiagnosticsController(
         {
             bill.AdmissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
             if (bill.AdmissionId is not null) bill.TransactionNo = null;
-            return Ok(await diagnostics.SaveBillAsync(bill, lines));
+            return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId));
         }
         catch (InvalidOperationException ex)
         {

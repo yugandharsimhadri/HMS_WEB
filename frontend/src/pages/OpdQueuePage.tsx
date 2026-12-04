@@ -206,6 +206,10 @@ export function OpdQueuePage() {
       setStatus(`Token ${visit.tokenNo} is a review inside the doctor's OPD validity window — no fee is due.`);
       return;
     }
+    if (visit.isPackageConsultation) {
+      setStatus(`Token ${visit.tokenNo} is a health package's consultation, paid for on the package bill — no fee is due.`);
+      return;
+    }
     if (visit.feePaid) {
       setStatus(`Token ${visit.tokenNo} has already paid — use Receipt to reprint.`);
       return;
@@ -285,11 +289,11 @@ export function OpdQueuePage() {
           className="ghost"
           onClick={() => print(`/api/print/receipt/${visit.id}?reprint=true`, 'No receipt to print.')}
         >
-          {visit.isReview ? 'Slip' : 'Receipt'}
+          {visit.feePaid ? 'Receipt' : 'Slip'}
         </button>
       )}
       {visit.feeSettled && visit.status !== 'Cancelled' && (
-        <WhatsAppSendButton kind="OpdReceipt" id={visit.id} label={visit.isReview ? 'WhatsApp slip' : 'WhatsApp receipt'} />
+        <WhatsAppSendButton kind="OpdReceipt" id={visit.id} label={visit.feePaid ? 'WhatsApp receipt' : 'WhatsApp slip'} />
       )}
       <button
         type="button"
@@ -325,9 +329,10 @@ export function OpdQueuePage() {
         </div>
         <span
           className={`badge ${visit.feeSettled ? 'paid' : 'unpaid'}`}
-          title={visit.isReview ? "A review inside the doctor's OPD validity window — no fee is due." : undefined}
+          title={visit.isReview ? "A review inside the doctor's OPD validity window — no fee is due."
+            : visit.isPackageConsultation ? 'The consultation of a health package, paid for on the package bill.' : undefined}
         >
-          {visit.isReview ? 'Review · no fee' : `₹${visit.fee.toFixed(2)}${visit.feePaid ? ' paid' : ''}`}
+          {visit.isReview || visit.isPackageConsultation ? visit.feeBadge : `₹${visit.fee.toFixed(2)}${visit.feePaid ? ' paid' : ''}`}
         </span>
       </div>
       <StatusChip status={visit.status} />
@@ -359,7 +364,7 @@ export function OpdQueuePage() {
             <td>{new Date(v.scheduledOn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
             <td>{v.doctor.name}</td>
             <td><StatusChip status={v.status} /></td>
-            <td>{v.fee.toFixed(2)}{v.isReview ? ' (review)' : v.feePaid ? ' (paid)' : ''}</td>
+            <td>{v.fee.toFixed(2)}{v.isReview ? ' (review)' : v.isPackageConsultation ? ' (package)' : v.feePaid ? ' (paid)' : ''}</td>
             <td>{actions(v)}</td>
           </tr>
         ))}

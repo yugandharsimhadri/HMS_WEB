@@ -29,5 +29,10 @@ public static class TenantClaimTypes
     /// </summary>
     public const string ClinicAdminPolicy = "ClinicAdmin";
 
+    /// <summary>A clinic user with the Doctor role - and only that role: not
+    /// the Admin, not the counters. Gynecology records are seen by doctors only.
+    /// The tenant claim is required as well, for the same reason as above.</summary>
+    public const string ClinicDoctorPolicy = "ClinicDoctor";
+
     public const string PlatformAdminPolicy = "PlatformAdmin";
 }

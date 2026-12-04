@@ -172,6 +172,86 @@ namespace SivayaanHMS.Data.Migrations
                     b.ToTable("AnesthesiaTypeMasters");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.AntenatalVisit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BloodPressure")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("FetalHeartRate")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("FundalHeightCm")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("numeric(5,1)");
+
+                    b.Property<decimal?>("HbGdl")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("NextVisitOn")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<bool?>("Oedema")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PregnancyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Presentation")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UrineAlbumin")
+                        .HasColumnType("text");
+
+                    b.Property<string>("UrineSugar")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("VisitedOn")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<decimal?>("WeightKg")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PregnancyId");
+
+                    b.HasIndex("VisitedOn");
+
+                    b.ToTable("AntenatalVisits");
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.Appointment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -246,6 +326,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.Property<Guid?>("UpdatedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("WelcomeSentAt")
+                        .HasColumnType("timestamp without time zone");
 
                     b.HasKey("Id");
 
@@ -978,6 +1061,25 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("PackageDoctorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("PackageIncludesConsultation")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PackageName")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("PackagePrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("PackageValidUntil")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
 
@@ -1031,9 +1133,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("BillDate");
 
-                    b.HasIndex("PatientId");
-
                     b.HasIndex("VisitId");
+
+                    b.HasIndex("PatientId", "PackageId");
 
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
@@ -1059,6 +1161,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("InPackage")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -1342,6 +1447,82 @@ namespace SivayaanHMS.Data.Migrations
                     b.ToTable("GrowthMeasurements");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.GynecProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("Abortions")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Contraception")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("CycleLengthDays")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("CycleRegular")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("Gravida")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("Living")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MenarcheAge")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text");
+
+                    b.Property<int?>("Para")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PastHistory")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PreviousCaesareans")
+                        .HasColumnType("integer");
+
+                    b.Property<bool?>("RhNegative")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PatientId")
+                        .IsUnique();
+
+                    b.ToTable("GynecProfiles");
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.H1RegisterEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1399,6 +1580,115 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("H1Register");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.HealthPackage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ConsultationDoctorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IncludesConsultation")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ValidDays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultationDoctorId");
+
+                    b.HasIndex("Name");
+
+                    b.ToTable("HealthPackages");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.HealthPackageTest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TestName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackageId");
+
+                    b.HasIndex("TestId");
+
+                    b.ToTable("HealthPackageTests");
                 });
 
             modelBuilder.Entity("SivayaanHMS.Core.ImportProfile", b =>
@@ -2708,6 +2998,81 @@ namespace SivayaanHMS.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("PediatricProfiles");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.Pregnancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("BabyGender")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("BabyPatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("BabyWeightKg")
+                        .HasPrecision(6, 3)
+                        .HasColumnType("numeric(6,3)");
+
+                    b.Property<string>("CompletedMilestones")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("Lmp")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OutcomeNotes")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("OutcomeOn")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RiskNotes")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTime?>("ScanEdd")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BabyPatientId");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("Pregnancies");
                 });
 
             modelBuilder.Entity("SivayaanHMS.Core.PrescriptionItem", b =>
@@ -4022,6 +4387,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("PackageBillId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
 
@@ -4074,6 +4442,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("FeeWaivedAgainstVisitId");
 
                     b.HasIndex("FollowUpOn");
+
+                    b.HasIndex("PackageBillId");
 
                     b.HasIndex("ScheduledOn");
 
@@ -4166,6 +4536,17 @@ namespace SivayaanHMS.Data.Migrations
                     b.Navigation("Doctor");
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.AntenatalVisit", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.Pregnancy", "Pregnancy")
+                        .WithMany("Visits")
+                        .HasForeignKey("PregnancyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pregnancy");
                 });
 
             modelBuilder.Entity("SivayaanHMS.Core.Appointment", b =>
@@ -4382,6 +4763,42 @@ namespace SivayaanHMS.Data.Migrations
                     b.Navigation("Patient");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.GynecProfile", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.HealthPackage", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.Doctor", null)
+                        .WithMany()
+                        .HasForeignKey("ConsultationDoctorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.HealthPackageTest", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.HealthPackage", "Package")
+                        .WithMany("Tests")
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SivayaanHMS.Core.DiagnosticTest", null)
+                        .WithMany()
+                        .HasForeignKey("TestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Package");
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.IpBill", b =>
                 {
                     b.HasOne("SivayaanHMS.Core.Admission", "Admission")
@@ -4545,6 +4962,22 @@ namespace SivayaanHMS.Data.Migrations
                         .WithMany()
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.Pregnancy", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.Patient", null)
+                        .WithMany()
+                        .HasForeignKey("BabyPatientId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SivayaanHMS.Core.Patient", "Patient")
+                        .WithMany()
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Patient");
@@ -4748,6 +5181,11 @@ namespace SivayaanHMS.Data.Migrations
                         .HasForeignKey("FeeWaivedAgainstVisitId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("SivayaanHMS.Core.DiagnosticBill", null)
+                        .WithMany()
+                        .HasForeignKey("PackageBillId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SivayaanHMS.Core.Patient", "Patient")
                         .WithMany("Visits")
                         .HasForeignKey("PatientId")
@@ -4802,6 +5240,11 @@ namespace SivayaanHMS.Data.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.HealthPackage", b =>
+                {
+                    b.Navigation("Tests");
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.IpBill", b =>
                 {
                     b.Navigation("Lines");
@@ -4818,6 +5261,11 @@ namespace SivayaanHMS.Data.Migrations
                 });
 
             modelBuilder.Entity("SivayaanHMS.Core.Patient", b =>
+                {
+                    b.Navigation("Visits");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.Pregnancy", b =>
                 {
                     b.Navigation("Visits");
                 });

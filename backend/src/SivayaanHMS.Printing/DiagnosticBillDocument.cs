@@ -32,7 +32,21 @@ public static class DiagnosticBillDocument
         var items = NewTable(3.6, 0.8, 1.0, 1.2);
         items.Rows.Add(Row(true, "TEST", "QTY", "PRICE", "AMOUNT"));
 
-        foreach (var item in bill.Items)
+        // A package: one charged line, then what it includes, each marked so -
+        // the tests at their list price for reference, and the consultation.
+        if (bill.PackageId is not null)
+        {
+            items.Rows.Add(Row(false, $"Package: {bill.PackageName}", "1",
+                bill.PackagePrice.ToString("0.00"), bill.PackagePrice.ToString("0.00")));
+            foreach (var item in bill.Items.Where(i => i.InPackage))
+                items.Rows.Add(Row(false, $"   {item.TestName}", "", "", "included"));
+            if (bill.PackageIncludesConsultation)
+                items.Rows.Add(Row(false,
+                    "   Doctor consultation" + (bill.PackageValidUntil is { } until ? $" (use by {until:dd/MM/yyyy})" : ""),
+                    "", "", "included"));
+        }
+
+        foreach (var item in bill.Items.Where(i => !i.InPackage))
             items.Rows.Add(Row(false, item.TestName, item.Quantity.ToString(),
                 item.Price.ToString("0.00"), item.Amount.ToString("0.00")));
 

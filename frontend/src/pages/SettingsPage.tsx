@@ -703,6 +703,7 @@ const MODULE_TOGGLES: { key: keyof GeneralSettings; label: string; description: 
   { key: 'diagnosticsEnabled', label: 'Diagnostics', description: 'Flat named-test billing' },
   { key: 'appointmentsEnabled', label: 'Appointments', description: 'Advance booking and check-in' },
   { key: 'pediatricsEnabled', label: 'Pediatrics', description: 'Vaccines and growth chart' },
+  { key: 'gynecologyEnabled', label: 'Gynecology', description: 'Antenatal care - seen by doctors (Doctor role) only' },
   { key: 'dentistEnabled', label: 'Dentist', description: 'Cases, sittings and payments' },
   { key: 'pathologyLabEnabled', label: 'Pathology Lab', description: 'Analyte-level lab reports' },
   { key: 'inpatientEnabled', label: 'In-patients', description: 'Admissions, beds, IP bill and discharge' },
@@ -805,6 +806,11 @@ function ModulesTab() {
           <input type="checkbox" checked={general.whatsAppReminders}
                  onChange={() => setGeneral({ ...general, whatsAppReminders: !general.whatsAppReminders })} />
           <span>Reminders on WhatsApp <span className="hint">(appointments, follow-ups and vaccines due, from Appointments &gt; Reminders)</span></span>
+        </label>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={general.whatsAppWelcome}
+                 onChange={() => setGeneral({ ...general, whatsAppWelcome: !general.whatsAppWelcome })} />
+          <span>Welcome on WhatsApp when an appointment is booked <span className="hint">(sent automatically; when this is off, the desk can send it with the &ldquo;WhatsApp welcome&rdquo; button on the day&apos;s list)</span></span>
         </label>
         <p className="hint">Each message is sent to the phone number on the patient&apos;s record, as a PDF for bills and prescriptions.</p>
       </fieldset>

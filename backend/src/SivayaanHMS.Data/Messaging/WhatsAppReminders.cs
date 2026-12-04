@@ -168,7 +168,7 @@ public sealed class WhatsAppReminders(
 
     /// <summary>Doctor names are kept as typed — most already read "Dr Priya
     /// Nair" — and only a bare name gets the title.</summary>
-    private static string Doctor(string name) =>
+    public static string Doctor(string name) =>
         Regex.IsMatch(name, @"^dr\b", RegexOptions.IgnoreCase) ? name : "Dr. " + name;
 
     /// <summary>WhatsApp refuses a parameter with a newline, a tab or more than

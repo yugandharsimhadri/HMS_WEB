@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { ClinicDocumentKind, Patient, WhatsAppSendResult } from '../api/types';
+import type { Appointment, ClinicDocumentKind, WhatsAppSendResult } from '../api/types';
 import { useSettings } from '../settings/SettingsContext';
 
 /**
@@ -55,64 +55,46 @@ export function WhatsAppSendButton({ kind, id, className = 'ghost', label = 'Sen
   );
 }
 
-/** The limit WhatsApp (and SivaCom) put on one template value. */
-const MAX_MESSAGE = 200;
-
 /**
- * "WhatsApp message" for the selected patient: staff type one line and it goes
- * out on the approved "common" template - "Hello {name}, {message} Thank you,
- * Sivayaan Technologies." Shown whenever WhatsApp is on for the clinic.
+ * "WhatsApp welcome" for a booked appointment: the fixed welcome on the approved
+ * "common" template - "Hello {name}, Welcome to {clinic}. Your appointment with
+ * {doctor} is booked for {day} at {time}." Nothing is typed. For a clinic that
+ * does not send it automatically on booking (Settings > Features), or to send
+ * it again. Shown whenever WhatsApp is on for the clinic.
  */
-export function WhatsAppMessageButton({ patient }: { patient: Patient }) {
+export function WhatsAppWelcomeButton({ appointment, onSent }: {
+  appointment: Appointment;
+  onSent?: () => void;
+}) {
   const { whatsApp } = useSettings();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ patientId: string; ok: boolean; text: string } | null>(null);
+  const [result, setResult] = useState<{ id: string; ok: boolean; text: string } | null>(null);
 
-  if (!whatsApp?.available) return null;
+  if (!whatsApp?.available || appointment.status !== 'Scheduled') return null;
 
   const send = async () => {
     setBusy(true);
     try {
-      const r = await api.post<WhatsAppSendResult>('/api/whatsapp/message', { patientId: patient.id, text });
-      setResult({ patientId: patient.id, ok: r.sent, text: r.message });
-      if (r.sent) { setText(''); setOpen(false); }
+      const r = await api.post<WhatsAppSendResult>(`/api/appointments/${appointment.id}/welcome`);
+      setResult({ id: appointment.id, ok: r.sent, text: r.message });
+      if (r.sent) onSent?.();
     } catch (err) {
-      setResult({ patientId: patient.id, ok: false, text: err instanceof ApiError ? err.message : 'Could not send the message.' });
+      setResult({ id: appointment.id, ok: false, text: err instanceof ApiError ? err.message : 'Could not send the welcome.' });
     } finally {
       setBusy(false);
     }
   };
 
-  const shown = result?.patientId === patient.id ? result : null;
+  const shown = result?.id === appointment.id ? result : null;
   return (
     <span className="whatsapp-send">
-      <button type="button" className="ghost" disabled={!patient.phone} onClick={() => setOpen(!open)}
-              title={patient.phone ? undefined : 'No phone number on file'}>
-        WhatsApp message
+      <button type="button" className="ghost" disabled={busy || !appointment.patientPhone}
+              onClick={(e) => { e.stopPropagation(); void send(); }}
+              title={!appointment.patientPhone ? 'No phone number on file'
+                : whatsApp.logOnly ? 'WhatsApp is not set up on the server yet: this is only written to its log.' : undefined}>
+        {busy ? 'Sending…' : appointment.welcomeSentAt ? 'Resend welcome' : 'WhatsApp welcome'}
       </button>
-      {shown && !open && <span className={shown.ok ? 'hint whatsapp-ok' : 'hint whatsapp-failed'} role="status">{shown.text}</span>}
-      {open && (
-        <span className="whatsapp-compose">
-          <span className="hint">Hello {patient.name},</span>
-          <input
-            autoFocus
-            value={text}
-            maxLength={MAX_MESSAGE}
-            placeholder="Your report is ready for collection."
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && text.trim() && !busy) { e.preventDefault(); void send(); } }}
-            aria-label={`Message to ${patient.name}`}
-          />
-          <span className="hint">Thank you, Sivayaan Technologies. · {text.length}/{MAX_MESSAGE}</span>
-          <button type="button" className="primary" disabled={busy || !text.trim()} onClick={() => void send()}>
-            {busy ? 'Sending…' : 'Send'}
-          </button>
-          <button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button>
-          {shown && !shown.ok && <span className="hint whatsapp-failed" role="status">{shown.text}</span>}
-        </span>
-      )}
+      {shown && <span className={shown.ok ? 'hint whatsapp-ok' : 'hint whatsapp-failed'} role="status">{shown.text}</span>}
     </span>
   );
 }

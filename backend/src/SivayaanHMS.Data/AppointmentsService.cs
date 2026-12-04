@@ -196,7 +196,22 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
 
         if (doctorId is { } id) query = query.Where(a => a.DoctorId == id);
 
-        return await query.OrderBy(a => a.ScheduledOn).ToListAsync();
+        var list = await query.OrderBy(a => a.ScheduledOn).ToListAsync();
+
+        // The name and phone as on file now. Saving a patient updates its
+        // appointments too, but rows written before that was so still carry
+        // whatever the patient was called when they were booked.
+        var ids = list.Select(a => a.PatientId).Distinct().ToList();
+        var current = await db.Patients.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name, p.Phone }).ToDictionaryAsync(p => p.Id);
+        foreach (var a in list)
+            if (current.TryGetValue(a.PatientId, out var p))
+            {
+                a.PatientName = p.Name;
+                a.PatientPhone = p.Phone;
+            }
+
+        return list;
     }
 
     // ── Check-in ───────────────────────────────────────────────────────────
@@ -311,9 +326,11 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
         var upcoming = await db.Appointments.AsNoTracking()
             .Where(a => !a.IsDeleted && a.Status == AppointmentStatus.Scheduled
                      && a.ScheduledOn < cutoff && a.ScheduledOn >= floor)
+            // The patient's name and phone as on file now, not as booked: a
+            // number corrected after booking is the one the reminder must reach.
             .Select(a => new
             {
-                a.Id, a.PatientId, a.PatientName, a.PatientPhone, a.DoctorName, a.ScheduledOn
+                a.Id, a.PatientId, PatientName = a.Patient.Name, PatientPhone = a.Patient.Phone, a.DoctorName, a.ScheduledOn
             })
             .ToListAsync();
 

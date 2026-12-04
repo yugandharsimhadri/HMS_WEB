@@ -144,10 +144,11 @@ the per-clinic switches:
 
 With WhatsApp on, each clinic then chooses for itself, in **Settings →
 Features → WhatsApp**, whether to send **bills**, **prescriptions** and
-**reminders** on WhatsApp - each off until its admin turns it on. The platform
+**reminders** on WhatsApp, and whether the **welcome** goes out by itself when an
+appointment is booked - each off until its admin turns it on. The platform
 switch is the outer one: off here, none of the clinic's choices send anything,
-and the clinic's Settings page says so. General messages (Patients → WhatsApp
-message) need only this switch. See docs/WHATSAPP_SETUP.md for the templates.
+and the clinic's Settings page says so. The *WhatsApp welcome* button on a
+booked appointment needs only this switch. See docs/WHATSAPP_SETUP.md for the templates.
 
 Clinics that existed when this switch arrived were set **on**, so they keep the
 messages they already had. The console shows the solution setting and how

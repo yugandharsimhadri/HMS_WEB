@@ -4,6 +4,8 @@ import type {
   DiagnosticBill,
   DiagnosticBillStatus,
   DiagnosticTest,
+  HealthPackage,
+  PackageConsultationStatus,
   PaymentMode,
   Patient,
   Visit,
@@ -17,6 +19,7 @@ import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { TestEditorDialog } from '../diagnostics/TestEditorDialog';
 import { TestPickerDialog } from '../diagnostics/TestPickerDialog';
+import { PackageEditorDialog } from '../diagnostics/PackageEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 
 /** One line on the bill being built. `testId` is null for a test requested
@@ -29,6 +32,32 @@ interface BillRow {
   price: number;
   quantity: number;
 }
+
+/** The package on the bill being built: from the package master when chosen,
+ * or as sold when an existing bill is opened (the server keeps it as sold). */
+interface BillPackage {
+  id: string;
+  name: string;
+  price: number;
+  tests: { testId: string | null; testName: string }[];
+  includesConsultation: boolean;
+  /** "within 30 days" for a new sale, "until 03 Jan 2027" once sold. */
+  consultationNote: string;
+}
+
+const fromMaster = (p: HealthPackage, doctors: Record<string, string>): BillPackage => ({
+  id: p.id,
+  name: p.name,
+  price: p.price,
+  tests: p.tests.map((t) => ({ testId: t.testId, testName: t.testName })),
+  includesConsultation: p.includesConsultation,
+  consultationNote: [
+    p.consultationDoctorId ? `with ${doctors[p.consultationDoctorId] ?? 'the package doctor'}` : 'with any doctor',
+    p.validDays > 0 ? `within ${p.validDays} days` : '',
+  ].filter(Boolean).join(', '),
+});
+
+const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
 
@@ -43,7 +72,7 @@ const STATUS_LABELS: Record<DiagnosticBillStatus, string> = {
   Completed: 'Completed',
 };
 
-type Tab = 'billing' | 'master';
+type Tab = 'billing' | 'master' | 'packages';
 
 export function DiagnosticsPage() {
   const [tab, setTab] = useState<Tab>('billing');
@@ -53,6 +82,8 @@ export function DiagnosticsPage() {
   const [addingPatient, setAddingPatient] = useState(false);
 
   const [lines, setLines] = useState<BillRow[]>([]);
+  const [billPackage, setBillPackage] = useState<BillPackage | null>(null);
+  const [consultationStatus, setConsultationStatus] = useState<PackageConsultationStatus | null>(null);
   const [discount, setDiscount] = useState('0');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
@@ -89,6 +120,34 @@ export function DiagnosticsPage() {
   const [testEditorOpen, setTestEditorOpen] = useState(false);
   const [masterStatus, setMasterStatus] = useState('');
   const [masterError, setMasterError] = useState<string | null>(null);
+
+  // ── Packages ───────────────────────────────────────────────────────────
+  const [packages, setPackages] = useState<HealthPackage[]>([]);
+  const [doctorNames, setDoctorNames] = useState<Record<string, string>>({});
+  const [editingPackage, setEditingPackage] = useState<HealthPackage | null>(null);
+  const [packageEditorOpen, setPackageEditorOpen] = useState(false);
+  const [packageStatus, setPackageStatus] = useState('');
+  const [packageError, setPackageError] = useState<string | null>(null);
+
+  const loadPackages = useCallback(async () => {
+    try {
+      setPackages(await api.get<HealthPackage[]>('/api/diagnostics/packages'));
+      setPackageError(null);
+    } catch (err) {
+      setPackageError(err instanceof ApiError ? err.message : 'Could not load the packages.');
+    }
+  }, []);
+
+  useEffect(() => {
+    // The bill screen's package list. Inline rather than loadPackages(): the
+    // answer arrives asynchronously, never as a set-state inside the effect.
+    void api.get<HealthPackage[]>('/api/diagnostics/packages').then(setPackages).catch(() => setPackages([]));
+    void api.get<{ id: string; name: string }[]>('/api/doctors')
+      .then((d) => setDoctorNames(Object.fromEntries(d.map((x) => [x.id, x.name]))))
+      .catch(() => setDoctorNames({}));
+  }, []);
+
+  const activePackages = packages.filter((p) => p.active);
 
   const loadTests = useCallback(async (term: string) => {
     try {
@@ -152,7 +211,11 @@ export function DiagnosticsPage() {
 
   // ── Totals ─────────────────────────────────────────────────────────────
 
-  const total = useMemo(() => lines.reduce((sum, l) => sum + l.price * l.quantity, 0), [lines]);
+  const total = useMemo(
+    () => (billPackage?.price ?? 0) + lines.reduce((sum, l) => sum + l.price * l.quantity, 0),
+    [lines, billPackage],
+  );
+  const inPackage = (testId: string | null) => !!testId && !!billPackage?.tests.some((t) => t.testId === testId);
   const finalAmount = Math.max(0, total - (Number(discount) || 0));
 
   /** Editing is refused once a bill is Completed — the same rule the service
@@ -172,6 +235,8 @@ export function DiagnosticsPage() {
 
   const newBill = () => {
     setLines([]);
+    setBillPackage(null);
+    setConsultationStatus(null);
     setPatient(null);
     resetSearch();
     setDiscount('0');
@@ -191,7 +256,7 @@ export function DiagnosticsPage() {
   const addTest = (test: DiagnosticTest) => {
     // A test already on the bill is refused rather than duplicated — billing
     // one test twice is a quantity of 2 on one line.
-    if (lines.some((l) => l.testId === test.id)) return;
+    if (lines.some((l) => l.testId === test.id) || inPackage(test.id)) return;
     setLines((current) => [
       ...current,
       { key: crypto.randomUUID(), testId: test.id, testName: test.name, price: test.price, quantity: 1 },
@@ -264,8 +329,8 @@ export function DiagnosticsPage() {
       setError('Select a patient first.');
       return;
     }
-    if (lines.length === 0) {
-      setError('Add at least one test to the bill.');
+    if (lines.length === 0 && !billPackage) {
+      setError('Add at least one test or a package to the bill.');
       return;
     }
 
@@ -281,7 +346,8 @@ export function DiagnosticsPage() {
         visitId,
         referredBy: referredBy.trim() || null,
         chargeToIp: onIpBill,
-        lines: lines.map((l) => ({
+        packageId: billPackage?.id ?? null,
+        lines: lines.filter((l) => !inPackage(l.testId)).map((l) => ({
           testId: l.testId,
           testName: l.testName,
           price: l.price,
@@ -336,7 +402,18 @@ export function DiagnosticsPage() {
       setRemarks(bill.remarks ?? '');
       setVisitId(bill.visitId);
       setReferredBy(bill.referredBy ?? '');
-      setLines(bill.items.map((i) => ({
+      setBillPackage(bill.packageId ? {
+        id: bill.packageId,
+        name: bill.packageName ?? 'Package',
+        price: bill.packagePrice,
+        tests: bill.items.filter((i) => i.inPackage).map((i) => ({ testId: i.testId, testName: i.testName })),
+        includesConsultation: bill.packageIncludesConsultation,
+        consultationNote: bill.packageValidUntil ? `use by ${longDate(bill.packageValidUntil)}` : '',
+      } : null);
+      setConsultationStatus(bill.packageIncludesConsultation
+        ? await api.get<PackageConsultationStatus>(`/api/diagnostics/bills/${bill.id}/package-consultation`).catch(() => null)
+        : null);
+      setLines(bill.items.filter((i) => !i.inPackage).map((i) => ({
         key: crypto.randomUUID(),
         testId: i.testId,
         testName: i.testName,
@@ -367,16 +444,26 @@ export function DiagnosticsPage() {
     }
   };
 
-  const subtitle = lines.length === 0
+  const subtitle = lines.length === 0 && !billPackage
     ? 'No tests on this bill'
-    : `${lines.length} test(s) · ₹${finalAmount.toFixed(2)}`;
+    : `${billPackage ? `${billPackage.name} · ` : ''}${lines.length} test(s) · ₹${finalAmount.toFixed(2)}`;
+
+  const choosePackage = (id: string) => {
+    if (!id) { setBillPackage(null); return; }
+    const p = packages.find((x) => x.id === id);
+    if (!p) return;
+    const chosen = fromMaster(p, doctorNames);
+    setBillPackage(chosen);
+    // A test the package includes is not also billed on its own.
+    setLines((current) => current.filter((l) => !chosen.tests.some((t) => t.testId === l.testId)));
+  };
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Diagnostics</h1>
-          <p className="hint">{tab === 'billing' ? subtitle : `${tests.length} test(s) in the master`}</p>
+          <p className="hint">{tab === 'billing' ? subtitle : tab === 'packages' ? `${packages.length} package(s)` : `${tests.length} test(s) in the master`}</p>
         </div>
       </div>
 
@@ -390,6 +477,13 @@ export function DiagnosticsPage() {
           onClick={() => { setTab('master'); void loadTests(masterSearch); }}
         >
           Test Master
+        </button>
+        <button
+          type="button"
+          className={tab === 'packages' ? 'tab active' : 'tab'}
+          onClick={() => { setTab('packages'); void loadPackages(); }}
+        >
+          Packages
         </button>
       </div>
 
@@ -458,6 +552,48 @@ export function DiagnosticsPage() {
                 >
                   + Add tests
                 </button>
+                {(activePackages.length > 0 || billPackage) && (
+                  <select
+                    value={billPackage?.id ?? ''}
+                    onChange={(e) => choosePackage(e.target.value)}
+                    aria-label="Health package"
+                  >
+                    <option value="">No package</option>
+                    {billPackage && !activePackages.some((p) => p.id === billPackage.id) && (
+                      <option value={billPackage.id}>{billPackage.name} · ₹{billPackage.price.toFixed(0)}</option>
+                    )}
+                    {activePackages.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name} · ₹{p.price.toFixed(0)}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {billPackage && (
+              <div className="package-on-bill">
+                <div className="package-on-bill-head">
+                  <strong>{billPackage.name}</strong>
+                  <span>₹{billPackage.price.toFixed(2)}</span>
+                </div>
+                <ul>
+                  {billPackage.tests.map((t) => <li key={t.testId ?? t.testName}>{t.testName} <span className="hint">· included</span></li>)}
+                  {billPackage.includesConsultation && (
+                    <li>
+                      Doctor consultation <span className="hint">· included{billPackage.consultationNote ? `, ${billPackage.consultationNote}` : ''}</span>
+                      {consultationStatus && (
+                        <span className={consultationStatus.usedOnVisit ? 'badge' : 'badge whatsapp'}>
+                          {consultationStatus.usedOnVisit
+                            ? `Used on ${consultationStatus.usedOnVisit}${consultationStatus.usedOn ? ` (${longDate(consultationStatus.usedOn)})` : ''}`
+                            : 'Not used yet'}
+                        </span>
+                      )}
+                    </li>
+                  )}
+                </ul>
+                {billPackage.includesConsultation && !consultationStatus?.usedOnVisit && (
+                  <p className="hint">Book the patient into OPD as usual: the consultation is found and no fee is charged.</p>
+                )}
               </div>
             )}
 
@@ -498,7 +634,7 @@ export function DiagnosticsPage() {
                     </td>
                   </tr>
                 ))}
-                {lines.length === 0 && <tr><td colSpan={5}>No tests on this bill.</td></tr>}
+                {lines.length === 0 && <tr><td colSpan={5}>{billPackage ? 'No other tests on this bill.' : 'No tests on this bill.'}</td></tr>}
               </tbody>
             </table>
 
@@ -600,7 +736,7 @@ export function DiagnosticsPage() {
                   {todaysBills.map((b) => (
                     <tr key={b.id}>
                       <td>{b.billNo}</td>
-                      <td>{b.patientName}<div className="hint">{b.patientNo}</div></td>
+                      <td>{b.patientName}<div className="hint">{b.patientNo}{b.packageName ? ` · ${b.packageName}` : ''}</div></td>
                       <td>₹{b.finalAmount.toFixed(2)}</td>
                       <td><span className="badge">{STATUS_LABELS[b.status]}</span></td>
                       <td className="row-actions">
@@ -679,10 +815,81 @@ export function DiagnosticsPage() {
         </>
       )}
 
+      {tab === 'packages' && (
+        <>
+          {packageError && <p className="auth-error">{packageError}</p>}
+          {packageStatus && <p className="hint status-line">{packageStatus}</p>}
+
+          <div className="inline-form">
+            <button type="button" className="primary" onClick={() => { setEditingPackage(null); setPackageEditorOpen(true); }}>
+              + New package
+            </button>
+          </div>
+
+          <section className="card">
+            <table>
+              <thead><tr><th>Package</th><th>Includes</th><th>Price</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                {packages.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.name}{p.description && <div className="hint">{p.description}</div>}</td>
+                    <td>
+                      {p.tests.map((t) => t.testName).join(', ') || 'No tests'}
+                      {p.includesConsultation && (
+                        <div className="hint">
+                          + consultation {p.consultationDoctorId ? `with ${doctorNames[p.consultationDoctorId] ?? 'the package doctor'}` : 'with any doctor'}
+                          {p.validDays > 0 ? `, within ${p.validDays} days` : ''}
+                        </div>
+                      )}
+                    </td>
+                    <td>₹{p.price.toFixed(2)}</td>
+                    <td><span className="badge">{p.active ? 'Active' : 'Inactive'}</span></td>
+                    <td className="row-actions">
+                      <button type="button" onClick={() => { setEditingPackage(p); setPackageEditorOpen(true); }}>Edit</button>
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={async () => {
+                          setPackageError(null);
+                          try {
+                            await api.post(`/api/diagnostics/packages/${p.id}/active`, { active: !p.active });
+                            setPackageStatus(`${p.name} ${p.active ? 'deactivated' : 'reactivated'}.`);
+                            await loadPackages();
+                          } catch (err) {
+                            setPackageError(err instanceof ApiError ? err.message : 'Could not change the package.');
+                          }
+                        }}
+                      >
+                        {p.active ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {packages.length === 0 && (
+                  <tr><td colSpan={5}>No packages yet. A package bundles tests, and optionally a doctor&apos;s consultation, for one price.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+
+      {packageEditorOpen && (
+        <PackageEditorDialog
+          existing={editingPackage}
+          onClose={() => setPackageEditorOpen(false)}
+          onSaved={async (message) => {
+            setPackageEditorOpen(false);
+            setPackageStatus(message);
+            await loadPackages();
+          }}
+        />
+      )}
+
       {picking && (
         <TestPickerDialog
           patientName={patient?.name ?? ''}
-          billedTestIds={lines.map((l) => l.testId).filter((id): id is string => id !== null)}
+          billedTestIds={[...lines.map((l) => l.testId), ...(billPackage?.tests.map((t) => t.testId) ?? [])].filter((id): id is string => id !== null)}
           addedCount={lines.length}
           addedTotal={finalAmount}
           onAdd={addTest}

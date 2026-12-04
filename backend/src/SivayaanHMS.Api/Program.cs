@@ -101,6 +101,7 @@ builder.Services.AddScoped<SivayaanHMS.Data.Messaging.WhatsAppReminders>();
 builder.Services.AddScoped<SivayaanHMS.Api.Documents.ClinicDocuments>();
 builder.Services.AddScoped<SivayaanHMS.Api.Documents.WhatsAppMessages>();
 builder.Services.AddScoped<PediatricsService>();
+builder.Services.AddScoped<GynecologyService>();
 builder.Services.AddScoped<DentistService>();
 builder.Services.AddScoped<DiagnosticsService>();
 builder.Services.AddScoped<PathologyLabService>();
@@ -248,6 +249,11 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAuthenticatedUser()
               .RequireClaim(TenantClaimTypes.TenantId)
               .RequireRole(nameof(UserRole.Admin)));
+
+    options.AddPolicy(TenantClaimTypes.ClinicDoctorPolicy, policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireClaim(TenantClaimTypes.TenantId)
+              .RequireRole(nameof(UserRole.Doctor)));
 
     options.AddPolicy(TenantClaimTypes.PlatformAdminPolicy, policy =>
         policy.RequireAuthenticatedUser().RequireRole(TenantClaimTypes.PlatformAdminRole));

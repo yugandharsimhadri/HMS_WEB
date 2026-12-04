@@ -94,6 +94,13 @@ public class PrintController(
         var appointment = await db.Appointments.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == appointmentId);
         if (appointment is null) return NotFound();
+        // The patient as on file now (see AppointmentsService.GetForDateAsync).
+        if (await db.Patients.AsNoTracking().Where(p => p.Id == appointment.PatientId)
+                .Select(p => new { p.Name, p.Phone }).FirstOrDefaultAsync() is { } current)
+        {
+            appointment.PatientName = current.Name;
+            appointment.PatientPhone = current.Phone;
+        }
 
         var clinic = await settings.GetClinicAsync();
         var theme = await settings.GetDocumentThemeAsync();

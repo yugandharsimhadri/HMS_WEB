@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SivayaanHMS.Api.Documents;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using SivayaanHMS.Data.Messaging;
@@ -34,7 +35,11 @@ public record ToggleReminderRequest(
     ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, bool IsReminded);
 
 /// <summary>What a check-in produced, so the desk can read the token back.</summary>
-public record CheckInResult(Guid VisitId, int TokenNo, string PatientName, bool IsReview = false);
+public record CheckInResult(Guid VisitId, int TokenNo, string PatientName, bool IsReview = false, string? PackageName = null);
+
+/// <summary>The booking, and what happened to the WhatsApp welcome: null when the
+/// clinic does not send it automatically.</summary>
+public record BookAppointmentResult(Appointment Appointment, WhatsAppSendResult? Welcome);
 
 /// <summary>
 /// Advance booking shared by every clinical module: the day's list, booking,
@@ -65,7 +70,8 @@ public class AppointmentsController(
     // ── Booking ────────────────────────────────────────────────────────────
 
     [HttpPost]
-    public async Task<ActionResult<Appointment>> Book(BookAppointmentRequest request)
+    public async Task<ActionResult<BookAppointmentResult>> Book(
+        BookAppointmentRequest request, [FromServices] WhatsAppMessages whatsApp, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync();
 
@@ -94,7 +100,12 @@ public class AppointmentsController(
                 Notes = NullIfBlank(request.Notes)
             });
 
-            return Ok(saved);
+            // The welcome goes out now when the clinic has it on; whatever
+            // happens to it, the appointment is booked.
+            var welcome = await whatsApp.SendWelcomeOnBookingAsync(saved.Id, User.Identity?.Name, ct);
+            if (welcome is { Sent: true }) saved.WelcomeSentAt = DateTime.Now;
+
+            return Ok(new BookAppointmentResult(saved, welcome));
         }
         catch (InvalidOperationException ex)
         {
@@ -171,19 +182,43 @@ public class AppointmentsController(
             var cover = doctor is { OpdValidDays: > 0 }
                 ? await opd.FindFeeCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
                 : null;
+            // Likewise a health package bought earlier whose consultation is unused.
+            var package = cover is null
+                ? await opd.FindPackageCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
+                : null;
 
             var visit = await opd.BookVisitAsync(
                 appointment.PatientId, appointment.DoctorId, DateTime.Now,
-                appointment.Reason, cover is null ? doctor?.ConsultationFee ?? 0 : 0m,
-                appointment.Id, feeWaivedAgainstVisitId: cover?.Id);
+                appointment.Reason, cover is null && package is null ? doctor?.ConsultationFee ?? 0 : 0m,
+                appointment.Id, feeWaivedAgainstVisitId: cover?.Id, packageBillId: package?.Id);
 
             await appointments.MarkCheckedInAsync(appointment.Id, visit.Id);
 
-            return Ok(new CheckInResult(visit.Id, visit.TokenNo, appointment.PatientName, cover is not null));
+            return Ok(new CheckInResult(visit.Id, visit.TokenNo, appointment.PatientName, cover is not null, package?.PackageName));
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// The WhatsApp welcome for this appointment, sent by hand: for a clinic
+    /// that does not send it automatically, or to send it again. The wording is
+    /// fixed; nothing is typed. 200 with whether it went, 409 when the clinic may not send.
+    /// </summary>
+    [HttpPost("{id:guid}/welcome")]
+    public async Task<ActionResult<WhatsAppSendResult>> SendWelcome(
+        Guid id, [FromServices] WhatsAppMessages whatsApp, CancellationToken ct)
+    {
+        try
+        {
+            var result = await whatsApp.SendWelcomeAsync(id, User.Identity?.Name, ct);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(ex.Message);
         }
     }
 
