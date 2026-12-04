@@ -48,7 +48,7 @@ dotnet test tests/Pharma.UiTests --filter ScreenshotCapture
 20. [Pediatrics](#20-pediatrics)
 21. [Pathology Lab](#21-pathology-lab)
 22. [General Master](#22-general-master) — the shared configuration behind Pediatrics and Dentist
-23. [Gynecology](#23-gynecology) — antenatal care, seen by doctors only
+23. [Gynecology](#23-gynecology) — antenatal care, seen by doctors and the Admin only
 
 **[Common tasks, step by step](#common-tasks-step-by-step)** — the short version of
 everything above. Start here if you just want to get through a day.
@@ -377,7 +377,7 @@ is refused, and you are offered the existing one instead.
 - **By hand:** **Appointments → Today's appointments**, pick the day, and click
   **WhatsApp welcome** on the row. Nothing is typed — the wording is fixed.
 
-## T. Record an antenatal visit (doctors only)
+## T. Record an antenatal visit (Doctor or Admin login)
 
 1. **Gynecology**, search the patient.
 2. If no pregnancy is open, fill in the **LMP** or **Due date by scan** (both
@@ -639,7 +639,7 @@ on here — not just hidden. **At least one module has to stay on.**
 | 3 | **Pediatrics** | Adds **Pediatrics**: vaccine master, vaccination and growth history, procedure billing — [section 20](#20-pediatrics) |
 | 4 | **Dentist** | Adds **Dentist**: cases billed and paid across however many sittings they take — [section 18](#18-the-dentist-screen) |
 | 5 | **Pathology Lab** | Adds **Pathology Lab**: analyte and report masters with reference ranges, orders, result entry — [section 21](#21-pathology-lab) |
-| — | **Gynecology** | Adds **Gynecology**: background, pregnancies, antenatal visits, the checklist and the antenatal card — [section 23](#23-gynecology). **Shown only to Doctor logins** |
+| — | **Gynecology** | Adds **Gynecology**: background, pregnancies, antenatal visits, the checklist and the antenatal card — [section 23](#23-gynecology). **Shown only to Doctor and Admin logins** |
 | 6 | **Save features** | Applies immediately. Every nav button appears or disappears without a restart |
 
 Not pictured above: **Pharmacy** (counter sale, medicines, inventory — on by
@@ -924,6 +924,23 @@ Click **Consult** on a tile. Three tabs: **Vitals**, **Prescription**,
 ![Consultation](images/consultation.png)
 
 The heading shows the token, the patient, their age and sex, and the doctor.
+
+## The patient's history (Doctor and Admin logins)
+
+Signed in as a **Doctor** or the **Admin**, the consultation also shows the
+patient's past. Other logins do not see it — the server refuses them.
+
+| What | Where | What it shows |
+|---|---|---|
+| **Banner** | Under the heading | **Allergies** and **blood group** from the patient record, and — with Gynecology on — an ongoing pregnancy: weeks, due date and its risk flags |
+| **Previous visits** | A panel beside the form, newest first (below it on a narrow screen) | Each earlier visit's date, doctor and diagnosis. Click a visit to open it: complaint, diagnosis, advice, vitals, the prescription, the tests asked for, and the lab results that came back for it — out-of-range values in red. The latest visit opens on its own |
+| **Other lab reports** | At the end of the panel | Lab results not tied to a visit, such as a walk-in lab order |
+
+Cancelled visits are left out; the last 30 visits are shown.
+
+**Repeat prescription** on an earlier visit copies its medicines into today's
+prescription, leaving out any already on it. Check the doses, then save — nothing
+is saved until you do.
 
 ## Vitals
 
@@ -2199,13 +2216,13 @@ is opened against either a procedure or a package.
 
 Optional — off by default. Switched on from **Settings → Features**.
 
-> ### Doctors only
+> ### Doctors and the Admin only
 >
-> Gynecology is offered only to logins with the **Doctor** role. Nobody else —
-> not the clinic Admin, not the front desk, pharmacy or lab — can open these
-> records once entered; the server refuses them, and the screen says
-> *Gynecology records are seen by doctors only*. A clinic owner who is also the
-> doctor needs a Doctor login of their own (**Settings → Staff logins**).
+> Gynecology is offered only to logins with the **Doctor** or **Admin** role.
+> The pharmacy and lab logins cannot open these records once entered; the
+> server refuses them, and the screen says *Gynecology records are seen by
+> doctors and the clinic Admin only*. Give front-desk staff a Pharmacy or
+> Diagnosis login, not Admin, if they should not see them.
 >
 > Nothing from this screen appears on the shared Reminders list or goes out on
 > WhatsApp.

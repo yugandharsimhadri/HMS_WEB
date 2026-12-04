@@ -1736,3 +1736,22 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 .badge.gyn-done { background: var(--c-ok-weak); color: var(--c-ok); }
 .badge.gyn-overdue { color: var(--c-crit); }
 @media (max-width: 560px) { .gyn-field.wide { grid-column: span 1; } }
+
+/* Consultation: the patient's previous visits beside the form. */
+.consult-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 14px; align-items: start; }
+.consult-main { min-width: 0; }
+.history-panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.history-banner { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.history-visit { border-top: 1px solid var(--c-line); }
+.history-visit-head { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; width: 100%; text-align: left; background: none; border: 0; padding: 8px 2px; cursor: pointer; color: inherit; font: inherit; }
+.history-visit-summary { grid-column: 1 / -1; color: var(--c-text-2, inherit); }
+.history-visit-body { padding: 0 2px 10px; }
+.history-visit-body p { margin: 4px 0; }
+.history-subhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; }
+.history-list { margin: 4px 0; padding-left: 18px; }
+.history-lab table { margin: 4px 0 8px; font-size: 0.92em; }
+.history-flagged td:nth-child(2) { color: var(--c-crit); }
+@media (max-width: 900px) {
+  .consult-layout { grid-template-columns: 1fr; }
+  .history-panel { position: static; max-height: none; }
+}

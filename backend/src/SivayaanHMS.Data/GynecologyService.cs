@@ -33,7 +33,7 @@ public sealed record PregnancyOutcomeEntry(
 /// <summary>
 /// Gynecology phase 1: background, pregnancies, antenatal visits, the
 /// checklist and the outcome. Every detail is optional. Who may call this is
-/// decided by the API (doctors only); this layer only keeps it to one clinic,
+/// decided by the API (Doctor and Admin only); this layer only keeps it to one clinic,
 /// like everything else.
 /// </summary>
 public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock clock)

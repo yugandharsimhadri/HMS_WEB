@@ -9,9 +9,9 @@ import { PatientPicker } from '../shell/PatientPicker';
 import { usePatientSearch } from '../shell/usePatientSearch';
 
 /**
- * Gynecology and antenatal care. Doctors only: the menu offers it to the
- * Doctor role alone and the API refuses everyone else, so once entered these
- * records are seen by doctors and nobody else. Every detail is optional - the
+ * Gynecology and antenatal care. Doctor and Admin logins only: the menu offers
+ * it to those two roles and the API refuses the rest, so once entered these
+ * records are seen by doctors and the clinic Admin and nobody else. Every detail is optional - the
  * doctor records what the patient chooses to share. There is no field for the
  * sex of a foetus anywhere (PCPNDT); the baby's sex is recorded only at birth.
  */
@@ -43,14 +43,14 @@ const outcomeLabel = (o: PregnancyOutcome | null) => OUTCOMES.find((x) => x.valu
 
 export function GynecologyPage() {
   const { session } = useAuth();
-  // The API refuses every role but Doctor; say so here rather than show a
-  // screen whose every request would be turned away.
-  if (session?.role !== 'Doctor') {
+  // The API refuses every role but Doctor and Admin; say so here rather than
+  // show a screen whose every request would be turned away.
+  if (session?.role !== 'Doctor' && session?.role !== 'Admin') {
     return (
       <div className="page">
         <div className="page-head"><div><h1>Gynecology</h1></div></div>
         <section className="card">
-          <p>Gynecology records are seen by doctors only. Sign in with a Doctor login to open them.</p>
+          <p>Gynecology records are seen by doctors and the clinic Admin only.</p>
         </section>
       </div>
     );
@@ -107,7 +107,7 @@ function GynecologyScreen() {
       <div className="page-head">
         <div>
           <h1>Gynecology</h1>
-          <p className="hint">Seen by doctors only. Every detail is optional.</p>
+          <p className="hint">Seen by doctors and the clinic Admin only. Every detail is optional.</p>
         </div>
       </div>
 

@@ -90,8 +90,8 @@ export function AppShell() {
       { sep: true as const, show: true },
       { to: '/diagnostics', label: 'Diagnostics', group: 'Go to', icon: IconDiagnostics, show: on(general?.diagnosticsEnabled), end: false, keywords: 'test bill' },
       { to: '/pediatrics', label: 'Pediatrics', group: 'Go to', icon: IconPediatrics, show: on(general?.pediatricsEnabled), end: false, keywords: 'growth vaccination child' },
-      // Doctors only - the API refuses every other role, so nobody else is offered it.
-      { to: '/gynecology', label: 'Gynecology', group: 'Go to', icon: IconGynecology, show: on(general?.gynecologyEnabled) && session?.role === 'Doctor', end: false, keywords: 'antenatal pregnancy anc obstetric' },
+      // Doctor and Admin only - the API refuses the counter roles, so they are not offered it.
+      { to: '/gynecology', label: 'Gynecology', group: 'Go to', icon: IconGynecology, show: on(general?.gynecologyEnabled) && (session?.role === 'Doctor' || session?.role === 'Admin'), end: false, keywords: 'antenatal pregnancy anc obstetric' },
       { to: '/dentist', label: 'Dentist', group: 'Go to', icon: IconDentist, show: on(general?.dentistEnabled), end: false, keywords: 'dental sitting' },
       { to: '/lab', label: 'Pathology Lab', group: 'Go to', icon: IconLab, show: on(general?.pathologyLabEnabled), end: false, keywords: 'analyte report order' },
       { to: '/ip', label: 'In-patients', group: 'Go to', icon: IconBed, show: on(general?.inpatientEnabled), end: false, keywords: 'admission bed ward ipd discharge' },

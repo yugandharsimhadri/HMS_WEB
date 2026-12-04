@@ -2,7 +2,7 @@ namespace SivayaanHMS.Core;
 
 // ── Gynecology ──────────────────────────────────────────────────────────────
 //
-// Seen and written by doctors only (the API refuses every other role), and every
+// Seen and written by doctors and the clinic Admin only (the API refuses the counter roles), and every
 // detail is optional: a doctor records what the patient chooses to share.
 //
 // Deliberately no field for the sex of a foetus anywhere (PCPNDT Act). The

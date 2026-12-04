@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SivayaanHMS.Api.Auth;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 
@@ -55,6 +56,20 @@ public class VisitsController(OpdService opd) : ControllerBase
     {
         var visit = await opd.GetVisitAsync(id);
         return visit is null ? NotFound() : Ok(visit);
+    }
+
+    /// <summary>
+    /// The patient's clinical past behind this visit, for the consultation
+    /// screen: earlier visits (findings, vitals, prescriptions, tests and their
+    /// results), other lab reports, and the allergy / pregnancy banner. Doctor
+    /// and Admin only, like gynecology - the counter roles are refused.
+    /// </summary>
+    [HttpGet("{id:guid}/history")]
+    [Authorize(Policy = TenantClaimTypes.ClinicDoctorOrAdminPolicy)]
+    public async Task<ActionResult<ClinicalHistory>> History(Guid id, [FromServices] ClinicalHistoryService history)
+    {
+        var result = await history.ForVisitAsync(id);
+        return result is null ? NotFound() : Ok(result);
     }
 
     /// <summary>

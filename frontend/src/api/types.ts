@@ -348,7 +348,7 @@ export interface GeneralSettings {
   pharmacyEnabled: boolean;
   appointmentsEnabled: boolean;
   pediatricsEnabled: boolean;
-  /** Gynecology and antenatal care - doctors only. */
+  /** Gynecology and antenatal care - Doctor and Admin logins only. */
   gynecologyEnabled: boolean;
   dentistEnabled: boolean;
   pathologyLabEnabled: boolean;
@@ -1442,7 +1442,7 @@ export interface PatientAdmission {
   balance: number;
 }
 
-// ── Gynecology (doctors only) ───────────────────────────────────────────
+// ── Gynecology (Doctor and Admin only) ───────────────────────────────────────────
 // Every detail is optional. There is deliberately no foetal-sex field (PCPNDT).
 
 export type PregnancyStatus = 'Ongoing' | 'Ended';
@@ -1523,4 +1523,54 @@ export interface GynecChart {
   gender: Gender;
   profile: GynecProfile | null;
   pregnancies: PregnancyView[];
+}
+
+// ── Clinical history (consultation screen; Doctor and Admin only) ─────────
+
+export interface HistoryRxLine {
+  productId: string | null;
+  medicineName: string;
+  dosage: string | null;
+  frequency: string | null;
+  days: number;
+  quantity: number;
+  instructions: string | null;
+}
+
+export interface HistoryLabReport {
+  orderNo: string;
+  orderDate: string;
+  reportName: string;
+  results: { analyte: string; value: string; units: string; range: string; flag: 'Normal' | 'Low' | 'High' | 'Abnormal' }[];
+}
+
+export interface HistoryVisit {
+  id: string;
+  visitNo: string;
+  scheduledOn: string;
+  doctorName: string;
+  status: VisitStatus;
+  complaint: string | null;
+  diagnosis: string | null;
+  notes: string | null;
+  weightKg: number | null;
+  bloodPressure: string | null;
+  temperatureF: number | null;
+  heightCm: number | null;
+  heartRateBpm: number | null;
+  spo2Percent: number | null;
+  followUpOn: string | null;
+  prescription: HistoryRxLine[];
+  testsRequested: string[];
+  labReports: HistoryLabReport[];
+}
+
+/** GET /api/visits/{id}/history */
+export interface ClinicalHistory {
+  patientId: string;
+  allergies: string | null;
+  bloodGroup: string | null;
+  pregnancy: { edd: string | null; weeks: number | null; days: number | null; riskFlags: string[]; riskNotes: string | null } | null;
+  visits: HistoryVisit[];
+  otherLabReports: HistoryLabReport[];
 }

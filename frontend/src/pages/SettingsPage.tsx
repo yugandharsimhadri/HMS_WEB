@@ -703,7 +703,7 @@ const MODULE_TOGGLES: { key: keyof GeneralSettings; label: string; description: 
   { key: 'diagnosticsEnabled', label: 'Diagnostics', description: 'Flat named-test billing' },
   { key: 'appointmentsEnabled', label: 'Appointments', description: 'Advance booking and check-in' },
   { key: 'pediatricsEnabled', label: 'Pediatrics', description: 'Vaccines and growth chart' },
-  { key: 'gynecologyEnabled', label: 'Gynecology', description: 'Antenatal care - seen by doctors (Doctor role) only' },
+  { key: 'gynecologyEnabled', label: 'Gynecology', description: 'Antenatal care - seen by Doctor and Admin logins only' },
   { key: 'dentistEnabled', label: 'Dentist', description: 'Cases, sittings and payments' },
   { key: 'pathologyLabEnabled', label: 'Pathology Lab', description: 'Analyte-level lab reports' },
   { key: 'inpatientEnabled', label: 'In-patients', description: 'Admissions, beds, IP bill and discharge' },

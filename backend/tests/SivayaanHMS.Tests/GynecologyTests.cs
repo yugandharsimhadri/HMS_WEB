@@ -72,15 +72,15 @@ public class ObstetricsTests
     }
 }
 
-/// <summary>Only a Doctor-role user reaches any gynecology endpoint.</summary>
+/// <summary>Only a Doctor or Admin reaches any gynecology endpoint.</summary>
 public class GynecologyAccessTests
 {
     [Fact]
-    public void Every_gynecology_endpoint_is_behind_the_doctor_policy()
+    public void Every_gynecology_endpoint_is_behind_the_doctor_or_admin_policy()
     {
         var type = typeof(GynecologyController);
         var policy = Assert.Single(type.GetCustomAttributes<AuthorizeAttribute>());
-        Assert.Equal(TenantClaimTypes.ClinicDoctorPolicy, policy.Policy);
+        Assert.Equal(TenantClaimTypes.ClinicDoctorOrAdminPolicy, policy.Policy);
         Assert.Null(policy.Roles);
 
         foreach (var action in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))

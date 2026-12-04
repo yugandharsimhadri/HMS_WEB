@@ -6,7 +6,7 @@ namespace SivayaanHMS.Printing;
 
 /// <summary>
 /// The antenatal card: due date, background, risk flags, the checklist and every
-/// visit, for the patient to carry. Printed by the doctor (the API allows no one
+/// visit, for the patient to carry. Printed by a doctor or the Admin (the API allows no one
 /// else). Shows only what was recorded; there is no foetal-sex field to print.
 /// </summary>
 public static class AntenatalCardDocument

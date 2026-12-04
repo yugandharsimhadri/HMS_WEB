@@ -420,7 +420,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── Gynecology (doctors only, at the API) ───────────────────────
+        // ── Gynecology (doctors and admin only, at the API) ───────────────────────
         b.Entity<GynecProfile>(e =>
         {
             e.HasIndex(x => x.PatientId).IsUnique();

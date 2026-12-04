@@ -251,7 +251,7 @@ public class GeneralSettings
     public bool PediatricsEnabled { get; set; }
 
     /// <summary>Off by default. Gynecology and antenatal care - background,
-    /// pregnancies, antenatal visits and the checklist. Seen by doctors only.</summary>
+    /// pregnancies, antenatal visits and the checklist. Seen by doctors and the clinic Admin only.</summary>
     public bool GynecologyEnabled { get; set; }
 
     /// <summary>Off by default. Dental cases, sittings, replacements,

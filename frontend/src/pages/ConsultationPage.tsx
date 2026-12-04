@@ -2,7 +2,9 @@ import { useGeneralSettings } from '../settings/SettingsContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { CatalogueEntry, Visit } from '../api/types';
+import type { CatalogueEntry, ClinicalHistory, HistoryVisit, Visit } from '../api/types';
+import { useAuth } from '../auth/AuthContext';
+import { HistoryBanner, PatientHistoryPanel } from '../clinical/PatientHistoryPanel';
 import { DOSE_OPTIONS, describePacks, unitsForCourse } from '../clinical/doseMath';
 import { medicineDisplayName } from '../pharmacy/packing';
 import { ShortcutHints } from '../shell/ShortcutHints';
@@ -47,6 +49,10 @@ export function ConsultationPage() {
   const navigate = useNavigate();
 
   const [visit, setVisit] = useState<Visit | null>(null);
+  // The patient's past, beside the consultation - Doctor and Admin only, as the API decides.
+  const { session } = useAuth();
+  const seesHistory = session?.role === 'Doctor' || session?.role === 'Admin';
+  const [history, setHistory] = useState<ClinicalHistory | null>(null);
   const [products, setProducts] = useState<CatalogueEntry[]>([]);
   const [tests, setTests] = useState<DiagnosticTest[]>([]);
   // From the shared settings rather than a fetch of its own. It decides only
@@ -96,6 +102,10 @@ export function ConsultationPage() {
       try {
         const v = await api.get<Visit>(`/api/visits/${visitId}`);
         setVisit(v);
+        if (seesHistory) {
+          // Optional: the consultation works without it.
+          void api.get<ClinicalHistory>(`/api/visits/${visitId}/history`).then(setHistory).catch(() => setHistory(null));
+        }
         setComplaint(v.complaint ?? '');
         setDiagnosis(v.diagnosis ?? '');
         setNotes(v.notes ?? '');
@@ -137,7 +147,35 @@ export function ConsultationPage() {
         setError(err instanceof ApiError ? err.message : 'Could not load the consultation.');
       }
     })();
-  }, [visitId]);
+  }, [visitId, seesHistory]);
+
+  /** Copies an earlier visit's medicines into today's prescription, skipping any already on it. */
+  const repeatPrescription = (from: HistoryVisit) => {
+    const has = (productId: string | null, name: string) => lines.some((l) =>
+      (productId && l.productId === productId) || l.medicine.toLowerCase() === name.toLowerCase());
+    const added: RxLine[] = from.prescription
+      .filter((p) => !has(p.productId, p.medicineName))
+      .map((p) => {
+        const product = p.productId ? products.find((c) => c.id === p.productId) : undefined;
+        return {
+          key: crypto.randomUUID(),
+          productId: p.productId,
+          medicine: p.medicineName,
+          dosage: p.dosage ?? '',
+          frequency: p.frequency ?? '',
+          days: p.days,
+          quantity: p.quantity,
+          instructions: p.instructions,
+          unitsPerPack: product?.unitsPerPack ?? 1,
+          packLabel: product?.packSize ?? null,
+        };
+      });
+    setLines((current) => [...current, ...added]);
+    const when = new Date(from.scheduledOn).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    setStatus(added.length === 0
+      ? `Everything from the ${when} prescription is already on today's.`
+      : `${added.length} medicine(s) copied from the ${when} prescription. Check the doses, then save.`);
+  };
 
   // The test catalogue, in its own effect keyed on the module flag.
   //
@@ -423,7 +461,10 @@ export function ConsultationPage() {
 
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
+      {history && <HistoryBanner history={history} />}
 
+      <div className={history ? 'consult-layout' : undefined}>
+      <div className="consult-main">
       <section className="card">
         <h2>Clinical notes</h2>
         <div className="settings-row">
@@ -616,6 +657,9 @@ export function ConsultationPage() {
           <label>Review on<input type="date" value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} /></label>
         </div>
       </section>
+      </div>
+      {history && <PatientHistoryPanel history={history} onRepeat={repeatPrescription} />}
+      </div>
 
       <ShortcutHints keys={[['f3', 'search medicines'], ['f4', 'save'], ['f9', 'complete'], ['f8', 'save & print']]} />
     </div>

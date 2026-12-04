@@ -22,14 +22,14 @@ public record SaveAntenatalVisitRequest(
     decimal? HbGdl, string? Notes, DateTime? NextVisitOn);
 
 /// <summary>
-/// Gynecology and antenatal care. Doctors only: the policy refuses the clinic
-/// Admin and every counter role, so once entered, these records are seen by
-/// doctors and no one else - including the card print, which lives here
-/// rather than on PrintController for exactly that reason. Also refused while
+/// Gynecology and antenatal care. Doctors and the clinic Admin only: the policy
+/// refuses the counter roles (Pharmacy, Diagnosis), so once entered these
+/// records are seen by no one else - including the card print, which lives
+/// here rather than on PrintController for exactly that reason. Also refused while
 /// the clinic has the module switched off.
 /// </summary>
 [ApiController]
-[Authorize(Policy = TenantClaimTypes.ClinicDoctorPolicy)]
+[Authorize(Policy = TenantClaimTypes.ClinicDoctorOrAdminPolicy)]
 [Route("api/gynecology")]
 public class GynecologyController(GynecologyService gynecology, SettingsService settings) : ControllerBase
 {
