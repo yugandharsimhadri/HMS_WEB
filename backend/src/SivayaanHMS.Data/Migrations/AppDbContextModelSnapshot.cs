@@ -2434,8 +2434,20 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("PackageDoctorId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("PackageId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("PackageIncludesConsultation")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PackageName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PackageValidUntil")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
@@ -2576,11 +2588,17 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<bool>("Active")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("ConsultationDoctorId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("IncludesConsultation")
+                        .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -2606,6 +2624,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.Property<Guid?>("UpdatedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("ValidDays")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -4494,6 +4515,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<Guid?>("PackageBillId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PackageLabOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
 
@@ -4548,6 +4572,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("FollowUpOn");
 
                     b.HasIndex("PackageBillId");
+
+                    b.HasIndex("PackageLabOrderId");
 
                     b.HasIndex("ScheduledOn");
 
@@ -5311,6 +5337,11 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasOne("SivayaanHMS.Core.DiagnosticBill", null)
                         .WithMany()
                         .HasForeignKey("PackageBillId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SivayaanHMS.Core.LabOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PackageLabOrderId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SivayaanHMS.Core.Patient", "Patient")

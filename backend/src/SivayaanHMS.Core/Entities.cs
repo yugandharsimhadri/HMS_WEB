@@ -260,7 +260,12 @@ public class Visit : BaseEntity
     /// booked, never named by the client.</summary>
     public Guid? PackageBillId { get; set; }
 
-    public bool IsPackageConsultation => PackageBillId is not null;
+    /// <summary>The same for a pathology lab package: the consultation it
+    /// included, already paid for on that lab order. Found by the server, like
+    /// <see cref="PackageBillId"/>; at most one of the two is set.</summary>
+    public Guid? PackageLabOrderId { get; set; }
+
+    public bool IsPackageConsultation => PackageBillId is not null || PackageLabOrderId is not null;
 
     /// <summary>
     /// Whether the money side of this visit is finished — paid, or free because
@@ -1016,6 +1021,14 @@ public class HealthPackageTest : BaseEntity
     public string TestName { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// A package bought earlier whose doctor consultation is still unused: a health
+/// package on a diagnostic bill, or a pathology lab package on a lab order.
+/// <see cref="Id"/> is that bill's or order's id; <see cref="BillNo"/> its number.
+/// </summary>
+public sealed record PackageConsultationCover(
+    Guid Id, bool FromLabOrder, string BillNo, string PackageName, DateTime BillDate, DateTime? ValidUntil);
+
 // ── Pediatrics ───────────────────────────────────────────────────────────
 
 /// <summary>Configurable immunisation schedule row. Category is plain text,
@@ -1453,6 +1466,16 @@ public class LabPackageMaster : BaseEntity
     public string Name { get; set; } = string.Empty;
     public decimal PackagePrice { get; set; }
     public bool Active { get; set; } = true;
+
+    /// <summary>Whether the package includes a doctor's consultation, used
+    /// later at the OPD desk, where booking the patient finds it and charges no fee.</summary>
+    public bool IncludesConsultation { get; set; }
+
+    /// <summary>The doctor the consultation is with, or null for any doctor.</summary>
+    public Guid? ConsultationDoctorId { get; set; }
+
+    /// <summary>Days after the order that the consultation can still be used; 0 for no limit.</summary>
+    public int ValidDays { get; set; } = 30;
 }
 
 /// <summary>Master-side only — what a package contains.</summary>
@@ -1483,6 +1506,21 @@ public class LabOrder : BaseEntity
 
     /// <summary>Set when ordered as a package.</summary>
     public Guid? PackageId { get; set; }
+
+    // Copied from the package when the order is saved, so a later change to the
+    // package (its doctor, its days) does not change a package already sold.
+
+    public string? PackageName { get; set; }
+
+    /// <summary>The package includes a consultation. It is used by the OPD visit
+    /// whose <see cref="Visit.PackageLabOrderId"/> points here (and is not cancelled).</summary>
+    public bool PackageIncludesConsultation { get; set; }
+
+    /// <summary>The doctor the consultation is with, or null for any doctor.</summary>
+    public Guid? PackageDoctorId { get; set; }
+
+    /// <summary>The last day the consultation can be used, or null for no limit.</summary>
+    public DateTime? PackageValidUntil { get; set; }
 
     /// <summary>Set when ordered through our own OPD consultation.</summary>
     public Guid? VisitId { get; set; }

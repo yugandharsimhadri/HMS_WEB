@@ -71,7 +71,12 @@ public record SaveLabReportRequest(
 /// with a dental package the price is quoted rather than summed, because the
 /// discount is the point of having one.</summary>
 public record SaveLabPackageRequest(
-    Guid? Id, string Name, decimal PackagePrice, bool Active, List<Guid> ReportIds);
+    Guid? Id, string Name, decimal PackagePrice, bool Active, List<Guid> ReportIds,
+    bool IncludesConsultation = false, Guid? ConsultationDoctorId = null, int ValidDays = 30);
+
+/// <summary>A lab order's package consultation: used on which visit, or still open and until when.</summary>
+public record LabPackageConsultationStatus(
+    bool Included, string? UsedOnVisit, DateTime? UsedOn, DateTime? ValidUntil, string? DoctorName);
 
 /// <summary>
 /// The Pathology Lab module: orders billed against reports or a package,
@@ -280,6 +285,9 @@ public class PathologyLabController(
         package.Name = request.Name.Trim();
         package.PackagePrice = request.PackagePrice;
         package.Active = request.Active;
+        package.IncludesConsultation = request.IncludesConsultation;
+        package.ConsultationDoctorId = request.IncludesConsultation ? request.ConsultationDoctorId : null;
+        package.ValidDays = request.ValidDays;
 
         var reportIds = (request.ReportIds ?? []).Distinct().ToList();
 
@@ -372,6 +380,22 @@ public class PathologyLabController(
         {
             return BadRequest(ex.Message);
         }
+    }
+
+    /// <summary>Whether a lab order's package consultation has been used, for the lab screen.</summary>
+    [HttpGet("orders/{id:guid}/package-consultation")]
+    public async Task<ActionResult<LabPackageConsultationStatus>> PackageConsultation(Guid id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var order = await db.LabOrders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id);
+        if (order is null) return NotFound();
+        if (!order.PackageIncludesConsultation) return Ok(new LabPackageConsultationStatus(false, null, null, null, null));
+
+        var doctor = order.PackageDoctorId is { } d
+            ? await db.Doctors.AsNoTracking().Where(x => x.Id == d).Select(x => x.Name).FirstOrDefaultAsync()
+            : null;
+        var (visitNo, usedOn) = await lab.PackageConsultationAsync(id);
+        return Ok(new LabPackageConsultationStatus(true, visitNo, usedOn, order.PackageValidUntil, doctor));
     }
 
     [HttpPost("orders/{id:guid}/status")]

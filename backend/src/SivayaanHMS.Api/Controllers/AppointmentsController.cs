@@ -190,7 +190,7 @@ public class AppointmentsController(
             var visit = await opd.BookVisitAsync(
                 appointment.PatientId, appointment.DoctorId, DateTime.Now,
                 appointment.Reason, cover is null && package is null ? doctor?.ConsultationFee ?? 0 : 0m,
-                appointment.Id, feeWaivedAgainstVisitId: cover?.Id, packageBillId: package?.Id);
+                appointment.Id, feeWaivedAgainstVisitId: cover?.Id, package: package);
 
             await appointments.MarkCheckedInAsync(appointment.Id, visit.Id);
 

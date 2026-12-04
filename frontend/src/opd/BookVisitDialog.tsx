@@ -120,7 +120,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
         ? new Date(cover.freeUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
         : ''}.`
     : packageCover
-      ? `Package consultation (${packageCover.packageName}) — paid on bill ${packageCover.billNo} (${short(packageCover.billDate)})` +
+      ? `Package consultation (${packageCover.packageName}) — paid on ${packageCover.fromLabOrder ? 'lab order' : 'bill'} ${packageCover.billNo} (${short(packageCover.billDate)})` +
         (packageCover.validUntil
           ? `, use by ${new Date(packageCover.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
           : '') + '. No fee.'

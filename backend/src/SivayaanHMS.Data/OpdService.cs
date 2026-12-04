@@ -343,14 +343,14 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
     /// </summary>
     public async Task<Visit> BookVisitAsync(
         Guid patientId, Guid doctorId, DateTime scheduledOn, string? complaint, decimal fee,
-        Guid? appointmentId = null, Guid? feeWaivedAgainstVisitId = null, Guid? packageBillId = null)
+        Guid? appointmentId = null, Guid? feeWaivedAgainstVisitId = null, PackageConsultationCover? package = null)
     {
         await using var db = await factory.CreateDbContextAsync();
 
         // A review rides on an earlier paid visit; otherwise a package's
         // consultation was paid for on the package bill. Either way no fee.
-        if (feeWaivedAgainstVisitId is not null) packageBillId = null;
-        if (packageBillId is not null) fee = 0;
+        if (feeWaivedAgainstVisitId is not null) package = null;
+        if (package is not null) fee = 0;
 
         var from = scheduledOn.Date;
         var to = from.AddDays(1);
@@ -370,7 +370,8 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
             Status = VisitStatus.Booked,
             AppointmentId = appointmentId,
             FeeWaivedAgainstVisitId = feeWaivedAgainstVisitId,
-            PackageBillId = packageBillId
+            PackageBillId = package is { FromLabOrder: false } ? package.Id : null,
+            PackageLabOrderId = package is { FromLabOrder: true } ? package.Id : null
         };
 
         db.Visits.Add(visit);
@@ -438,32 +439,51 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
     }
 
     /// <summary>
-    /// The package bill whose consultation this patient can still use with this
-    /// doctor on <paramref name="onDate"/>, or null.
+    /// The package whose consultation this patient can still use with this
+    /// doctor on <paramref name="onDate"/>, or null: a health package on a
+    /// diagnostic bill, or a pathology lab package on a lab order.
     ///
     /// A consultation is unused until a visit that is not cancelled points at
-    /// the bill, so cancelling that visit gives the consultation back. Oldest
-    /// package first: the one closest to running out is used first.
+    /// the bill or order, so cancelling that visit gives the consultation back.
+    /// Oldest package first: the one closest to running out is used first.
     /// </summary>
-    public async Task<DiagnosticBill?> FindPackageCoverAsync(Guid patientId, Guid doctorId, DateTime onDate)
+    public async Task<PackageConsultationCover?> FindPackageCoverAsync(Guid patientId, Guid doctorId, DateTime onDate)
     {
         var day = onDate.Date;
         var next = day.AddDays(1);
         await using var db = await factory.CreateDbContextAsync();
 
-        var used = db.Visits.Where(v => v.PackageBillId != null && v.Status != VisitStatus.Cancelled)
-            .Select(v => v.PackageBillId!.Value);
+        var live = db.Visits.Where(v => v.Status != VisitStatus.Cancelled);
+        var usedBills = live.Where(v => v.PackageBillId != null).Select(v => v.PackageBillId!.Value);
+        var usedOrders = live.Where(v => v.PackageLabOrderId != null).Select(v => v.PackageLabOrderId!.Value);
 
-        return await db.DiagnosticBills.AsNoTracking()
+        var bill = await db.DiagnosticBills.AsNoTracking()
             .Where(b => b.PatientId == patientId
                         && b.PackageId != null
                         && b.PackageIncludesConsultation
                         && (b.PackageDoctorId == null || b.PackageDoctorId == doctorId)
                         && b.BillDate < next
                         && (b.PackageValidUntil == null || b.PackageValidUntil >= day)
-                        && !used.Contains(b.Id))
+                        && !usedBills.Contains(b.Id))
             .OrderBy(b => b.BillDate)
+            .Select(b => new PackageConsultationCover(b.Id, false, b.BillNo, b.PackageName ?? "Health package", b.BillDate, b.PackageValidUntil))
             .FirstOrDefaultAsync();
+
+        var order = await db.LabOrders.AsNoTracking()
+            .Where(o => o.PatientId == patientId
+                        && o.PackageId != null
+                        && o.PackageIncludesConsultation
+                        && (o.PackageDoctorId == null || o.PackageDoctorId == doctorId)
+                        && o.OrderDate < next
+                        && (o.PackageValidUntil == null || o.PackageValidUntil >= day)
+                        && !usedOrders.Contains(o.Id))
+            .OrderBy(o => o.OrderDate)
+            .Select(o => new PackageConsultationCover(o.Id, true, o.OrderNo, o.PackageName ?? "Lab package", o.OrderDate, o.PackageValidUntil))
+            .FirstOrDefaultAsync();
+
+        if (bill is null) return order;
+        if (order is null) return bill;
+        return order.BillDate < bill.BillDate ? order : bill;
     }
 
     public async Task SetStatusAsync(Guid visitId, VisitStatus status)
@@ -522,7 +542,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
                 $"Token {visit.TokenNo} is a review inside the doctor's OPD validity window — no fee is due.");
         if (visit.IsPackageConsultation)
             throw new InvalidOperationException(
-                $"Token {visit.TokenNo} is a health package's consultation, already paid for on the package bill — no fee is due.");
+                $"Token {visit.TokenNo} is a package's consultation, already paid for with the package — no fee is due.");
 
         // A negative fee is not a concession, it is a typo, and it would print a
         // receipt the clinic owes money on.
@@ -587,7 +607,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
         visit.HeartRateBpm = edited.HeartRateBpm;
         visit.Spo2Percent = edited.Spo2Percent;
         // A package consultation stays free: it was paid for on the package bill.
-        visit.Fee = visit.PackageBillId is null ? edited.Fee : 0;
+        visit.Fee = visit.IsPackageConsultation ? 0 : edited.Fee;
         visit.FollowUpOn = edited.FollowUpOn;
 
         db.PrescriptionItems.RemoveRange(visit.Prescription);

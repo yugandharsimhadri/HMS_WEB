@@ -4,6 +4,7 @@ import type {
   LabAnalyte,
   LabOrder,
   LabOrderStatus,
+  LabPackageConsultationStatus,
   LabPackageMaster,
   LabReport,
   LabResultType,
@@ -174,9 +175,22 @@ export function PathologyLabPage() {
     else setResultRows([]);
   }, [selectedOrderId, loadResultRows]);
 
+  // A package's consultation on the selected order: unused (and until when), or used on which visit.
+  // Kept with the order it belongs to, so switching orders never shows the last one's.
+  const [consult, setConsult] = useState<{ orderId: string; status: LabPackageConsultationStatus } | null>(null);
+  const consultOrderId = selectedOrder?.packageIncludesConsultation ? selectedOrder.id : null;
+  useEffect(() => {
+    if (!consultOrderId) return;
+    void api.get<LabPackageConsultationStatus>(`/api/lab/orders/${consultOrderId}/package-consultation`)
+      .then((status) => setConsult({ orderId: consultOrderId, status }))
+      .catch(() => { /* Optional: the order itself still shows. */ });
+  }, [consultOrderId]);
+  const consultStatus = consult && consult.orderId === consultOrderId ? consult.status : null;
+
   // ── Order builder ──────────────────────────────────────────────────────
 
   const total = useMemo(() => lines.reduce((sum, l) => sum + l.price, 0), [lines]);
+  const appliedPackage = packages.find((p) => p.id === packageId) ?? null;
   const finalAmount = Math.max(0, total - (Number(discount) || 0));
 
   const addReport = () => {
@@ -408,6 +422,12 @@ export function PathologyLabPage() {
         {packages.length === 0 && (
           <p className="hint">No lab packages set up yet — they arrive with the Masters module.</p>
         )}
+        {appliedPackage?.includesConsultation && (
+          <p className="hint">
+            {appliedPackage.name} includes one doctor consultation. When the patient is booked into OPD
+            later, it is used and no fee is charged{appliedPackage.validDays > 0 ? ` (within ${appliedPackage.validDays} days)` : ''}.
+          </p>
+        )}
 
         <table>
           <thead><tr><th>Report</th><th>Price</th><th></th></tr></thead>
@@ -512,6 +532,16 @@ export function PathologyLabPage() {
             Results — {selectedOrder.orderNo}
             <span className="hint"> · {STATUS_LABELS[selectedOrder.status]}</span>
           </h2>
+
+          {consultStatus?.included && (
+            <p className="hint">
+              {selectedOrder.packageName ?? 'Package'} consultation
+              {consultStatus.doctorName ? ` with ${consultStatus.doctorName}` : ''}:{' '}
+              {consultStatus.usedOnVisit
+                ? `used on visit ${consultStatus.usedOnVisit}${consultStatus.usedOn ? ` (${new Date(consultStatus.usedOn).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })})` : ''}.`
+                : `not used yet${consultStatus.validUntil ? `, use by ${new Date(consultStatus.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}. Book the patient in OPD and no fee is charged.`}
+            </p>
+          )}
 
           <div className="inline-form">
             <button type="button" onClick={markCollected}>Mark sample collected</button>

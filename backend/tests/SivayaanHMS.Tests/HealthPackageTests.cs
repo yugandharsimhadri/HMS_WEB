@@ -118,7 +118,7 @@ public sealed class HealthPackageTests : IAsyncLifetime
         var cover = await _opd.FindPackageCoverAsync(_patient, _doctor, DateTime.Today);
         Assert.Equal(bill.Id, cover!.Id);
 
-        var visit = await _opd.BookVisitAsync(_patient, _doctor, _clock.Now, "Diabetes review", 400m, packageBillId: cover.Id);
+        var visit = await _opd.BookVisitAsync(_patient, _doctor, _clock.Now, "Diabetes review", 400m, package: cover);
         Assert.Equal(0m, visit.Fee);
         Assert.True(visit.IsPackageConsultation);
         Assert.True(visit.FeeSettled);

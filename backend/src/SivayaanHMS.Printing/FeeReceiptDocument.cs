@@ -33,7 +33,7 @@ public static class FeeReceiptDocument
 {
     private const double SizeDelta = 2;
 
-    public static byte[] Generate(Visit visit, ClinicProfile clinic, DocumentTheme theme, bool isReprint = false, DiagnosticBill? packageBill = null)
+    public static byte[] Generate(Visit visit, ClinicProfile clinic, DocumentTheme theme, bool isReprint = false, PackageConsultationCover? packageBill = null)
     {
         var doc = new FlowDoc();
 
@@ -90,7 +90,7 @@ public static class FeeReceiptDocument
 
         lines.Rows.Add(Row(false, SizeDelta,
             visit.IsReview ? $"{particulars} (review — already paid)"
-            : visit.IsPackageConsultation ? $"{particulars} (package: {packageBill?.PackageName ?? "health package"})"
+            : visit.IsPackageConsultation ? $"{particulars} (package: {packageBill?.PackageName ?? "package"})"
             : particulars,
             "", visit.Fee.ToString("0.00")));
         doc.Add(lines);
@@ -110,8 +110,8 @@ public static class FeeReceiptDocument
         else if (visit.IsPackageConsultation)
         {
             doc.Add(Text(
-                packageBill is null ? "No fee — included in a health package"
-                    : $"No fee — included in {packageBill.PackageName}, paid on bill {packageBill.BillNo} ({packageBill.BillDate:dd MMM yyyy})",
+                packageBill is null ? "No fee — included in a package"
+                    : $"No fee — included in {packageBill.PackageName}, paid on {(packageBill.FromLabOrder ? "lab order" : "bill")} {packageBill.BillNo} ({packageBill.BillDate:dd MMM yyyy})",
                 8 + SizeDelta, brush: Muted, align: Align.Right, role: SizeRole.Contact));
         }
         else

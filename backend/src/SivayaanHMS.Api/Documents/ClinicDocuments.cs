@@ -62,11 +62,20 @@ public sealed class ClinicDocuments(
                 // was actually paid on. A review is never stamped DUPLICATE.
                 if (!visit.FeeSettled)
                     throw new InvalidOperationException($"Token {visit.TokenNo} has not paid yet — there is no receipt to print.");
-                SivayaanHMS.Core.DiagnosticBill? packageBill = null;
+                SivayaanHMS.Core.PackageConsultationCover? packageBill = null;
                 if (visit.PackageBillId is { } billId)
                 {
                     await using var db = await factory.CreateDbContextAsync();
-                    packageBill = await db.DiagnosticBills.AsNoTracking().FirstOrDefaultAsync(b => b.Id == billId);
+                    packageBill = await db.DiagnosticBills.AsNoTracking().Where(b => b.Id == billId)
+                        .Select(b => new SivayaanHMS.Core.PackageConsultationCover(b.Id, false, b.BillNo, b.PackageName ?? "Health package", b.BillDate, b.PackageValidUntil))
+                        .FirstOrDefaultAsync();
+                }
+                else if (visit.PackageLabOrderId is { } orderId)
+                {
+                    await using var db = await factory.CreateDbContextAsync();
+                    packageBill = await db.LabOrders.AsNoTracking().Where(o => o.Id == orderId)
+                        .Select(o => new SivayaanHMS.Core.PackageConsultationCover(o.Id, true, o.OrderNo, o.PackageName ?? "Lab package", o.OrderDate, o.PackageValidUntil))
+                        .FirstOrDefaultAsync();
                 }
                 return new(FeeReceiptDocument.Generate(visit, await settings.GetClinicAsync(), theme, reprint && visit.FeePaid, packageBill),
                     visit.FeePaid ? $"receipt-{visit.FeeReceiptNo}.pdf" : $"visit-slip-{visit.VisitNo}.pdf", visit.PatientId);

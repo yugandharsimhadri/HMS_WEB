@@ -544,6 +544,8 @@ export interface Visit {
   isReview: boolean;
   /** The package bill whose consultation this visit is: free, paid for on that bill. */
   packageBillId: string | null;
+  /** The same for a pathology lab package, paid for on that lab order. */
+  packageLabOrderId?: string | null;
   isPackageConsultation: boolean;
   /** Paid, or free because it is a review or a package's consultation. `feePaid` alone only means "still owes". */
   feeSettled: boolean;
@@ -572,6 +574,8 @@ export interface PackageCover {
   packageName: string;
   billDate: string;
   validUntil: string | null;
+  /** Bought at the pathology lab: billNo is the lab order's number. */
+  fromLabOrder?: boolean;
 }
 
 /** Which sitting the OPD screen is showing. Mirrors the desktop's
@@ -990,6 +994,21 @@ export interface LabPackageMaster {
   name: string;
   packagePrice: number;
   active: boolean;
+  /** One doctor consultation comes with the package, used later at the OPD desk for no fee. */
+  includesConsultation: boolean;
+  /** The doctor the consultation is with; null for any doctor. */
+  consultationDoctorId: string | null;
+  /** Days after the order the consultation can be used; 0 for no limit. */
+  validDays: number;
+}
+
+/** A lab order's package consultation: used on which visit, or still open and until when. */
+export interface LabPackageConsultationStatus {
+  included: boolean;
+  usedOnVisit: string | null;
+  usedOn: string | null;
+  validUntil: string | null;
+  doctorName: string | null;
 }
 
 export interface LabResult {
@@ -1029,6 +1048,9 @@ export interface LabOrder {
   patientName: string;
   patientNo: string;
   packageId: string | null;
+  /** The package as it was sold on this order. */
+  packageName?: string | null;
+  packageIncludesConsultation?: boolean;
   visitId: string | null;
   referredBy: string | null;
   specimenId: string | null;

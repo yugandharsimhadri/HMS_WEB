@@ -18,7 +18,7 @@ public record FeeCoverResponse(FeeCoverResult? Cover, PackageCoverResult? Packag
 
 /// <summary>A health package bought on a diagnostic bill whose consultation the patient
 /// has not used yet: the visit being booked is that consultation, free.</summary>
-public record PackageCoverResult(Guid BillId, string BillNo, string PackageName, DateTime BillDate, DateTime? ValidUntil);
+public record PackageCoverResult(Guid BillId, string BillNo, string PackageName, DateTime BillDate, DateTime? ValidUntil, bool FromLabOrder = false);
 
 public record PrescriptionLineRequest(
     Guid? ProductId, string MedicineName, string? Dosage, string? Frequency,
@@ -88,7 +88,7 @@ public class VisitsController(OpdService opd) : ControllerBase
         var package = cover is null ? await opd.FindPackageCoverAsync(patientId, doctorId, date) : null;
         return Ok(new FeeCoverResponse(
             cover is null ? null : new FeeCoverResult(cover.Id, cover.Fee, cover.FeeReceiptNo, cover.FeePaidOn, cover.FreeFollowUpUntil),
-            package is null ? null : new PackageCoverResult(package.Id, package.BillNo, package.PackageName ?? "Package", package.BillDate, package.PackageValidUntil)));
+            package is null ? null : new PackageCoverResult(package.Id, package.BillNo, package.PackageName, package.BillDate, package.ValidUntil, package.FromLabOrder)));
     }
 
     [HttpPost]
@@ -112,7 +112,7 @@ public class VisitsController(OpdService opd) : ControllerBase
 
             var visit = await opd.BookVisitAsync(
                 request.PatientId, request.DoctorId, request.ScheduledOn, request.Complaint, request.Fee,
-                feeWaivedAgainstVisitId: cover?.Id, packageBillId: package?.Id);
+                feeWaivedAgainstVisitId: cover?.Id, package: package);
             return Ok(visit);
         }
         catch (InvalidOperationException ex)

@@ -261,8 +261,14 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         if (string.IsNullOrWhiteSpace(package.Name))
             throw new InvalidOperationException("Package name is required.");
+        if (package.ValidDays < 0)
+            throw new InvalidOperationException("Valid days cannot be negative.");
+        if (!package.IncludesConsultation) package.ConsultationDoctorId = null;
 
         await using var db = await factory.CreateDbContextAsync();
+        if (package.ConsultationDoctorId is { } doctorId && !await db.Doctors.AnyAsync(d => d.Id == doctorId))
+            throw new InvalidOperationException("That doctor is no longer on the list.");
+
         var existing = package.Id == Guid.Empty ? null : await db.LabPackageMasters.FirstOrDefaultAsync(p => p.Id == package.Id);
 
         LabPackageMaster entity;
@@ -278,6 +284,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             entity.Name = package.Name.Trim();
             entity.PackagePrice = package.PackagePrice;
             entity.Active = package.Active;
+            entity.IncludesConsultation = package.IncludesConsultation;
+            entity.ConsultationDoctorId = package.ConsultationDoctorId;
+            entity.ValidDays = package.ValidDays;
 
             db.LabPackageReports.RemoveRange(db.LabPackageReports.Where(x => x.PackageId == entity.Id));
         }
@@ -320,6 +329,20 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
         LabOrder entity;
 
+        // The package's consultation, copied when the package goes on the order
+        // and kept as sold after that. Once a visit has used it, the package
+        // cannot come off the order: the visit was free because of it.
+        var packageChanged = existing is null || existing.PackageId != order.PackageId;
+        if (existing is { PackageIncludesConsultation: true } && packageChanged
+            && await ConsultationVisitAsync(db, existing.Id) is { } usedOn)
+            throw new InvalidOperationException(
+                $"This package's consultation has already been used on visit {usedOn}, so the package cannot be taken off this order.");
+
+        LabPackageMaster? package = null;
+        if (packageChanged && order.PackageId is { } packageId)
+            package = await db.LabPackageMasters.AsNoTracking().FirstOrDefaultAsync(p => p.Id == packageId)
+                ?? throw new InvalidOperationException("That package is no longer on the list. Apply it again.");
+
         if (existing is null)
         {
             entity = order;
@@ -354,6 +377,16 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             entity.Reports.Clear();
         }
 
+        if (packageChanged)
+        {
+            entity.PackageName = package?.Name;
+            entity.PackageIncludesConsultation = package?.IncludesConsultation ?? false;
+            entity.PackageDoctorId = package is { IncludesConsultation: true } ? package.ConsultationDoctorId : null;
+            entity.PackageValidUntil = package is { IncludesConsultation: true, ValidDays: > 0 }
+                ? entity.OrderDate.Date.AddDays(package.ValidDays)
+                : null;
+        }
+
         decimal total = 0;
         foreach (var line in lines)
         {
@@ -371,6 +404,21 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         await tx.CommitAsync();
 
         return entity;
+    }
+
+    /// <summary>The visit number that used this lab order's package consultation, or null while it is unused.</summary>
+    private static Task<string?> ConsultationVisitAsync(AppDbContext db, Guid orderId) =>
+        db.Visits.Where(v => v.PackageLabOrderId == orderId && v.Status != VisitStatus.Cancelled)
+            .Select(v => v.VisitNo).FirstOrDefaultAsync();
+
+    /// <summary>What a lab order's package consultation is doing: unused, or used on which visit and when.</summary>
+    public async Task<(string? UsedOnVisit, DateTime? UsedOn)> PackageConsultationAsync(Guid orderId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var visit = await db.Visits.AsNoTracking()
+            .Where(v => v.PackageLabOrderId == orderId && v.Status != VisitStatus.Cancelled)
+            .Select(v => new { v.VisitNo, v.ScheduledOn }).FirstOrDefaultAsync();
+        return (visit?.VisitNo, visit?.ScheduledOn);
     }
 
     public async Task<LabOrder?> GetOrderAsync(Guid orderId)

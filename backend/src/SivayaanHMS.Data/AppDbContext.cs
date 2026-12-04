@@ -223,6 +223,11 @@ public class AppDbContext : DbContext
             e.HasOne<DiagnosticBill>().WithMany()
                 .HasForeignKey(x => x.PackageBillId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.PackageBillId);
+            // A lab package's consultation, the same way (PathologyLabService
+            // refuses to take a used package off its order).
+            e.HasOne<LabOrder>().WithMany()
+                .HasForeignKey(x => x.PackageLabOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.PackageLabOrderId);
 
             // Looked up on every booking once a doctor turns the scheme on:
             // "has this patient already paid this doctor inside a live window?"

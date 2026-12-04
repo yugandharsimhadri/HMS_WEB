@@ -393,16 +393,17 @@ export function MastersPage() {
 
         {tab === 'lab-packages' && (
           <table>
-            <thead><tr><th>Package</th><th>Price</th><th></th></tr></thead>
+            <thead><tr><th>Package</th><th>Price</th><th>Consultation</th><th></th></tr></thead>
             <tbody>
               {labPackages.map((p) => (
                 <tr key={p.id} className={p.active ? undefined : 'row-inactive'}>
                   <td>{p.name}{!p.active && <span className="hint"> · inactive</span>}</td>
                   <td>{p.packagePrice.toFixed(2)}</td>
+                  <td>{p.includesConsultation ? `Included${p.validDays > 0 ? ` · ${p.validDays} days` : ''}` : <span className="hint">—</span>}</td>
                   <td><button type="button" className="ghost" onClick={() => setEditing(p)}>Edit</button></td>
                 </tr>
               ))}
-              {labPackages.length === 0 && <tr><td colSpan={3}>No packages yet.</td></tr>}
+              {labPackages.length === 0 && <tr><td colSpan={4}>No packages yet.</td></tr>}
             </tbody>
           </table>
         )}

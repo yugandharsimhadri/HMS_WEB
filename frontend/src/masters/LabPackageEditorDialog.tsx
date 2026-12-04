@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { LabPackageMaster, LabReport } from '../api/types';
+import type { Doctor, LabPackageMaster, LabReport } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 
 interface Props {
@@ -21,6 +21,11 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');
   const [packagePrice, setPackagePrice] = useState(existing ? String(existing.packagePrice) : '');
   const [active, setActive] = useState(existing?.active ?? true);
+  // The package first, then the consultation: paid for at the lab, used later at OPD.
+  const [consultation, setConsultation] = useState(existing?.includesConsultation ?? false);
+  const [doctorId, setDoctorId] = useState(existing?.consultationDoctorId ?? '');
+  const [validDays, setValidDays] = useState(String(existing?.validDays ?? 30));
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
 
   const [allReports, setAllReports] = useState<LabReport[]>([]);
   const [chosen, setChosen] = useState<LabReport[]>([]);
@@ -35,6 +40,10 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
+  }, []);
+
+  useEffect(() => {
+    void api.get<Doctor[]>('/api/doctors').then(setDoctors).catch(() => setDoctors([]));
   }, []);
 
   useEffect(() => {
@@ -73,6 +82,9 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
         packagePrice: price,
         active,
         reportIds: chosen.map((c) => c.id),
+        includesConsultation: consultation,
+        consultationDoctorId: consultation && doctorId ? doctorId : null,
+        validDays: Math.max(0, Math.floor(Number(validDays) || 0)),
       });
       onSaved(`${saved.name} saved.`);
     } catch (err) {
@@ -176,6 +188,34 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
               {chosen.length === 0 && <tr><td colSpan={3}>Nothing in this package yet.</td></tr>}
             </tbody>
           </table>
+
+          <h3 className="sub-heading">Doctor consultation</h3>
+
+          <label className="checkbox-label">
+            <input type="checkbox" checked={consultation} onChange={() => setConsultation(!consultation)} />
+            <span>Includes one doctor consultation</span>
+          </label>
+
+          {consultation && (
+            <>
+              <p className="hint">
+                The patient pays for the package at the lab first. When they are booked
+                into OPD later, the consultation is found and no fee is charged. It can be used once.
+              </p>
+              <div className="settings-row">
+                <label>Consultation with</label>
+                <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+                  <option value="">Any doctor</option>
+                  {doctors.filter((d) => d.isActive || d.id === doctorId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </div>
+              <div className="settings-row">
+                <label>Use within (days)</label>
+                <input type="number" min={0} step={1} value={validDays} onChange={(e) => setValidDays(e.target.value)} />
+                <p className="hint">Days after the lab order that the consultation can still be used. 0 for no limit.</p>
+              </div>
+            </>
+          )}
 
           <label className="checkbox-label">
             <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
