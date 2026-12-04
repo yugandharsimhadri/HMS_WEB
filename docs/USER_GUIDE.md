@@ -32,7 +32,7 @@ dotnet test tests/Pharma.UiTests --filter ScreenshotCapture
 10. [The pharmacy counter](#10-the-pharmacy-counter)
 
 **The lab**
-11. [Diagnostics](#11-diagnostics) — optional, switched on from Settings → Features
+11. [Diagnostics](#11-diagnostics) — optional, switched on from Settings → Features. Includes health packages
 
 **Everything else**
 12. [Patients](#12-patients)
@@ -48,6 +48,7 @@ dotnet test tests/Pharma.UiTests --filter ScreenshotCapture
 20. [Pediatrics](#20-pediatrics)
 21. [Pathology Lab](#21-pathology-lab)
 22. [General Master](#22-general-master) — the shared configuration behind Pediatrics and Dentist
+23. [Gynecology](#23-gynecology) — antenatal care, seen by doctors only
 
 **[Common tasks, step by step](#common-tasks-step-by-step)** — the short version of
 everything above. Start here if you just want to get through a day.
@@ -357,6 +358,35 @@ the most stock, and the empty one is retired. Nothing is deleted.
 You will not be able to create a new duplicate — the same brand, maker and pack
 is refused, and you are offered the existing one instead.
 
+## R. Sell a health package
+
+1. Set the package up once: **Diagnostics → Packages → + New package** — name,
+   price, its tests, and whether one doctor consultation is included.
+2. **Diagnostics → Billing**, choose the patient.
+3. In **2 · Tests**, choose the package from the dropdown beside **+ Add tests**.
+   Add any other tests the patient wants as usual.
+4. Choose **Payment**, then **Save** or **Save & print**.
+5. When the patient sees the doctor, book the OPD visit as usual. The booking
+   says *Package consultation — paid on bill …* and the fee is **0**.
+
+## S. Send the welcome on WhatsApp
+
+- **Automatically:** **Settings → Features → WhatsApp →** tick **Welcome on
+  WhatsApp when an appointment is booked**, then **Save**. From then on every
+  booking sends it, and the booking message says whether it went.
+- **By hand:** **Appointments → Today's appointments**, pick the day, and click
+  **WhatsApp welcome** on the row. Nothing is typed — the wording is fixed.
+
+## T. Record an antenatal visit (doctors only)
+
+1. **Gynecology**, search the patient.
+2. If no pregnancy is open, fill in the **LMP** or **Due date by scan** (both
+   optional) and click **Start pregnancy**.
+3. **+ Add visit**, fill in whatever was measured — only the date is needed —
+   and **Add visit**.
+4. Tick checklist items as they are done. **Print antenatal card** gives the
+   patient a copy.
+
 ---
 
 # 1. The window
@@ -609,12 +639,28 @@ on here — not just hidden. **At least one module has to stay on.**
 | 3 | **Pediatrics** | Adds **Pediatrics**: vaccine master, vaccination and growth history, procedure billing — [section 20](#20-pediatrics) |
 | 4 | **Dentist** | Adds **Dentist**: cases billed and paid across however many sittings they take — [section 18](#18-the-dentist-screen) |
 | 5 | **Pathology Lab** | Adds **Pathology Lab**: analyte and report masters with reference ranges, orders, result entry — [section 21](#21-pathology-lab) |
+| — | **Gynecology** | Adds **Gynecology**: background, pregnancies, antenatal visits, the checklist and the antenatal card — [section 23](#23-gynecology). **Shown only to Doctor logins** |
 | 6 | **Save features** | Applies immediately. Every nav button appears or disappears without a restart |
 
 Not pictured above: **Pharmacy** (counter sale, medicines, inventory — on by
 default, same reason as OPD) and **Diagnostics — lab test billing** (adds
 **Diagnostics**: a test master and diagnostic billing — [section 11](#11-diagnostics)),
 both further up the same list.
+
+### WhatsApp
+
+Further down the same page. Each choice is off until ticked, and none of them
+sends anything until platform support has switched WhatsApp on for the clinic
+— the page says so when it is not.
+
+| Choice | What it adds |
+|---|---|
+| **Bills on WhatsApp** | A **Send on WhatsApp** button beside every bill and receipt — the same PDF the print button opens |
+| **Prescriptions on WhatsApp** | The same beside the prescription print |
+| **Reminders on WhatsApp** | **Send WhatsApp reminder** on Appointments → Reminders |
+| **Welcome on WhatsApp when an appointment is booked** | The welcome goes out by itself on every booking. Off, the desk can still send it with one click — [section 19](#19-appointments) |
+
+Every message goes to the phone number on the patient's record.
 
 Pediatrics and Dentist share a **Vaccine Master** and a **Procedure Master**
 — see [General Master](#22-general-master) — rather than each keeping its
@@ -778,11 +824,21 @@ already filled in.
 |---|---|
 | **Doctor** | Defaults to whichever tab you were on |
 | **Time** | 24-hour, e.g. `09:45`. Defaults to now |
-| **Fee** | Defaults to that doctor's usual charge |
+| **Fee** | Defaults to that doctor's usual charge — or **0**, with a note saying why, when the patient is inside the doctor's free-review window or has an unused **health package consultation** |
 
 ## Step 3 — complaint
 
 Optional. Whatever you type shows on the queue tile and on the prescription.
+
+> ### A consultation already paid for in a package
+>
+> Once the patient is picked, the form checks for a health package bought on a
+> diagnostic bill whose consultation has not been used yet (see
+> [section 11](#11-diagnostics)). It shows *Package consultation (Diabetes
+> package) — paid on bill DX00012, use by 03 Jan 2027. No fee.* and sets the fee
+> to 0. The tile then reads **Package · no fee**, there is no fee to take, and
+> **Slip** prints a slip naming the package bill. Typing a fee back in books an
+> ordinary paid visit and leaves the package consultation for later.
 
 Then **Book visit**. A token number is allocated automatically and the form
 closes. **Clear** empties the form without closing it; **Cancel** closes it and
@@ -1316,8 +1372,8 @@ NET PAYABLE      what the customer hands over
 # 11. Diagnostics
 
 Optional — off by default. Switched on from **Settings → Features**, and once
-on it stays on; the nav button appears immediately, no restart needed. Two
-tabs: **Billing** and **Test Master**.
+on it stays on; the nav button appears immediately, no restart needed. Three
+tabs: **Billing**, **Test Master** and **Packages**.
 
 ## Billing
 
@@ -1359,6 +1415,24 @@ along the status list only as far as it has actually got.
 > **Load prescription** at the pharmacy counter. Either can add more tests
 > to the same bill afterwards.
 
+### Selling a health package
+
+Beside **+ Add tests** is a dropdown of the active packages. Choosing one puts
+the package on the bill: its price once, then its tests and the consultation
+listed underneath as *included*. Other tests can still be added at their own
+price; a test the package already includes is not charged twice.
+
+| What | How it works |
+|---|---|
+| **Total** | The package price plus any other tests, less the discount |
+| **The printed bill** | A *Package: …* line with the price, each included test, and *Doctor consultation (use by …)* |
+| **Opening the bill later** | Shows whether the consultation is **Not used yet** or **Used on V00045** |
+| **The consultation** | Used by booking the patient into OPD — see [section 4](#4-booking-a-visit). Once only; cancelling that visit gives it back |
+| **What is kept** | The price, tests, doctor and use-by date as sold. Changing the package later does not change a bill already raised |
+| **Deleting the bill** | Refused once its consultation has been used |
+
+The whole package amount is counted as diagnostics revenue.
+
 ## Test Master
 
 The list **+ Add test** and **Load diagnostic tests** both draw from.
@@ -1376,6 +1450,26 @@ A set of common tests is preloaded on first run — complete blood picture,
 blood sugar variants, liver and kidney function, thyroid, dengue and malaria
 screens, urine and stool routine, vitamins, and more — editable from here.
 Nothing is ever re-inserted or overwritten on a later update.
+
+A test that is part of a package cannot be deleted until it is taken out of
+the package; deactivate it instead.
+
+## Packages
+
+A health package is a set of tests, and optionally one doctor consultation, for
+one price — for example *Diabetes package: fasting sugar, HbA1c and a
+consultation for ₹1999*.
+
+| Control | What it does |
+|---|---|
+| **+ New package** / **Edit** | Opens the package form |
+| **Package name** | Required, and unique |
+| **Package price** | What the patient pays. The form shows what the tests would cost on their own |
+| **Tests** | Search and click to add; **Remove** to take one out |
+| **Includes one doctor consultation** | Tick for a package with a consultation |
+| **Consultation with** | **Any doctor**, or one particular doctor |
+| **Use within (days)** | How long after the bill the consultation can be used. **0** for no limit |
+| **Active** | Only active packages can be sold. **Deactivate** a package once sold rather than delete it — a sold package cannot be deleted |
 
 ---
 
@@ -1424,6 +1518,11 @@ Every control, ringed and explained:
 | **Remove** | Only for somebody already registered, and it asks first. Refused if they have visits on record |
 
 **Name, and either an age or a date of birth, are required.** Nothing else is.
+
+Correcting a name or phone number here also corrects it on the patient's
+appointments, the slip and the reminders list — so a reminder goes to the
+number on file now, not the one given when the appointment was booked. Bills
+already printed keep the details they were printed with.
 
 > **The register clearing after Save is deliberate.** This screen used to keep the
 > patient loaded in a column on the right, and typing the next child's name over
@@ -1896,6 +1995,16 @@ name or phone, or **+ New patient** for someone not yet registered.
 | 3 | **Module** | Which module the visit is for — General (OPD), Pediatrics, Dentist or Pathology Lab. Only modules actually switched on are offered |
 | 4 | **Book & print** | Books it and opens a printable slip. **Book without printing** skips the preview |
 
+When the clinic has **Welcome on WhatsApp when an appointment is booked** on
+(**Settings → Features**), the welcome goes out as soon as the appointment is
+booked, and the message under the form ends with *WhatsApp welcome sent.* — or
+says why it was not (no phone number on file, for example). The appointment is
+booked either way. The wording is fixed, never typed:
+
+> Hello Ravi Kumar, Welcome to Sunrise Clinic. Your appointment with Dr. Priya
+> Nair is booked for Sat, 5 Dec 2026 at 10:30 AM. Thank you, Sivayaan
+> Technologies.
+
 ## Today's appointments
 
 ![Appointments — Today's appointments, explained](images/appointments-today-annotated.png)
@@ -1907,6 +2016,10 @@ name or phone, or **+ New patient** for someone not yet registered.
 | 3 | **Check in** | Converts the appointment into a real OPD visit and hands it a token — wired up for the General module only today. A Dentist or Pathology Lab appointment is still tracked here, but is checked in from its own screen |
 | 4 | **Cancel** | A reason is required — kept against the appointment, not just a silent removal |
 | 5 | **Reschedule** | Moves it to a new date and time without cancelling and rebooking |
+| — | **WhatsApp welcome** | Sends the welcome for that appointment with one click. Shown while WhatsApp is on for the clinic and the appointment is still scheduled. Once sent, the row says *Welcome sent on WhatsApp* and the button reads **Resend welcome** |
+
+The patient's name and phone on the list are the ones on file now — editing the
+patient corrects them here too.
 
 ## Reminders
 
@@ -1917,9 +2030,11 @@ name or phone, or **+ New patient** for someone not yet registered.
 | 1 | **Due within (days)** | How many days out counts as due — editable, not limited to the presets |
 | 2 | **The list** | Follow-ups and next-dose dates due within that window, across every module |
 
-**Mark reminded** records that the desk actually followed up — it does not
-send anything itself. WhatsApp and email delivery are not built yet; this
-list is for the desk to work through by phone.
+**Mark reminded** records that the desk followed up by phone. With
+**Reminders on WhatsApp** on (**Settings → Features**), tick rows — or **Tick
+all not reminded** — and click **Send WhatsApp reminder** to send them all at
+once; each row is then marked *WhatsApp sent*. A row without a phone number
+cannot be ticked, and the same reminder is not sent twice in a day.
 
 ---
 
@@ -2077,3 +2192,91 @@ editable grid.
 Treatment tab. **Dental Packages** bundle procedures into one flat-priced
 package — see [the Dentist screen](#18-the-dentist-screen) for how a case
 is opened against either a procedure or a package.
+
+---
+
+# 23. Gynecology
+
+Optional — off by default. Switched on from **Settings → Features**.
+
+> ### Doctors only
+>
+> Gynecology is offered only to logins with the **Doctor** role. Nobody else —
+> not the clinic Admin, not the front desk, pharmacy or lab — can open these
+> records once entered; the server refuses them, and the screen says
+> *Gynecology records are seen by doctors only*. A clinic owner who is also the
+> doctor needs a Doctor login of their own (**Settings → Staff logins**).
+>
+> Nothing from this screen appears on the shared Reminders list or goes out on
+> WhatsApp.
+
+**Every detail is optional** — record what the patient chooses to share.
+There is no field anywhere for the sex of a baby before birth.
+
+Search the patient at the top, the same as everywhere else. The record has
+three parts.
+
+## Background
+
+| Field | Notes |
+|---|---|
+| **Gravida**, **Para**, **Living children**, **Abortions / miscarriages** | Shown as *G2 P1 L1 A0* once saved |
+| **Previous caesareans** | Raises a risk flag |
+| **Age at first period**, **Cycle length**, **Cycles regular** | |
+| **Rh** | *Negative* raises a risk flag |
+| **Contraception**, **Past history**, **Notes** | Free text |
+
+**Save background**. The card folds to a one-line summary; **Edit** opens it again.
+
+## Pregnancy
+
+With no pregnancy open, give the **LMP** (first day of the last period) and/or
+the **Due date by scan** — both optional — and click **Start pregnancy**. One
+pregnancy is open at a time.
+
+| What | How it is worked out |
+|---|---|
+| **Due date** | The scan's due date when given, otherwise 280 days after the LMP |
+| **Weeks today** | From the due date, e.g. *13w 3d*, with the trimester |
+| **Next visit** | From the latest visit |
+| **Risk flags** | Only from what was recorded: age 35 or over, a previous caesarean, Rh negative, BP 140/90 or higher at the latest visit, Hb below 11. The doctor's own **risk notes** show beside them |
+
+**Edit dates and risk notes** corrects the LMP or scan date later; everything
+is worked out again.
+
+### Checklist
+
+The usual antenatal checklist, each with the weeks it belongs in and its dates
+for this pregnancy: dating scan, booking blood tests, NT scan, two Td
+injections, anomaly scan, glucose tolerance test and growth scan. Tick an item
+when it is done. Each shows **Done**, **Due now**, **Overdue** or **Upcoming**.
+It is a guide, not a rule.
+
+### Visits
+
+**+ Add visit**. Only the **date** is needed; everything else is optional —
+weight, BP (written as `120/80`), fundal height, foetal heart rate,
+presentation, oedema, urine albumin and sugar, Hb, notes and the **next visit**
+date. Each visit shows the weeks of pregnancy on that day. **Edit** and
+**Remove** on each row.
+
+### Print antenatal card
+
+A PDF for the patient to keep: due date, background, risk flags, the checklist
+and every visit.
+
+### Outcome
+
+**Record outcome** closes the pregnancy: the date, and **Normal delivery**,
+**Caesarean**, **Assisted delivery**, **Miscarriage** or **Other**. For a birth,
+optionally the baby's sex and birth weight, and **Register the baby as a
+patient** — this creates *Baby of {mother}*, born that day, on the mother's
+phone number, which starts the baby's vaccine schedule in Pediatrics.
+
+**Delete (entered by mistake)** removes a pregnancy and its visits.
+
+## Earlier pregnancies
+
+Ended pregnancies are listed underneath with their outcome, the baby's details
+and the baby's patient number when registered. **Card** prints that
+pregnancy's card; **Reopen** undoes an outcome recorded by mistake.
