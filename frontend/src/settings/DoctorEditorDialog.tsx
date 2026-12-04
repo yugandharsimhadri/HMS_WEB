@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Doctor } from '../api/types';
+import type { Doctor, DoctorSpeciality } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 
 interface Props {
@@ -11,7 +11,20 @@ interface Props {
 
 export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');
-  const [speciality, setSpeciality] = useState(existing?.speciality ?? '');
+  // From the speciality master, never typed - one or more. A new doctor
+  // starts with General Physician ticked once the list arrives.
+  const [specialityIds, setSpecialityIds] = useState<string[]>(
+    existing?.specialityIds?.length ? existing.specialityIds : existing?.specialityId ? [existing.specialityId] : []);
+  const [specialities, setSpecialities] = useState<DoctorSpeciality[]>([]);
+  useEffect(() => {
+    void api.get<DoctorSpeciality[]>('/api/doctors/specialities?includeInactive=true').then((list) => {
+      setSpecialities(list);
+      setSpecialityIds((current) => current.length > 0 ? current
+        : list.filter((s) => s.code === 'general-physician').map((s) => s.id));
+    }).catch(() => setSpecialities([]));
+  }, []);
+  const toggleSpeciality = (id: string) =>
+    setSpecialityIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   const [registrationNo, setRegistrationNo] = useState(existing?.registrationNo ?? '');
   const [consultationFee, setConsultationFee] = useState(existing ? String(existing.consultationFee) : '');
   const [qualification, setQualification] = useState(existing?.qualification ?? '');
@@ -39,6 +52,11 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
       return;
     }
 
+    if (specialityIds.length === 0) {
+      setError('Tick at least one speciality.');
+      return;
+    }
+
     setNameMissing(false);
     setError(null);
     setBusy(true);
@@ -46,7 +64,7 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
       const saved = await api.post<Doctor>('/api/doctors', {
         id: existing?.id ?? null,
         name: name.trim(),
-        speciality: speciality.trim() || null,
+        specialityIds,
         registrationNo: registrationNo.trim() || null,
         consultationFee: Number(consultationFee) || 0,
         // Always sent, even when blank: an empty string clears the degrees and
@@ -88,12 +106,17 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
           </div>
 
           <div className="settings-row">
-            <label>Speciality</label>
-            <input
-              value={speciality}
-              onChange={(e) => setSpeciality(e.target.value)}
-              placeholder="Pediatrics, General Medicine…"
-            />
+            <label>Specialities</label>
+            <div className="speciality-picks" role="group" aria-label="Specialities">
+              {specialities.length === 0 && <span className="hint">Loading…</span>}
+              {specialities.filter((s) => s.active || specialityIds.includes(s.id)).map((s) => (
+                <label key={s.id} className="checkbox-label">
+                  <input type="checkbox" checked={specialityIds.includes(s.id)} onChange={() => toggleSpeciality(s.id)} />
+                  <span>{s.name}{s.active ? '' : ' (switched off)'}</span>
+                </label>
+              ))}
+            </div>
+            <p className="hint">One or more, from the speciality list below the doctors. Add one there if it is missing.</p>
           </div>
 
           <div className="settings-row">

@@ -37,6 +37,8 @@ public class AppDbContext : DbContext
 
     public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<Doctor> Doctors => Set<Doctor>();
+    public DbSet<DoctorSpeciality> DoctorSpecialities => Set<DoctorSpeciality>();
+    public DbSet<DoctorSpecialityAssignment> DoctorSpecialityAssignments => Set<DoctorSpecialityAssignment>();
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
     public DbSet<VisitDiagnosticRequest> VisitDiagnosticRequests => Set<VisitDiagnosticRequest>();
@@ -154,6 +156,29 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.Phone);
             e.HasIndex(x => x.Name);
             e.Ignore(x => x.Display);
+        });
+
+        // The speciality master. One code per clinic: the code is what the
+        // software keys off, so two rows with it would make that ambiguous.
+        b.Entity<DoctorSpeciality>(e => e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique());
+
+        b.Entity<Doctor>(e =>
+        {
+            e.HasOne<DoctorSpeciality>().WithMany()
+                .HasForeignKey(x => x.SpecialityId).OnDelete(DeleteBehavior.Restrict);
+            e.Ignore(x => x.SpecialityIds);
+        });
+
+        // A doctor's specialities - one row each. Unique per pair; removing a
+        // doctor's speciality hard-deletes its row (a link, not a record).
+        b.Entity<DoctorSpecialityAssignment>(e =>
+        {
+            e.HasIndex(x => new { x.DoctorId, x.SpecialityId }).IsUnique();
+            e.HasIndex(x => x.SpecialityId);
+            e.HasOne<Doctor>().WithMany()
+                .HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<DoctorSpeciality>().WithMany()
+                .HasForeignKey(x => x.SpecialityId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Visit>(e =>

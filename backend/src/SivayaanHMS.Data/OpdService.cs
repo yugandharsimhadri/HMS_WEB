@@ -156,7 +156,15 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
         await using var db = await factory.CreateDbContextAsync();
         var q = db.Doctors.AsNoTracking().Where(d => !d.IsDeleted);
         if (!includeInactive) q = q.Where(d => d.IsActive);
-        return await q.OrderBy(d => d.Name).ToListAsync();
+        var doctors = await q.OrderBy(d => d.Name).ToListAsync();
+
+        // Each doctor's specialities, in the master's order.
+        var links = await db.DoctorSpecialityAssignments.AsNoTracking()
+            .Join(db.DoctorSpecialities, a => a.SpecialityId, s => s.Id, (a, s) => new { a.DoctorId, a.SpecialityId, s.SortOrder, s.Name })
+            .ToListAsync();
+        foreach (var d in doctors)
+            d.SpecialityIds = links.Where(l => l.DoctorId == d.Id).OrderBy(l => l.SortOrder).ThenBy(l => l.Name).Select(l => l.SpecialityId).ToList();
+        return doctors;
     }
 
     public async Task SaveDoctorAsync(Doctor doctor)

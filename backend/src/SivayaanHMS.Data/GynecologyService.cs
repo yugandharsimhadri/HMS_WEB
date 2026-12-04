@@ -22,9 +22,11 @@ public sealed record PregnancyView(
     Guid? BabyPatientId, string? BabyPatientNo, string? OutcomeNotes, DateTime CreatedAt);
 
 /// <summary>Everything the gynecology screen shows for one patient.</summary>
+/// <param name="Restricted">The viewer is not a doctor: the confidential details
+/// (see <see cref="GynecologyService"/>) have been left out, not just hidden.</param>
 public sealed record GynecChart(
     Guid PatientId, string PatientName, string PatientNo, string AgeText, Gender Gender,
-    GynecProfile? Profile, IReadOnlyList<PregnancyView> Pregnancies);
+    GynecProfile? Profile, IReadOnlyList<PregnancyView> Pregnancies, bool Restricted = false);
 
 /// <summary>What the outcome form sends.</summary>
 public sealed record PregnancyOutcomeEntry(
@@ -32,13 +34,23 @@ public sealed record PregnancyOutcomeEntry(
 
 /// <summary>
 /// Gynecology phase 1: background, pregnancies, antenatal visits, the
-/// checklist and the outcome. Every detail is optional. Who may call this is
-/// decided by the API (Doctor and Admin only); this layer only keeps it to one clinic,
-/// like everything else.
+/// checklist and the outcome. Every detail is optional.
+///
+/// Every clinic login may use it. The confidential details are for doctors
+/// (the API counts the Doctor and Admin roles) - <c>confidential</c>
+/// false leaves them out of what is read and untouched by what is saved:
+///   background   - abortions / miscarriages, contraception, past history, notes
+///   pregnancy    - the doctor's risk notes, and a miscarriage or "other" outcome
+///                  with its notes (shown to others only as "ended")
+///   visits       - the visit notes
 /// </summary>
 public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock clock)
 {
-    public async Task<GynecChart?> GetChartAsync(Guid patientId)
+    /// <summary>Outcomes anyone may record and see; the others are confidential.</summary>
+    public static bool IsBirth(PregnancyOutcome? o) =>
+        o is PregnancyOutcome.NormalDelivery or PregnancyOutcome.Caesarean or PregnancyOutcome.AssistedDelivery;
+
+    public async Task<GynecChart?> GetChartAsync(Guid patientId, bool confidential = true)
     {
         await using var db = await factory.CreateDbContextAsync();
         var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId);
@@ -55,8 +67,26 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
             .ToDictionaryAsync(p => p.Id, p => p.PatientNo);
 
         if (profile is not null) profile.Patient = null!;
+        var views = pregnancies.Select(p => View(p, patient.Age, profile, babyNos)).ToList();
+        if (!confidential)
+        {
+            if (profile is not null)
+            {
+                profile.Abortions = null;
+                profile.Contraception = null;
+                profile.PastHistory = null;
+                profile.Notes = null;
+            }
+            views = views.Select(v => v with
+            {
+                RiskNotes = null,
+                Outcome = IsBirth(v.Outcome) ? v.Outcome : null,
+                OutcomeNotes = null,
+                Visits = v.Visits.Select(x => x with { Notes = null }).ToList(),
+            }).ToList();
+        }
         return new GynecChart(patient.Id, patient.Name, patient.PatientNo, patient.AgeText, patient.Gender, profile,
-            pregnancies.Select(p => View(p, patient.Age, profile, babyNos)).ToList());
+            views, Restricted: !confidential);
     }
 
     private PregnancyView View(Pregnancy p, int patientAge, GynecProfile? profile, IReadOnlyDictionary<Guid, string> babyNos)
@@ -101,7 +131,7 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
 
     // ── Background ──────────────────────────────────────────────────────────
 
-    public async Task SaveProfileAsync(Guid patientId, GynecProfile values)
+    public async Task SaveProfileAsync(Guid patientId, GynecProfile values, bool confidential = true)
     {
         await using var db = await factory.CreateDbContextAsync();
         await EnsurePatientAsync(db, patientId);
@@ -119,23 +149,27 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
         profile.Gravida = values.Gravida;
         profile.Para = values.Para;
         profile.Living = values.Living;
-        profile.Abortions = values.Abortions;
+        if (confidential) profile.Abortions = values.Abortions;
         profile.PreviousCaesareans = values.PreviousCaesareans;
         profile.MenarcheAge = values.MenarcheAge;
         profile.CycleLengthDays = values.CycleLengthDays;
         profile.CycleRegular = values.CycleRegular;
         profile.RhNegative = values.RhNegative;
-        profile.Contraception = Blank(values.Contraception);
-        profile.PastHistory = Blank(values.PastHistory);
-        profile.Notes = Blank(values.Notes);
+        if (confidential)
+        {
+            profile.Contraception = Blank(values.Contraception);
+            profile.PastHistory = Blank(values.PastHistory);
+            profile.Notes = Blank(values.Notes);
+        }
         await db.SaveChangesAsync();
     }
 
     // ── Pregnancies ─────────────────────────────────────────────────────────
 
     /// <summary>Starts a pregnancy. One ongoing at a time; the LMP and scan due date are both optional.</summary>
-    public async Task<Guid> StartPregnancyAsync(Guid patientId, DateTime? lmp, DateTime? scanEdd, string? riskNotes)
+    public async Task<Guid> StartPregnancyAsync(Guid patientId, DateTime? lmp, DateTime? scanEdd, string? riskNotes, bool confidential = true)
     {
+        if (!confidential) riskNotes = null;
         await using var db = await factory.CreateDbContextAsync();
         await EnsurePatientAsync(db, patientId);
         if (await db.Pregnancies.AnyAsync(p => p.PatientId == patientId && p.Status == PregnancyStatus.Ongoing))
@@ -148,14 +182,14 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
         return pregnancy.Id;
     }
 
-    public async Task UpdatePregnancyAsync(Guid pregnancyId, DateTime? lmp, DateTime? scanEdd, string? riskNotes)
+    public async Task UpdatePregnancyAsync(Guid pregnancyId, DateTime? lmp, DateTime? scanEdd, string? riskNotes, bool confidential = true)
     {
         CheckDates(lmp, scanEdd);
         await using var db = await factory.CreateDbContextAsync();
         var pregnancy = await PregnancyAsync(db, pregnancyId);
         pregnancy.Lmp = lmp?.Date;
         pregnancy.ScanEdd = scanEdd?.Date;
-        pregnancy.RiskNotes = Blank(riskNotes);
+        if (confidential) pregnancy.RiskNotes = Blank(riskNotes);
         await db.SaveChangesAsync();
     }
 
@@ -178,8 +212,10 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
     /// {mother}", born that day, on the mother's number - which is what starts
     /// its vaccine schedule in Pediatrics.
     /// </summary>
-    public async Task RecordOutcomeAsync(Guid pregnancyId, PregnancyOutcomeEntry entry)
+    public async Task RecordOutcomeAsync(Guid pregnancyId, PregnancyOutcomeEntry entry, bool confidential = true)
     {
+        if (!confidential && !IsBirth(entry.Outcome))
+            throw new InvalidOperationException("Only a doctor can record this outcome.");
         if (entry.OutcomeOn.Date > clock.Now.Date)
             throw new InvalidOperationException("The outcome date cannot be in the future.");
         if (entry.BabyWeightKg is < 0 or > 10)
@@ -194,7 +230,8 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
         pregnancy.Outcome = entry.Outcome;
         pregnancy.BabyGender = birth ? entry.BabyGender : null;
         pregnancy.BabyWeightKg = birth ? entry.BabyWeightKg : null;
-        pregnancy.OutcomeNotes = Blank(entry.Notes);
+        if (confidential) pregnancy.OutcomeNotes = Blank(entry.Notes);
+        else if (pregnancy.Status == PregnancyStatus.Ongoing) pregnancy.OutcomeNotes = null;
 
         if (birth && entry.RegisterBaby && pregnancy.BabyPatientId is null)
         {
@@ -218,10 +255,11 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
     }
 
     /// <summary>Undoes an outcome recorded by mistake. A baby already registered keeps its record.</summary>
-    public async Task ReopenAsync(Guid pregnancyId)
+    public async Task ReopenAsync(Guid pregnancyId, bool confidential = true)
     {
         await using var db = await factory.CreateDbContextAsync();
         var pregnancy = await PregnancyAsync(db, pregnancyId);
+        EnsureMayChange(pregnancy, confidential);
         if (await db.Pregnancies.AnyAsync(p => p.PatientId == pregnancy.PatientId && p.Id != pregnancyId && p.Status == PregnancyStatus.Ongoing))
             throw new InvalidOperationException("Another pregnancy is ongoing for this patient.");
         pregnancy.Status = PregnancyStatus.Ongoing;
@@ -231,11 +269,12 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
     }
 
     /// <summary>Removes a pregnancy entered by mistake, with its visits (soft-deleted, like everything here).</summary>
-    public async Task DeletePregnancyAsync(Guid pregnancyId)
+    public async Task DeletePregnancyAsync(Guid pregnancyId, bool confidential = true)
     {
         await using var db = await factory.CreateDbContextAsync();
         var pregnancy = await db.Pregnancies.Include(p => p.Visits).FirstOrDefaultAsync(p => p.Id == pregnancyId)
             ?? throw new InvalidOperationException("That pregnancy no longer exists.");
+        EnsureMayChange(pregnancy, confidential);
         foreach (var v in pregnancy.Visits) v.IsDeleted = true;
         pregnancy.IsDeleted = true;
         await db.SaveChangesAsync();
@@ -244,7 +283,7 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
     // ── Antenatal visits ────────────────────────────────────────────────────
 
     /// <summary>Adds a visit, or updates one when its id names an existing visit. Only the date is required.</summary>
-    public async Task<Guid> SaveVisitAsync(Guid pregnancyId, AntenatalVisit values)
+    public async Task<Guid> SaveVisitAsync(Guid pregnancyId, AntenatalVisit values, bool confidential = true)
     {
         if (values.VisitedOn.Date > clock.Now.Date)
             throw new InvalidOperationException("The visit date cannot be in the future.");
@@ -277,7 +316,7 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
         visit.UrineAlbumin = Blank(values.UrineAlbumin);
         visit.UrineSugar = Blank(values.UrineSugar);
         visit.HbGdl = values.HbGdl;
-        visit.Notes = Blank(values.Notes);
+        if (confidential) visit.Notes = Blank(values.Notes);
         visit.NextVisitOn = values.NextVisitOn?.Date;
         await db.SaveChangesAsync();
         return visit.Id;
@@ -300,6 +339,13 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
     }
 
     // ── Helpers ─────────────────────────────────────────────────────────────
+
+    /// <summary>A pregnancy with a confidential outcome is the doctor's to reopen or delete.</summary>
+    private static void EnsureMayChange(Pregnancy pregnancy, bool confidential)
+    {
+        if (!confidential && pregnancy.Outcome is { } o && !IsBirth(o))
+            throw new InvalidOperationException("Only a doctor can change this pregnancy.");
+    }
 
     private static async Task EnsurePatientAsync(AppDbContext db, Guid patientId)
     {

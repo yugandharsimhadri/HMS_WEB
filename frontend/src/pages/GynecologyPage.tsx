@@ -3,15 +3,16 @@ import { api, ApiError, openPdf } from '../api/client';
 import type {
   AntenatalVisitView, Gender, GynecChart, GynecProfile, Patient, PregnancyOutcome, PregnancyView,
 } from '../api/types';
-import { useAuth } from '../auth/AuthContext';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { PatientPicker } from '../shell/PatientPicker';
 import { usePatientSearch } from '../shell/usePatientSearch';
 
 /**
- * Gynecology and antenatal care. Doctor and Admin logins only: the menu offers
- * it to those two roles and the API refuses the rest, so once entered these
- * records are seen by doctors and the clinic Admin and nobody else. Every detail is optional - the
+ * Gynecology and antenatal care, for every login. The confidential details -
+ * abortions, contraception, past history and notes, risk notes, visit notes, a
+ * miscarriage or "other" outcome - are for doctors (Doctor and Admin logins):
+ * for anyone else the server leaves them out (chart.restricted) and ignores
+ * them on save, and this screen does not offer the fields. Every detail is optional - the
  * doctor records what the patient chooses to share. There is no field for the
  * sex of a foetus anywhere (PCPNDT); the baby's sex is recorded only at birth.
  */
@@ -39,26 +40,10 @@ const OUTCOMES: { value: PregnancyOutcome; label: string; birth: boolean }[] = [
   { value: 'Miscarriage', label: 'Miscarriage', birth: false },
   { value: 'Other', label: 'Other', birth: false },
 ];
-const outcomeLabel = (o: PregnancyOutcome | null) => OUTCOMES.find((x) => x.value === o)?.label ?? '-';
+/** Null when the server left a confidential outcome out: the pregnancy just shows as ended. */
+const outcomeLabel = (o: PregnancyOutcome | null) => OUTCOMES.find((x) => x.value === o)?.label ?? 'Ended';
 
 export function GynecologyPage() {
-  const { session } = useAuth();
-  // The API refuses every role but Doctor and Admin; say so here rather than
-  // show a screen whose every request would be turned away.
-  if (session?.role !== 'Doctor' && session?.role !== 'Admin') {
-    return (
-      <div className="page">
-        <div className="page-head"><div><h1>Gynecology</h1></div></div>
-        <section className="card">
-          <p>Gynecology records are seen by doctors and the clinic Admin only.</p>
-        </section>
-      </div>
-    );
-  }
-  return <GynecologyScreen />;
-}
-
-function GynecologyScreen() {
   const [chart, setChart] = useState<GynecChart | null>(null);
   const [version, setVersion] = useState(0);
   const [addingPatient, setAddingPatient] = useState(false);
@@ -107,7 +92,11 @@ function GynecologyScreen() {
       <div className="page-head">
         <div>
           <h1>Gynecology</h1>
-          <p className="hint">Seen by doctors and the clinic Admin only. Every detail is optional.</p>
+          <p className="hint">
+            Every detail is optional.{chart?.restricted
+              ? ' Some details are seen by doctors only and are not shown here.'
+              : ' Abortions, contraception, history, notes and miscarriages are seen by doctors only.'}
+          </p>
         </div>
       </div>
 
@@ -138,9 +127,9 @@ function GynecologyScreen() {
         <>
           <ProfileCard key={`profile-${version}`} chart={chart} act={act} busy={busy} />
           {ongoing
-            ? <PregnancyCard key={`preg-${version}`} pregnancy={ongoing} act={act} busy={busy} />
-            : <StartPregnancyCard key={`start-${version}`} patientId={chart.patientId} act={act} busy={busy} />}
-          {past.length > 0 && <PastPregnancies pregnancies={past} act={act} busy={busy} hasOngoing={!!ongoing} />}
+            ? <PregnancyCard key={`preg-${version}`} pregnancy={ongoing} act={act} busy={busy} restricted={chart.restricted} />
+            : <StartPregnancyCard key={`start-${version}`} patientId={chart.patientId} act={act} busy={busy} restricted={chart.restricted} />}
+          {past.length > 0 && <PastPregnancies pregnancies={past} act={act} busy={busy} hasOngoing={!!ongoing} restricted={chart.restricted} />}
         </>
       )}
 
@@ -182,8 +171,9 @@ function ProfileCard({ chart, act, busy }: { chart: GynecChart; act: Act; busy: 
     }, 'Background saved.');
   };
 
+  const hidden = chart.restricted;
   const summary = chart.profile
-    ? [`G${str(p.gravida) || '-'} P${str(p.para) || '-'} L${str(p.living) || '-'} A${str(p.abortions) || '-'}`,
+    ? [`G${str(p.gravida) || '-'} P${str(p.para) || '-'} L${str(p.living) || '-'}${hidden ? '' : ` A${str(p.abortions) || '-'}`}`,
       p.previousCaesareans ? `${p.previousCaesareans} previous caesarean(s)` : '',
       p.rhNegative === true ? 'Rh negative' : p.rhNegative === false ? 'Rh positive' : ''].filter(Boolean).join(' · ')
     : 'Nothing recorded yet.';
@@ -200,7 +190,7 @@ function ProfileCard({ chart, act, busy }: { chart: GynecChart; act: Act; busy: 
             <Field label="Gravida (times pregnant)"><input type="number" min={0} value={f.gravida} onChange={set('gravida')} /></Field>
             <Field label="Para (births)"><input type="number" min={0} value={f.para} onChange={set('para')} /></Field>
             <Field label="Living children"><input type="number" min={0} value={f.living} onChange={set('living')} /></Field>
-            <Field label="Abortions / miscarriages"><input type="number" min={0} value={f.abortions} onChange={set('abortions')} /></Field>
+            {!hidden && <Field label="Abortions / miscarriages (doctor only)"><input type="number" min={0} value={f.abortions} onChange={set('abortions')} /></Field>}
             <Field label="Previous caesareans"><input type="number" min={0} value={f.previousCaesareans} onChange={set('previousCaesareans')} /></Field>
             <Field label="Age at first period"><input type="number" min={0} value={f.menarcheAge} onChange={set('menarcheAge')} /></Field>
             <Field label="Cycle length (days)"><input type="number" min={0} value={f.cycleLengthDays} onChange={set('cycleLengthDays')} /></Field>
@@ -214,9 +204,13 @@ function ProfileCard({ chart, act, busy }: { chart: GynecChart; act: Act; busy: 
                 <option value="">Not recorded</option><option value="no">Positive</option><option value="yes">Negative</option>
               </select>
             </Field>
-            <Field label="Contraception"><input value={f.contraception} onChange={set('contraception')} /></Field>
-            <Field label="Past history" wide><input value={f.pastHistory} onChange={set('pastHistory')} placeholder="Surgeries, conditions" /></Field>
-            <Field label="Notes" wide><input value={f.notes} onChange={set('notes')} /></Field>
+            {!hidden && (
+              <>
+                <Field label="Contraception (doctor only)"><input value={f.contraception} onChange={set('contraception')} /></Field>
+                <Field label="Past history (doctor only)" wide><input value={f.pastHistory} onChange={set('pastHistory')} placeholder="Surgeries, conditions" /></Field>
+                <Field label="Notes (doctor only)" wide><input value={f.notes} onChange={set('notes')} /></Field>
+              </>
+            )}
           </div>
           <div className="settings-actions"><button type="submit" className="primary" disabled={busy}>Save background</button></div>
         </form>
@@ -227,7 +221,7 @@ function ProfileCard({ chart, act, busy }: { chart: GynecChart; act: Act; busy: 
 
 // ── Pregnancy ──────────────────────────────────────────────────────────────
 
-function StartPregnancyCard({ patientId, act, busy }: { patientId: string; act: Act; busy: boolean }) {
+function StartPregnancyCard({ patientId, act, busy, restricted }: { patientId: string; act: Act; busy: boolean; restricted: boolean }) {
   const [lmp, setLmp] = useState('');
   const [scanEdd, setScanEdd] = useState('');
   const [riskNotes, setRiskNotes] = useState('');
@@ -243,7 +237,7 @@ function StartPregnancyCard({ patientId, act, busy }: { patientId: string; act: 
         <div className="gyn-grid">
           <Field label="LMP (first day)"><input type="date" value={lmp} max={localToday()} onChange={(e) => setLmp(e.target.value)} /></Field>
           <Field label="Due date by scan"><input type="date" value={scanEdd} onChange={(e) => setScanEdd(e.target.value)} /></Field>
-          <Field label="Risk notes" wide><input value={riskNotes} onChange={(e) => setRiskNotes(e.target.value)} placeholder="Optional" /></Field>
+          {!restricted && <Field label="Risk notes (doctor only)" wide><input value={riskNotes} onChange={(e) => setRiskNotes(e.target.value)} placeholder="Optional" /></Field>}
         </div>
         <div className="settings-actions"><button type="submit" className="primary" disabled={busy}>Start pregnancy</button></div>
       </form>
@@ -251,7 +245,7 @@ function StartPregnancyCard({ patientId, act, busy }: { patientId: string; act: 
   );
 }
 
-function PregnancyCard({ pregnancy: p, act, busy }: { pregnancy: PregnancyView; act: Act; busy: boolean }) {
+function PregnancyCard({ pregnancy: p, act, busy, restricted }: { pregnancy: PregnancyView; act: Act; busy: boolean; restricted: boolean }) {
   const [editingDates, setEditingDates] = useState(false);
   const [lmp, setLmp] = useState(dateOnly(p.lmp));
   const [scanEdd, setScanEdd] = useState(dateOnly(p.scanEdd));
@@ -293,7 +287,7 @@ function PregnancyCard({ pregnancy: p, act, busy }: { pregnancy: PregnancyView; 
           <div className="gyn-grid">
             <Field label="LMP (first day)"><input type="date" value={lmp} max={localToday()} onChange={(e) => setLmp(e.target.value)} /></Field>
             <Field label="Due date by scan"><input type="date" value={scanEdd} onChange={(e) => setScanEdd(e.target.value)} /></Field>
-            <Field label="Risk notes" wide><input value={riskNotes} onChange={(e) => setRiskNotes(e.target.value)} /></Field>
+            {!restricted && <Field label="Risk notes (doctor only)" wide><input value={riskNotes} onChange={(e) => setRiskNotes(e.target.value)} /></Field>}
           </div>
           <div className="settings-actions">
             <button type="submit" className="primary" disabled={busy}>Save</button>
@@ -302,7 +296,7 @@ function PregnancyCard({ pregnancy: p, act, busy }: { pregnancy: PregnancyView; 
         </form>
       ) : (
         <div className="inline-form">
-          <button type="button" className="ghost" onClick={() => setEditingDates(true)}>Edit dates and risk notes</button>
+          <button type="button" className="ghost" onClick={() => setEditingDates(true)}>{restricted ? 'Edit dates' : 'Edit dates and risk notes'}</button>
         </div>
       )}
 
@@ -335,6 +329,7 @@ function PregnancyCard({ pregnancy: p, act, busy }: { pregnancy: PregnancyView; 
           visit={editingVisit}
           act={act}
           busy={busy}
+          restricted={restricted}
           onDone={() => { setAddingVisit(false); setEditingVisit(null); }}
         />
       )}
@@ -367,7 +362,7 @@ function PregnancyCard({ pregnancy: p, act, busy }: { pregnancy: PregnancyView; 
 
       <h3>Outcome</h3>
       {recordingOutcome
-        ? <OutcomeForm pregnancyId={p.id} act={act} busy={busy} onCancel={() => setRecordingOutcome(false)} />
+        ? <OutcomeForm pregnancyId={p.id} act={act} busy={busy} restricted={restricted} onCancel={() => setRecordingOutcome(false)} />
         : (
           <div className="inline-form">
             <button type="button" onClick={() => setRecordingOutcome(true)}>Record outcome</button>
@@ -381,8 +376,8 @@ function PregnancyCard({ pregnancy: p, act, busy }: { pregnancy: PregnancyView; 
   );
 }
 
-function VisitForm({ pregnancyId, visit, act, busy, onDone }: {
-  pregnancyId: string; visit: AntenatalVisitView | null; act: Act; busy: boolean; onDone: () => void;
+function VisitForm({ pregnancyId, visit, act, busy, restricted, onDone }: {
+  pregnancyId: string; visit: AntenatalVisitView | null; act: Act; busy: boolean; restricted: boolean; onDone: () => void;
 }) {
   const [f, setF] = useState({
     visitedOn: visit ? dateOnly(visit.visitedOn) : localToday(),
@@ -421,7 +416,7 @@ function VisitForm({ pregnancyId, visit, act, busy, onDone }: {
         <Field label="Urine sugar"><input value={f.urineSugar} onChange={set('urineSugar')} placeholder="Nil" /></Field>
         <Field label="Hb (g/dL)"><input type="number" step="0.1" min={0} value={f.hbGdl} onChange={set('hbGdl')} /></Field>
         <Field label="Next visit"><input type="date" value={f.nextVisitOn} min={f.visitedOn} onChange={set('nextVisitOn')} /></Field>
-        <Field label="Notes" wide><input value={f.notes} onChange={set('notes')} /></Field>
+        {!restricted && <Field label="Notes (doctor only)" wide><input value={f.notes} onChange={set('notes')} /></Field>}
       </div>
       <div className="settings-actions">
         <button type="submit" className="primary" disabled={busy}>{visit ? 'Save visit' : 'Add visit'}</button>
@@ -431,7 +426,7 @@ function VisitForm({ pregnancyId, visit, act, busy, onDone }: {
   );
 }
 
-function OutcomeForm({ pregnancyId, act, busy, onCancel }: { pregnancyId: string; act: Act; busy: boolean; onCancel: () => void }) {
+function OutcomeForm({ pregnancyId, act, busy, restricted, onCancel }: { pregnancyId: string; act: Act; busy: boolean; restricted: boolean; onCancel: () => void }) {
   const [outcomeOn, setOutcomeOn] = useState(localToday());
   const [outcome, setOutcome] = useState<PregnancyOutcome>('NormalDelivery');
   const [babyGender, setBabyGender] = useState<Gender | ''>('');
@@ -452,7 +447,7 @@ function OutcomeForm({ pregnancyId, act, busy, onCancel }: { pregnancyId: string
         <Field label="Date"><input type="date" required value={outcomeOn} max={localToday()} onChange={(e) => setOutcomeOn(e.target.value)} /></Field>
         <Field label="Outcome">
           <select value={outcome} onChange={(e) => setOutcome(e.target.value as PregnancyOutcome)}>
-            {OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {OUTCOMES.filter((o) => !restricted || o.birth).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
         {birth && (
@@ -465,8 +460,9 @@ function OutcomeForm({ pregnancyId, act, busy, onCancel }: { pregnancyId: string
             <Field label="Birth weight (kg)"><input type="number" step="0.01" min={0} value={babyWeight} onChange={(e) => setBabyWeight(e.target.value)} /></Field>
           </>
         )}
-        <Field label="Notes" wide><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        {!restricted && <Field label="Notes (doctor only)" wide><input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>}
       </div>
+      {restricted && <p className="hint">A miscarriage or other outcome is recorded by a doctor.</p>}
       {birth && (
         <label className="checkbox-label">
           <input type="checkbox" checked={registerBaby} onChange={() => setRegisterBaby(!registerBaby)} />
@@ -481,7 +477,7 @@ function OutcomeForm({ pregnancyId, act, busy, onCancel }: { pregnancyId: string
   );
 }
 
-function PastPregnancies({ pregnancies, act, busy, hasOngoing }: { pregnancies: PregnancyView[]; act: Act; busy: boolean; hasOngoing: boolean }) {
+function PastPregnancies({ pregnancies, act, busy, hasOngoing, restricted }: { pregnancies: PregnancyView[]; act: Act; busy: boolean; hasOngoing: boolean; restricted: boolean }) {
   return (
     <section className="card">
       <h2>Earlier pregnancies</h2>
@@ -499,7 +495,7 @@ function PastPregnancies({ pregnancies, act, busy, hasOngoing }: { pregnancies: 
               <td>{p.visits.length}</td>
               <td className="row-actions">
                 <button type="button" className="ghost" onClick={() => void openPdf(`/api/gynecology/pregnancies/${p.id}/card`)}>Card</button>
-                {!hasOngoing && (
+                {!hasOngoing && !(restricted && p.outcome === null) && (
                   <button type="button" className="ghost" disabled={busy}
                           onClick={() => void act(`/api/gynecology/pregnancies/${p.id}/reopen`, {}, 'Pregnancy reopened.')}>
                     Reopen

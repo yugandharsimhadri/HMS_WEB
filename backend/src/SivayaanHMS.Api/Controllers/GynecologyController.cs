@@ -22,21 +22,25 @@ public record SaveAntenatalVisitRequest(
     decimal? HbGdl, string? Notes, DateTime? NextVisitOn);
 
 /// <summary>
-/// Gynecology and antenatal care. Doctors and the clinic Admin only: the policy
-/// refuses the counter roles (Pharmacy, Diagnosis), so once entered these
-/// records are seen by no one else - including the card print, which lives
-/// here rather than on PrintController for exactly that reason. Also refused while
-/// the clinic has the module switched off.
+/// Gynecology and antenatal care, for every clinic login. The confidential
+/// details (abortions, contraception, past history and notes, risk notes, visit
+/// notes, a miscarriage or "other" outcome) are for doctors - the Doctor and
+/// Admin roles: for anyone else they are left out of every answer, including
+/// the card print, and left untouched by every save. Refused while the clinic
+/// has the module switched off.
 /// </summary>
 [ApiController]
-[Authorize(Policy = TenantClaimTypes.ClinicDoctorOrAdminPolicy)]
+[Authorize]
 [Route("api/gynecology")]
 public class GynecologyController(GynecologyService gynecology, SettingsService settings) : ControllerBase
 {
+    /// <summary>Whether this login sees and writes the confidential details.</summary>
+    private bool Confidential => User.IsInRole(nameof(UserRole.Doctor)) || User.IsInRole(nameof(UserRole.Admin));
+
     [HttpGet("patients/{patientId:guid}")]
     public Task<ActionResult<GynecChart>> Chart(Guid patientId) => Run<GynecChart>(async () =>
     {
-        var chart = await gynecology.GetChartAsync(patientId);
+        var chart = await gynecology.GetChartAsync(patientId, Confidential);
         return chart is null ? NotFound() : Ok(chart);
     });
 
@@ -49,20 +53,20 @@ public class GynecologyController(GynecologyService gynecology, SettingsService 
             PreviousCaesareans = r.PreviousCaesareans, MenarcheAge = r.MenarcheAge, CycleLengthDays = r.CycleLengthDays,
             CycleRegular = r.CycleRegular, RhNegative = r.RhNegative,
             Contraception = r.Contraception, PastHistory = r.PastHistory, Notes = r.Notes,
-        });
-        return Ok(await gynecology.GetChartAsync(patientId));
+        }, Confidential);
+        return Ok(await gynecology.GetChartAsync(patientId, Confidential));
     });
 
     [HttpPost("patients/{patientId:guid}/pregnancies")]
     public Task<ActionResult<GynecChart>> StartPregnancy(Guid patientId, SavePregnancyRequest r) => Run<GynecChart>(async () =>
     {
-        await gynecology.StartPregnancyAsync(patientId, r.Lmp, r.ScanEdd, r.RiskNotes);
-        return Ok(await gynecology.GetChartAsync(patientId));
+        await gynecology.StartPregnancyAsync(patientId, r.Lmp, r.ScanEdd, r.RiskNotes, Confidential);
+        return Ok(await gynecology.GetChartAsync(patientId, Confidential));
     });
 
     [HttpPost("pregnancies/{id:guid}")]
     public Task<ActionResult<GynecChart>> UpdatePregnancy(Guid id, SavePregnancyRequest r) =>
-        OnPregnancy(id, () => gynecology.UpdatePregnancyAsync(id, r.Lmp, r.ScanEdd, r.RiskNotes));
+        OnPregnancy(id, () => gynecology.UpdatePregnancyAsync(id, r.Lmp, r.ScanEdd, r.RiskNotes, Confidential));
 
     [HttpPost("pregnancies/{id:guid}/milestones")]
     public Task<ActionResult<GynecChart>> SetMilestone(Guid id, SetMilestoneRequest r) =>
@@ -76,7 +80,7 @@ public class GynecologyController(GynecologyService gynecology, SettingsService 
             FundalHeightCm = r.FundalHeightCm, FetalHeartRate = r.FetalHeartRate, Presentation = r.Presentation,
             Oedema = r.Oedema, UrineAlbumin = r.UrineAlbumin, UrineSugar = r.UrineSugar, HbGdl = r.HbGdl,
             Notes = r.Notes, NextVisitOn = r.NextVisitOn,
-        }));
+        }, Confidential));
 
     [HttpPost("pregnancies/{id:guid}/visits/{visitId:guid}/remove")]
     public Task<ActionResult<GynecChart>> DeleteVisit(Guid id, Guid visitId) =>
@@ -84,15 +88,15 @@ public class GynecologyController(GynecologyService gynecology, SettingsService 
 
     [HttpPost("pregnancies/{id:guid}/outcome")]
     public Task<ActionResult<GynecChart>> RecordOutcome(Guid id, PregnancyOutcomeEntry r) =>
-        OnPregnancy(id, () => gynecology.RecordOutcomeAsync(id, r));
+        OnPregnancy(id, () => gynecology.RecordOutcomeAsync(id, r, Confidential));
 
     [HttpPost("pregnancies/{id:guid}/reopen")]
     public Task<ActionResult<GynecChart>> Reopen(Guid id) =>
-        OnPregnancy(id, () => gynecology.ReopenAsync(id));
+        OnPregnancy(id, () => gynecology.ReopenAsync(id, Confidential));
 
     [HttpPost("pregnancies/{id:guid}/remove")]
     public Task<ActionResult<GynecChart>> DeletePregnancy(Guid id) =>
-        OnPregnancy(id, () => gynecology.DeletePregnancyAsync(id));
+        OnPregnancy(id, () => gynecology.DeletePregnancyAsync(id, Confidential));
 
     /// <summary>The antenatal card as a PDF.</summary>
     [HttpGet("pregnancies/{id:guid}/card")]
@@ -100,7 +104,7 @@ public class GynecologyController(GynecologyService gynecology, SettingsService 
     {
         if (!(await settings.GetGeneralAsync()).GynecologyEnabled) return Conflict(Off);
         if (await gynecology.PatientOfPregnancyAsync(id) is not { } patientId) return NotFound();
-        var chart = await gynecology.GetChartAsync(patientId);
+        var chart = await gynecology.GetChartAsync(patientId, Confidential);
         var pregnancy = chart?.Pregnancies.FirstOrDefault(p => p.Id == id);
         if (chart is null || pregnancy is null) return NotFound();
 
@@ -130,6 +134,6 @@ public class GynecologyController(GynecologyService gynecology, SettingsService 
     {
         if (await gynecology.PatientOfPregnancyAsync(pregnancyId) is not { } patientId) return NotFound();
         await change();
-        return Ok(await gynecology.GetChartAsync(patientId));
+        return Ok(await gynecology.GetChartAsync(patientId, Confidential));
     });
 }

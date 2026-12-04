@@ -48,7 +48,7 @@ dotnet test tests/Pharma.UiTests --filter ScreenshotCapture
 20. [Pediatrics](#20-pediatrics)
 21. [Pathology Lab](#21-pathology-lab)
 22. [General Master](#22-general-master) — the shared configuration behind Pediatrics and Dentist
-23. [Gynecology](#23-gynecology) — antenatal care, seen by doctors and the Admin only
+23. [Gynecology](#23-gynecology) — antenatal care; confidential details for doctors only
 
 **[Common tasks, step by step](#common-tasks-step-by-step)** — the short version of
 everything above. Start here if you just want to get through a day.
@@ -377,7 +377,7 @@ is refused, and you are offered the existing one instead.
 - **By hand:** **Appointments → Today's appointments**, pick the day, and click
   **WhatsApp welcome** on the row. Nothing is typed — the wording is fixed.
 
-## T. Record an antenatal visit (Doctor or Admin login)
+## T. Record an antenatal visit
 
 1. **Gynecology**, search the patient.
 2. If no pregnancy is open, fill in the **LMP** or **Due date by scan** (both
@@ -601,7 +601,7 @@ Everything printed on a medicine bill.
 |---|---|
 | **List** | Every doctor. Click one to edit it |
 | **Name** | Appears as an OPD tab and on the prescription |
-| **Speciality** | Printed under the doctor's name on the prescription |
+| **Specialities** | Ticked from the clinic's **speciality list** (below) — never typed. **One or more**: a doctor may be, say, both General Physician and Gynecology & Obstetrics. At least one is needed; a new doctor starts with **General Physician** ticked. All of them print under the doctor's name on the prescription and on the fee receipt, in the list's order |
 | **Registration no** | Printed on the prescription. Required on a real one |
 | **Phone (optional)** | Not printed |
 | **Default consultation fee** | Fills in automatically when booking for this doctor |
@@ -610,6 +610,23 @@ Everything printed on a medicine bill.
 | **+ New doctor** | Clears the form to add another |
 
 **At least one doctor is needed before any visit can be booked.**
+
+### Specialities
+
+Under the doctor list. A doctor's specialities are chosen from here, so they are spelt
+the same way everywhere and the software can rely on it — later features can
+work differently for a gynecologist or a pediatrician.
+
+| Control | What it does |
+|---|---|
+| **The list** | Starts with General Physician, Pediatrics, Gynecology & Obstetrics, Dentistry, Orthopedics, Dermatology, ENT, Ophthalmology, Cardiology, General Surgery, Neurology and Physiotherapy — **Built in** |
+| **+ Add speciality** | Adds one the clinic needs that is not listed — **Added by the clinic** |
+| **Rename** | Changes the name, and every doctor who has it shows the new name. A built-in speciality is still recognised as what it is, whatever it is called |
+| **Switch off / Switch on** | A switched-off speciality is no longer offered for a doctor; doctors who already have it keep it. **General Physician** is the default and cannot be switched off |
+
+Every doctor already on file when the speciality list arrived was set to
+**General Physician** — their old typed speciality was replaced. Change each one
+to the right speciality here.
 
 ## Reports — document branding
 
@@ -639,7 +656,7 @@ on here — not just hidden. **At least one module has to stay on.**
 | 3 | **Pediatrics** | Adds **Pediatrics**: vaccine master, vaccination and growth history, procedure billing — [section 20](#20-pediatrics) |
 | 4 | **Dentist** | Adds **Dentist**: cases billed and paid across however many sittings they take — [section 18](#18-the-dentist-screen) |
 | 5 | **Pathology Lab** | Adds **Pathology Lab**: analyte and report masters with reference ranges, orders, result entry — [section 21](#21-pathology-lab) |
-| — | **Gynecology** | Adds **Gynecology**: background, pregnancies, antenatal visits, the checklist and the antenatal card — [section 23](#23-gynecology). **Shown only to Doctor and Admin logins** |
+| — | **Gynecology** | Adds **Gynecology**: background, pregnancies, antenatal visits, the checklist and the antenatal card — [section 23](#23-gynecology). Every login uses it; the confidential details are for Doctor and Admin logins only |
 | 6 | **Save features** | Applies immediately. Every nav button appears or disappears without a restart |
 
 Not pictured above: **Pharmacy** (counter sale, medicines, inventory — on by
@@ -2216,13 +2233,27 @@ is opened against either a procedure or a package.
 
 Optional — off by default. Switched on from **Settings → Features**.
 
-> ### Doctors and the Admin only
+> ### Who sees what
 >
-> Gynecology is offered only to logins with the **Doctor** or **Admin** role.
-> The pharmacy and lab logins cannot open these records once entered; the
-> server refuses them, and the screen says *Gynecology records are seen by
-> doctors and the clinic Admin only*. Give front-desk staff a Pharmacy or
-> Diagnosis login, not Admin, if they should not see them.
+> Every login can open Gynecology — reception can find the patient, start a
+> pregnancy, enter dates and visit readings, tick the checklist, record a birth
+> and print the card.
+>
+> The **confidential details are for doctors** — logins with the **Doctor** or
+> **Admin** role:
+>
+> - abortions / miscarriages, contraception, past history and background notes
+> - the doctor's risk notes on a pregnancy
+> - antenatal visit notes
+> - a **miscarriage** or **other** outcome, and outcome notes
+>
+> For every other login the server leaves these out entirely — the fields are
+> not offered, the background reads *G3 P1 L1* without the abortion count, a
+> pregnancy with a confidential outcome shows only as **Ended**, and the
+> printed card leaves them off. Saving from another login never changes or
+> clears what a doctor entered. Only a doctor can record a miscarriage or other
+> outcome, or reopen or delete a pregnancy that has one. Fields marked
+> *(doctor only)* on the screen are these.
 >
 > Nothing from this screen appears on the shared Reminders list or goes out on
 > WhatsApp.

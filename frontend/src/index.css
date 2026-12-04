@@ -1755,3 +1755,8 @@ tr.clickable:hover td { background: var(--c-surface-2); }
   .consult-layout { grid-template-columns: 1fr; }
   .history-panel { position: static; max-height: none; }
 }
+
+/* Settings > Doctors: the speciality master under the doctor list. */
+.specialities { margin-top: 18px; border-top: 1px solid var(--c-line); padding-top: 12px; }
+.specialities h3 { margin: 0 0 4px; }
+.speciality-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 2px 12px; }

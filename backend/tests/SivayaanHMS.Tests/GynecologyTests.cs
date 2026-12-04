@@ -72,15 +72,15 @@ public class ObstetricsTests
     }
 }
 
-/// <summary>Only a Doctor or Admin reaches any gynecology endpoint.</summary>
+/// <summary>Every clinic login reaches gynecology; the confidential details are left out by the service.</summary>
 public class GynecologyAccessTests
 {
     [Fact]
-    public void Every_gynecology_endpoint_is_behind_the_doctor_or_admin_policy()
+    public void Every_gynecology_endpoint_needs_a_clinic_login_and_nothing_more()
     {
         var type = typeof(GynecologyController);
         var policy = Assert.Single(type.GetCustomAttributes<AuthorizeAttribute>());
-        Assert.Equal(TenantClaimTypes.ClinicDoctorOrAdminPolicy, policy.Policy);
+        Assert.Null(policy.Policy);   // the default: a signed-in user of this clinic
         Assert.Null(policy.Roles);
 
         foreach (var action in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
@@ -195,6 +195,68 @@ public sealed class GynecologyServiceTests : IAsyncLifetime
 
         // A new pregnancy can start once the last one has ended.
         await _gyn.StartPregnancyAsync(_mother, null, null, null);
+    }
+
+    [Fact]
+    public async Task A_non_doctor_sees_and_saves_everything_but_the_confidential_details()
+    {
+        await _gyn.SaveProfileAsync(_mother, new GynecProfile
+        {
+            Gravida = 3, Para = 1, Living = 1, Abortions = 1, Contraception = "IUCD", PastHistory = "D&C 2024", Notes = "Private",
+        });
+        var id = await _gyn.StartPregnancyAsync(_mother, new DateTime(2026, 9, 1), null, "Doctor's note");
+        await _gyn.SaveVisitAsync(id, new AntenatalVisit { VisitedOn = new DateTime(2026, 12, 1), BloodPressure = "120/80", Notes = "Visit note" });
+
+        var seen = (await _gyn.GetChartAsync(_mother, confidential: false))!;
+        Assert.True(seen.Restricted);
+        Assert.Equal(3, seen.Profile!.Gravida);
+        Assert.Null(seen.Profile.Abortions);
+        Assert.Null(seen.Profile.Contraception);
+        Assert.Null(seen.Profile.PastHistory);
+        Assert.Null(seen.Profile.Notes);
+        var p = Assert.Single(seen.Pregnancies);
+        Assert.Equal(new DateTime(2027, 6, 8), p.Edd);
+        Assert.Null(p.RiskNotes);
+        Assert.Equal("120/80", p.Visits[0].BloodPressure);
+        Assert.Null(p.Visits[0].Notes);
+
+        // Saving from the reception leaves every hidden value as the doctor wrote it.
+        await _gyn.SaveProfileAsync(_mother, new GynecProfile { Gravida = 3, Para = 1, Living = 1, PreviousCaesareans = 1 }, confidential: false);
+        await _gyn.UpdatePregnancyAsync(id, new DateTime(2026, 9, 2), null, null, confidential: false);
+        await _gyn.SaveVisitAsync(id, new AntenatalVisit { Id = p.Visits[0].Id, VisitedOn = new DateTime(2026, 12, 1), BloodPressure = "122/80" }, confidential: false);
+
+        var doctor = (await _gyn.GetChartAsync(_mother))!;
+        Assert.False(doctor.Restricted);
+        Assert.Equal(1, doctor.Profile!.Abortions);
+        Assert.Equal(1, doctor.Profile.PreviousCaesareans);
+        Assert.Equal("IUCD", doctor.Profile.Contraception);
+        Assert.Equal("D&C 2024", doctor.Profile.PastHistory);
+        Assert.Equal("Private", doctor.Profile.Notes);
+        Assert.Equal("Doctor's note", doctor.Pregnancies[0].RiskNotes);
+        Assert.Equal(new DateTime(2026, 9, 2), doctor.Pregnancies[0].Lmp);
+        Assert.Equal("122/80", doctor.Pregnancies[0].Visits[0].BloodPressure);
+        Assert.Equal("Visit note", doctor.Pregnancies[0].Visits[0].Notes);
+    }
+
+    [Fact]
+    public async Task A_miscarriage_is_the_doctors_to_record_and_shows_to_others_only_as_ended()
+    {
+        var id = await _gyn.StartPregnancyAsync(_mother, new DateTime(2026, 10, 1), null, null);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _gyn.RecordOutcomeAsync(id,
+            new PregnancyOutcomeEntry(new DateTime(2026, 11, 20), PregnancyOutcome.Miscarriage, null, null, null, false), confidential: false));
+
+        await _gyn.RecordOutcomeAsync(id, new PregnancyOutcomeEntry(new DateTime(2026, 11, 20), PregnancyOutcome.Miscarriage, null, null, "8 weeks", false));
+        var p = Assert.Single((await _gyn.GetChartAsync(_mother, confidential: false))!.Pregnancies);
+        Assert.Equal(PregnancyStatus.Ended, p.Status);
+        Assert.Null(p.Outcome);
+        Assert.Null(p.OutcomeNotes);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _gyn.ReopenAsync(id, confidential: false));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _gyn.DeletePregnancyAsync(id, confidential: false));
+
+        // A birth anyone may record, and see.
+        var next = await _gyn.StartPregnancyAsync(_mother, null, null, null, confidential: false);
+        await _gyn.RecordOutcomeAsync(next, new PregnancyOutcomeEntry(new DateTime(2026, 12, 2), PregnancyOutcome.NormalDelivery, Gender.Male, 3m, null, false), confidential: false);
+        Assert.Contains((await _gyn.GetChartAsync(_mother, confidential: false))!.Pregnancies, x => x.Outcome == PregnancyOutcome.NormalDelivery);
     }
 
     [Fact]

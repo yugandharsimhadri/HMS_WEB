@@ -6,8 +6,10 @@ namespace SivayaanHMS.Printing;
 
 /// <summary>
 /// The antenatal card: due date, background, risk flags, the checklist and every
-/// visit, for the patient to carry. Printed by a doctor or the Admin (the API allows no one
-/// else). Shows only what was recorded; there is no foetal-sex field to print.
+/// visit, for the patient to carry. Printed by anyone; the confidential details
+/// are already left out of the chart when a non-doctor prints it, and the
+/// abortion count is then left off the G / P / L line rather than shown blank.
+/// Shows only what was recorded; there is no foetal-sex field to print.
 /// </summary>
 public static class AntenatalCardDocument
 {
@@ -27,7 +29,9 @@ public static class AntenatalCardDocument
             ("Due date (EDD)", D(pregnancy.Edd) + (pregnancy.ScanEdd is null ? "" : " (scan)")),
             ("Weeks today", pregnancy.GestationalWeeks is { } w ? $"{w}w {pregnancy.GestationalDays}d" : "-")));
         head.Rows.Add(IdentityRow(
-            ("G / P / L / A", $"{N(p?.Gravida)} / {N(p?.Para)} / {N(p?.Living)} / {N(p?.Abortions)}"),
+            chart.Restricted
+                ? ("G / P / L", $"{N(p?.Gravida)} / {N(p?.Para)} / {N(p?.Living)}")
+                : ("G / P / L / A", $"{N(p?.Gravida)} / {N(p?.Para)} / {N(p?.Living)} / {N(p?.Abortions)}"),
             ("Previous caesareans", N(p?.PreviousCaesareans)),
             ("Rh", p?.RhNegative switch { true => "Negative", false => "Positive", _ => "-" })));
         doc.Add(head);

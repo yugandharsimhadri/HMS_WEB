@@ -33,6 +33,7 @@ public static class TenantProvisioner
         AppDbContext db, string clinicSlug, ILogger logger,
         string? adminLocalPart = null, CancellationToken ct = default)
     {
+        await SpecialitySeeder.SeedAsync(db, ct);
         await SeedStarterDataAsync(db);
         await ImportProfileSeeder.SeedAsync(db, ct);
         await DiagnosticTestSeeder.SeedAsync(db, ct);
@@ -49,10 +50,12 @@ public static class TenantProvisioner
     {
         if (!await db.Doctors.AnyAsync())
         {
-            db.Doctors.Add(new Doctor
+            var pediatrics = await db.DoctorSpecialities.FirstAsync(s => s.Code == SpecialityCodes.Pediatrics);
+            var starter = new Doctor
             {
                 Name = "Dr. A. Kumar",
-                Speciality = "Paediatrics",
+                SpecialityId = pediatrics.Id,
+                Speciality = pediatrics.Name,
                 RegistrationNo = "REG-00000",
                 Qualification = "MBBS, MD (Paediatrics)",
                 ConsultationFee = 300m,
@@ -61,7 +64,9 @@ public static class TenantProvisioner
                 // somebody deliberately decides otherwise — see Settings.
                 OpdValidDays = 0,
                 IsActive = true
-            });
+            };
+            db.Doctors.Add(starter);
+            db.DoctorSpecialityAssignments.Add(new DoctorSpecialityAssignment { DoctorId = starter.Id, SpecialityId = pediatrics.Id });
         }
 
         if (!await db.Products.AnyAsync())

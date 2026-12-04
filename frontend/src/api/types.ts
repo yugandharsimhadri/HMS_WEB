@@ -277,9 +277,25 @@ export interface Patient {
 export type VisitStatus = 'Booked' | 'Waiting' | 'InConsultation' | 'Completed' | 'Cancelled';
 export type PaymentMode = 'Cash' | 'Upi' | 'Card';
 
+/** One entry of the clinic's speciality master. `code` is what features key off; the name may be renamed. */
+export interface DoctorSpeciality {
+  id: string;
+  code: string;
+  name: string;
+  /** Built in: its code is fixed. A clinic's own ones have a "custom-" code. */
+  isSystem: boolean;
+  active: boolean;
+  sortOrder: number;
+}
+
 export interface Doctor {
   id: string;
   name: string;
+  /** The first of the doctor's specialities, in the master's order. */
+  specialityId: string | null;
+  /** Every speciality the doctor has, from the master (one or more). Filled on the doctor list. */
+  specialityIds: string[];
+  /** The specialities' names as they print, built by the server: "General Physician, Gynecology & Obstetrics". */
   speciality: string | null;
   registrationNo: string | null;
   consultationFee: number;
@@ -348,7 +364,7 @@ export interface GeneralSettings {
   pharmacyEnabled: boolean;
   appointmentsEnabled: boolean;
   pediatricsEnabled: boolean;
-  /** Gynecology and antenatal care - Doctor and Admin logins only. */
+  /** Gynecology and antenatal care - every login; the confidential details for Doctor and Admin only. */
   gynecologyEnabled: boolean;
   dentistEnabled: boolean;
   pathologyLabEnabled: boolean;
@@ -1523,6 +1539,8 @@ export interface GynecChart {
   gender: Gender;
   profile: GynecProfile | null;
   pregnancies: PregnancyView[];
+  /** The viewer is not a doctor: the confidential details were left out by the server. */
+  restricted: boolean;
 }
 
 // ── Clinical history (consultation screen; Doctor and Admin only) ─────────

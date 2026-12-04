@@ -108,7 +108,24 @@ public class Doctor : BaseEntity
 {
     public string Name { get; set; } = string.Empty;
     public string? RegistrationNo { get; set; }
+
+    /// <summary>The doctor's first speciality, in the master's order. A doctor
+    /// may have several (<see cref="DoctorSpecialityAssignment"/>); this one is
+    /// kept for anything that wants a single answer. Every doctor already on file
+    /// was given General Physician when the master arrived.</summary>
+    public Guid? SpecialityId { get; set; }
+
+    /// <summary>Every speciality the doctor has, from the clinic's speciality
+    /// master. Filled by the doctor list (not stored on this row; the links are
+    /// <see cref="DoctorSpecialityAssignment"/> rows).</summary>
+    public List<Guid> SpecialityIds { get; set; } = [];
+
+    /// <summary>The specialities' names as they print on receipts and
+    /// prescriptions - "General Physician, Gynecology &amp; Obstetrics". Built by
+    /// the server from the master - never typed - and kept in step when the
+    /// master is renamed.</summary>
     public string? Speciality { get; set; }
+
     public string? Phone { get; set; }
     public decimal ConsultationFee { get; set; }
     public bool IsActive { get; set; } = true;

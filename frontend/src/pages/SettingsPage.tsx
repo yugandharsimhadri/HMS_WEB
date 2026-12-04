@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
-  ClinicProfile, ClinicUser, Doctor, DocumentTheme, GeneralSettings,
+  ClinicProfile, ClinicUser, Doctor, DoctorSpeciality, DocumentTheme, GeneralSettings,
   PharmacyProfile, TemporaryPasswordResponse,
 } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -427,6 +427,87 @@ function PharmacyTab() {
   );
 }
 
+/**
+ * The speciality master: what a doctor's speciality is picked from. Built-in
+ * ones keep their code (which features key off) whatever they are renamed to;
+ * the clinic can add its own. Renaming updates every doctor who has it.
+ */
+function SpecialitiesCard({ onChanged }: { onChanged: () => void }) {
+  const [list, setList] = useState<DoctorSpeciality[]>([]);
+  const [adding, setAdding] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = () => {
+    void api.get<DoctorSpeciality[]>('/api/doctors/specialities?includeInactive=true')
+      .then(setList)
+      .catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load the specialities.'));
+  };
+  useEffect(load, []);
+
+  const save = async (body: { id: string | null; name: string; active: boolean }, done: string) => {
+    setError(null);
+    try {
+      await api.post<DoctorSpeciality>('/api/doctors/specialities', body);
+      setStatus(done);
+      setRenaming(null);
+      setAdding('');
+      load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the speciality.');
+    }
+  };
+
+  return (
+    <section className="specialities">
+      <h3>Specialities</h3>
+      <p className="hint">A doctor's speciality is picked from this list. General Physician is the default and stays on.</p>
+      {error && <p className="auth-error">{error}</p>}
+      {status && <p className="hint status-line">{status}</p>}
+      <form className="inline-form" onSubmit={(e) => {
+        e.preventDefault();
+        if (adding.trim()) void save({ id: null, name: adding.trim(), active: true }, `${adding.trim()} added.`);
+      }}>
+        <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="New speciality" maxLength={100} />
+        <button type="submit" disabled={!adding.trim()}>+ Add speciality</button>
+      </form>
+      <table>
+        <thead><tr><th>Speciality</th><th>Kind</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          {list.map((s) => (
+            <tr key={s.id} className={s.active ? undefined : 'row-inactive'}>
+              <td>
+                {renaming?.id === s.id ? (
+                  <form className="inline-form" onSubmit={(e) => {
+                    e.preventDefault();
+                    if (renaming.name.trim()) void save({ id: s.id, name: renaming.name.trim(), active: s.active }, `Renamed to ${renaming.name.trim()}.`);
+                  }}>
+                    <input autoFocus value={renaming.name} maxLength={100} onChange={(e) => setRenaming({ id: s.id, name: e.target.value })} />
+                    <button type="submit">Save</button>
+                    <button type="button" className="ghost" onClick={() => setRenaming(null)}>Cancel</button>
+                  </form>
+                ) : s.name}
+              </td>
+              <td><span className="hint">{s.isSystem ? 'Built in' : 'Added by the clinic'}</span></td>
+              <td><span className="badge">{s.active ? 'Active' : 'Switched off'}</span></td>
+              <td className="row-actions">
+                {renaming?.id !== s.id && <button type="button" className="ghost" onClick={() => setRenaming({ id: s.id, name: s.name })}>Rename</button>}
+                {s.code !== 'general-physician' && (
+                  <button type="button" className="ghost" onClick={() => void save({ id: s.id, name: s.name, active: !s.active }, `${s.name} ${s.active ? 'switched off' : 'switched on'}.`)}>
+                    {s.active ? 'Switch off' : 'Switch on'}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function DoctorsTab() {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [editing, setEditing] = useState<Doctor | null | undefined>(undefined); // undefined = closed
@@ -484,6 +565,8 @@ function DoctorsTab() {
           )}
         </tbody>
       </table>
+
+      <SpecialitiesCard onChanged={load} />
 
       {editing !== undefined && (
         <DoctorEditorDialog
@@ -703,7 +786,7 @@ const MODULE_TOGGLES: { key: keyof GeneralSettings; label: string; description: 
   { key: 'diagnosticsEnabled', label: 'Diagnostics', description: 'Flat named-test billing' },
   { key: 'appointmentsEnabled', label: 'Appointments', description: 'Advance booking and check-in' },
   { key: 'pediatricsEnabled', label: 'Pediatrics', description: 'Vaccines and growth chart' },
-  { key: 'gynecologyEnabled', label: 'Gynecology', description: 'Antenatal care - seen by Doctor and Admin logins only' },
+  { key: 'gynecologyEnabled', label: 'Gynecology', description: 'Antenatal care - confidential details for Doctor and Admin logins only' },
   { key: 'dentistEnabled', label: 'Dentist', description: 'Cases, sittings and payments' },
   { key: 'pathologyLabEnabled', label: 'Pathology Lab', description: 'Analyte-level lab reports' },
   { key: 'inpatientEnabled', label: 'In-patients', description: 'Admissions, beds, IP bill and discharge' },
