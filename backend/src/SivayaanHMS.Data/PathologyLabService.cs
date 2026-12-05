@@ -497,7 +497,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                     {
                         rangeDisplay = range.TextRange;
                     }
-                    else if (range.LowValue is not null && range.HighValue is not null)
+                    else if (range.LowValue is not null || range.HighValue is not null)
                     {
                         // A plain hyphen, not an en dash. The desktop drew
                         // this with WPF and the system font; the web edition
@@ -506,7 +506,19 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                         // replacement character on the report itself — the
                         // same reason every document here writes "Rs."
                         // rather than the rupee sign.
-                        rangeDisplay = $"{range.LowValue} - {range.HighValue}";
+                        //
+                        // One-sided ranges ("< 200" for cholesterol, "> 40" for
+                        // HDL) print and flag on their one side; they used to
+                        // print nothing and never flag. Trailing zeros go:
+                        // the column keeps two places, so 13 printed as 13.00.
+                        static string Show(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                        rangeDisplay = (range.LowValue, range.HighValue) switch
+                        {
+                            ({ } low, { } high) => $"{Show(low)} - {Show(high)}",
+                            ({ } low, null) => $"> {Show(low)}",
+                            (null, { } high) => $"< {Show(high)}",
+                            _ => "",
+                        };
 
                         if (resultType == LabResultType.Numeric && decimal.TryParse(resultValue, out var numeric))
                         {

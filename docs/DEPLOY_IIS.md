@@ -389,6 +389,16 @@ which works unaided once the role owns the tables.
 - **A release with a migration** runs `deploy\Migrate-Database.ps1` between
   those two steps — it backs up with `pg_dump` and verifies the backup before
   touching the schema. `docs\DATABASE_RELEASES.md` has the reasoning.
+- **The standard lab catalogue** (150 analytes with reference ranges, 83
+  reports) is given to every new clinic when it registers. For clinics that
+  already exist, run `deploy\sql\lab-catalogue.sql` once, after the
+  migrations. It only adds what a clinic does not have by name — nothing it
+  already has is changed, repriced or brought back from deletion — and running
+  it again adds nothing. To load one clinic only, edit the `SELECT` near the
+  top as its header says.
+  ```powershell
+  psql -h localhost -U <database owner> -d <database> -f deploy\sql\lab-catalogue.sql
+  ```
 - **Backups** are still nobody's job. `docs\POSTGRESQL_SETUP.md` §7 has the
   nightly `pg_dump` one-liner; a Scheduled Task running it to a second disk
   is the smallest honest answer.
