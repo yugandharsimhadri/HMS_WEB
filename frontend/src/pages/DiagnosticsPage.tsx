@@ -11,6 +11,7 @@ import type {
   Visit,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
+import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
@@ -85,6 +86,7 @@ export function DiagnosticsPage() {
   const [billPackage, setBillPackage] = useState<BillPackage | null>(null);
   const [consultationStatus, setConsultationStatus] = useState<PackageConsultationStatus | null>(null);
   const [discount, setDiscount] = useState('0');
+  const [concessionReason, setConcessionReason] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
@@ -240,6 +242,7 @@ export function DiagnosticsPage() {
     setPatient(null);
     resetSearch();
     setDiscount('0');
+    setConcessionReason('');
     setRemarks('');
     setPaymentMode('Cash');
     setTransactionNo('');
@@ -342,6 +345,7 @@ export function DiagnosticsPage() {
         paymentMode,
         transactionNo: transactionNo.trim() || null,
         discount: Number(discount) || 0,
+        concessionReason: (Number(discount) || 0) > 0 ? concessionReason.trim() : null,
         remarks: remarks.trim() || null,
         visitId,
         referredBy: referredBy.trim() || null,
@@ -396,6 +400,7 @@ export function DiagnosticsPage() {
       setBillNo(bill.billNo);
       setBillStatus(bill.status);
       setDiscount(String(bill.discount));
+      setConcessionReason(bill.concessionReason ?? '');
       setPaymentMode(bill.paymentMode);
       setTransactionNo(bill.transactionNo ?? '');
       setChargeToIp(Boolean(bill.admissionId));
@@ -597,7 +602,7 @@ export function DiagnosticsPage() {
               </div>
             )}
 
-            <table>
+            <table className="rc-2 rc-3 rc-4">
               <thead><tr><th>Test</th><th>Price</th><th>Qty</th><th>Amount</th><th></th></tr></thead>
               <tbody>
                 {lines.map((l) => (
@@ -640,19 +645,16 @@ export function DiagnosticsPage() {
 
             <div className="totals">
               <div><span>Total</span><span>{total.toFixed(2)}</span></div>
-              <div>
-                <span>Discount</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={discount}
-                  disabled={!canEdit}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  style={{ width: '7rem' }}
-                />
-              </div>
-              <div><strong>Payable</strong><strong>₹{finalAmount.toFixed(2)}</strong></div>
+              <ConcessionFields
+                bill="Diagnostics"
+                billAmount={total}
+                amount={discount}
+                reason={concessionReason}
+                onAmount={setDiscount}
+                onReason={setConcessionReason}
+                disabled={!canEdit}
+              />
+              <div className="net"><span>Payable</span><span>₹{finalAmount.toFixed(2)}</span></div>
             </div>
           </section>
 
@@ -730,7 +732,7 @@ export function DiagnosticsPage() {
           {todaysBills.length > 0 && (
             <section className="card">
               <h2>Today&rsquo;s bills</h2>
-              <table>
+              <table className="rc-3">
                 <thead><tr><th>Bill</th><th>Patient</th><th>Amount</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   {todaysBills.map((b) => (
@@ -784,7 +786,7 @@ export function DiagnosticsPage() {
           </div>
 
           <section className="card">
-            <table>
+            <table className="rc-3">
               <thead><tr><th>Test</th><th>Category</th><th>Price</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {tests.map((t) => (
@@ -827,7 +829,7 @@ export function DiagnosticsPage() {
           </div>
 
           <section className="card">
-            <table>
+            <table className="rc-3">
               <thead><tr><th>Package</th><th>Includes</th><th>Price</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 {packages.map((p) => (

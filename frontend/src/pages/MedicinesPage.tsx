@@ -67,8 +67,8 @@ export function MedicinesPage() {
         <table>
           <thead>
             <tr>
-              <th>Name</th><th>Strength</th><th>Maker</th><th>Pack</th><th>Rack</th><th>Per pack</th>
-              <th>GST</th><th>Schedule</th><th>Stock</th><th></th>
+              <th>Name</th><th>Strength</th><th>Maker</th><th>Pack</th><th>Rack</th><th className="num">Per pack</th>
+              <th className="num">GST</th><th>Schedule</th><th className="num">Stock</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -85,13 +85,13 @@ export function MedicinesPage() {
                 {/* Where it physically is. The desktop carries it here
                     because finding the box is half of dispensing. */}
                 <td>{p.rackLocation ?? ''}</td>
-                <td>
+                <td className="num">
                   {p.unitsPerPack}
                   {!p.allowLooseSale && p.unitsPerPack > 1 && <div className="hint">whole packs only</div>}
                 </td>
-                <td>{p.gstRate}%</td>
+                <td className="num">{p.gstRate}%</td>
                 <td>{p.schedule === 'None' ? '' : p.schedule}</td>
-                <td>{p.stockOnHand}</td>
+                <td className="num">{p.stockOnHand}</td>
                 <td className="row-actions">
                   <button type="button" className="ghost" onClick={() => setEditing(p)}>Edit</button>
                   {/* The common case after adding one strength is adding the

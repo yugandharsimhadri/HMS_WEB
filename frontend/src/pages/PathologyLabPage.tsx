@@ -12,6 +12,7 @@ import type {
   Patient,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
+import { ConcessionFields } from '../shell/ConcessionFields';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
@@ -75,6 +76,8 @@ export function PathologyLabPage() {
   const [referredBy, setReferredBy] = useState('');
   const [specimenId, setSpecimenId] = useState('');
   const [discount, setDiscount] = useState('0');
+  const [concession, setConcession] = useState('0');
+  const [concessionReason, setConcessionReason] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
@@ -191,7 +194,8 @@ export function PathologyLabPage() {
 
   const total = useMemo(() => lines.reduce((sum, l) => sum + l.price, 0), [lines]);
   const appliedPackage = packages.find((p) => p.id === packageId) ?? null;
-  const finalAmount = Math.max(0, total - (Number(discount) || 0));
+  const packageDiscount = Number(discount) || 0;
+  const finalAmount = Math.max(0, total - packageDiscount - (Number(concession) || 0));
 
   const addReport = () => {
     const report = reports.find((r) => r.id === reportToAdd);
@@ -248,6 +252,8 @@ export function PathologyLabPage() {
     setReferredBy('');
     setSpecimenId('');
     setDiscount('0');
+    setConcession('0');
+    setConcessionReason('');
     setPaymentMode('Cash');
     setTransactionNo('');
     setChargeToIp(false);
@@ -269,7 +275,9 @@ export function PathologyLabPage() {
         visitId: null,
         referredBy: referredBy.trim() || null,
         specimenId: specimenId.trim() || null,
-        discount: Number(discount) || 0,
+        discount: packageDiscount,
+        concession: Number(concession) || 0,
+        concessionReason: (Number(concession) || 0) > 0 ? concessionReason.trim() : null,
         paymentMode,
         transactionNo: transactionNo.trim() || null,
         chargeToIp: onIpBill,
@@ -440,13 +448,13 @@ export function PathologyLabPage() {
           </p>
         )}
 
-        <table>
-          <thead><tr><th>Report</th><th>Price</th><th></th></tr></thead>
+        <table className="rc-2">
+          <thead><tr><th>Report</th><th className="num">Price</th><th></th></tr></thead>
           <tbody>
             {lines.map((l) => (
               <tr key={l.key}>
                 <td>{l.reportName}</td>
-                <td>{money(l.price)}</td>
+                <td className="num">{money(l.price)}</td>
                 <td className="row-actions">
                   <button
                     type="button"
@@ -464,18 +472,18 @@ export function PathologyLabPage() {
 
         <div className="totals">
           <div><span>Total</span><span>{total.toFixed(2)}</span></div>
-          <div>
-            <span>Discount</span>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
-              style={{ width: '7rem' }}
-            />
-          </div>
-          <div><strong>Payable</strong><strong>{money(finalAmount)}</strong></div>
+          {packageDiscount > 0 && (
+            <div><span>Package discount</span><span>-{money(packageDiscount)}</span></div>
+          )}
+          <ConcessionFields
+            bill="Lab"
+            billAmount={Math.max(0, total - packageDiscount)}
+            amount={concession}
+            reason={concessionReason}
+            onAmount={setConcession}
+            onReason={setConcessionReason}
+          />
+          <div className="net"><span>Payable</span><span>{money(finalAmount)}</span></div>
         </div>
 
         <div className="settings-form">
@@ -516,7 +524,7 @@ export function PathologyLabPage() {
 
       <section className="card">
         <h2>Orders</h2>
-        <table>
+        <table className="rc-4">
           <thead><tr><th>Order</th><th>Date</th><th>Reports</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>
             {orders.map((o) => (

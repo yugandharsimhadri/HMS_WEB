@@ -266,3 +266,15 @@ public enum UserRole
     Pharmacy = 3,
     Diagnosis = 4
 }
+
+/// <summary>The kinds of bill a concession can be given on, each with its own limit in Settings.</summary>
+public enum ConcessionBill
+{
+    Opd = 1,
+    Pharmacy,
+    Diagnostics,
+    Lab,
+    Procedures,
+    Dental,
+    Inpatient
+}

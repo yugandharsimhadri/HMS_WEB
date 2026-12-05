@@ -173,8 +173,8 @@ export function InpatientPage() {
             <thead>
               <tr>
                 <th>IP no.</th><th>Patient</th><th>Bed</th><th>Doctor</th><th>Admitted</th>
-                {view === 'discharged' ? <th>Discharged</th> : <th style={{ textAlign: 'right' }}>Day</th>}
-                <th style={{ textAlign: 'right' }}>Balance</th>
+                {view === 'discharged' ? <th>Discharged</th> : <th className="num">Day</th>}
+                <th className="num">Balance</th>
               </tr>
             </thead>
             <tbody>
@@ -188,8 +188,8 @@ export function InpatientPage() {
                   <td>{dateTime(r.admittedOn)}</td>
                   {view === 'discharged'
                     ? <td>{dateTime(r.dischargedOn)}</td>
-                    : <td style={{ textAlign: 'right' }}>{dayOfStay(r.admittedOn)}</td>}
-                  <td style={{ textAlign: 'right' }} className={r.balance > 0 ? 'ip-due' : r.balance < 0 ? 'ip-credit' : ''}>
+                    : <td className="num">{dayOfStay(r.admittedOn)}</td>}
+                  <td className={`num ${r.balance > 0 ? 'ip-due' : r.balance < 0 ? 'ip-credit' : ''}`}>
                     {r.balance === 0 ? '—' : r.balance > 0 ? money(r.balance) : `${money(-r.balance)} cr`}
                   </td>
                 </tr>

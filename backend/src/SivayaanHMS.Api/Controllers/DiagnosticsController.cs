@@ -32,7 +32,8 @@ public record DiagnosticBillLineRequest(Guid? TestId, string TestName, decimal P
 public record SaveDiagnosticBillRequest(
     Guid? Id, Guid PatientId, PaymentMode PaymentMode, string? TransactionNo,
     decimal Discount, string? Remarks, Guid? VisitId, string? ReferredBy,
-    List<DiagnosticBillLineRequest> Lines, bool ChargeToIp = false, Guid? PackageId = null);
+    List<DiagnosticBillLineRequest> Lines, bool ChargeToIp = false, Guid? PackageId = null,
+    string? ConcessionReason = null);
 
 public record SetBillStatusRequest(DiagnosticBillStatus Status);
 
@@ -281,7 +282,8 @@ public class DiagnosticsController(
         {
             bill.AdmissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
             if (bill.AdmissionId is not null) bill.TransactionNo = null;
-            return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId));
+            var concession = await this.ConcessionAsync(ConcessionBill.Diagnostics, request.Discount, request.ConcessionReason);
+            return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId, concession));
         }
         catch (InvalidOperationException ex)
         {

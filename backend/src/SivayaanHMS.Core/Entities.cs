@@ -175,7 +175,11 @@ public class Visit : BaseEntity
 
     public string? Complaint { get; set; }
     public string? Diagnosis { get; set; }
+    /// <summary>Advice to the patient; prints as "Advice".</summary>
     public string? Notes { get; set; }
+    /// <summary>The doctor's case notes - examination findings, impressions - printed on the
+    /// prescription under the diagnosis, apart from the advice.</summary>
+    public string? CaseNotes { get; set; }
 
     // Vitals — all optional, entered only if the clinic bothers with them.
     public decimal? WeightKg { get; set; }
@@ -186,6 +190,14 @@ public class Visit : BaseEntity
     public int? Spo2Percent { get; set; }
 
     public decimal Fee { get; set; }
+
+    /// <summary>Taken off the fee when it is collected, capped by Settings, with a reason.</summary>
+    public decimal FeeConcession { get; set; }
+    public string? FeeConcessionReason { get; set; }
+    public string? FeeConcessionBy { get; set; }
+
+    /// <summary>What the patient actually paid: the fee less any concession.</summary>
+    public decimal FeeNet => Math.Max(0, Fee - FeeConcession);
     public bool FeePaid { get; set; }
 
     // A receipt has to carry its own number and date, or it cannot be reprinted
@@ -816,6 +828,10 @@ public class Sale : BaseEntity
 
     public decimal GrossAmount { get; set; }
     public decimal DiscountAmount { get; set; }
+    /// <summary>Why the concession on this bill was given; required with one.</summary>
+    public string? ConcessionReason { get; set; }
+    /// <summary>Who gave it: the signed-in user.</summary>
+    public string? ConcessionBy { get; set; }
     public decimal TaxableAmount { get; set; }
     public decimal CgstAmount { get; set; }
     public decimal SgstAmount { get; set; }
@@ -913,6 +929,10 @@ public class DiagnosticBill : BaseEntity
 
     public decimal TotalAmount { get; set; }
     public decimal Discount { get; set; }
+    /// <summary>Why the concession on this bill was given; required with one.</summary>
+    public string? ConcessionReason { get; set; }
+    /// <summary>Who gave it: the signed-in user.</summary>
+    public string? ConcessionBy { get; set; }
     public decimal FinalAmount { get; set; }
 
     public PaymentMode PaymentMode { get; set; } = PaymentMode.Cash;
@@ -1184,6 +1204,10 @@ public class ProcedureBill : BaseEntity
 
     public decimal TotalAmount { get; set; }
     public decimal Discount { get; set; }
+    /// <summary>Why the concession on this bill was given; required with one.</summary>
+    public string? ConcessionReason { get; set; }
+    /// <summary>Who gave it: the signed-in user.</summary>
+    public string? ConcessionBy { get; set; }
     public decimal FinalAmount { get; set; }
 
     public PaymentMode PaymentMode { get; set; } = PaymentMode.Cash;
@@ -1265,13 +1289,23 @@ public class DentalCase : BaseEntity
     /// other billed line in this codebase.</summary>
     public decimal BaseCost { get; set; }
 
+    /// <summary>Off the whole case, capped by Settings, with a reason.</summary>
+    public decimal Concession { get; set; }
+    /// <summary>Why the concession on this case was given; required with one.</summary>
+    public string? ConcessionReason { get; set; }
+    /// <summary>Who gave it: the signed-in user.</summary>
+    public string? ConcessionBy { get; set; }
+
     public ICollection<DentalSitting> Sittings { get; set; } = [];
     public ICollection<DentalCaseReplacement> Replacements { get; set; } = [];
     public ICollection<DentalPayment> Payments { get; set; } = [];
 
-    public decimal TotalCost => BaseCost
+    /// <summary>The case before any concession: base cost, anaesthesia and replacements.</summary>
+    public decimal GrossCost => BaseCost
         + Sittings.Where(s => !s.IsDeleted).Sum(s => s.AnesthesiaCost ?? 0)
         + Replacements.Where(r => !r.IsDeleted).Sum(r => r.Amount);
+
+    public decimal TotalCost => Math.Max(0, GrossCost - Concession);
 
     public decimal AmountPaid => Payments.Where(p => !p.IsDeleted).Sum(p => p.Amount);
     public decimal Balance => Math.Max(0, TotalCost - AmountPaid);
@@ -1536,6 +1570,14 @@ public class LabOrder : BaseEntity
 
     public decimal TotalAmount { get; set; }
     public decimal Discount { get; set; }
+
+    /// <summary>Taken off after the package discount (<see cref="Discount"/>, which the
+    /// server works out from the package): capped by Settings, with a reason.</summary>
+    public decimal Concession { get; set; }
+    /// <summary>Why the concession on this order was given; required with one.</summary>
+    public string? ConcessionReason { get; set; }
+    /// <summary>Who gave it: the signed-in user.</summary>
+    public string? ConcessionBy { get; set; }
     public decimal FinalAmount { get; set; }
 
     public PaymentMode PaymentMode { get; set; } = PaymentMode.Cash;

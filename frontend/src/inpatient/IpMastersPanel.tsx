@@ -223,7 +223,7 @@ function Services({ list, run }: { list: IpService[]; run: Run }) {
         <button type="submit" disabled={!form.name.trim()}>{form.id ? 'Save' : 'Add'}</button>
         {form.id && <button type="button" className="ghost" onClick={() => setForm(blank)}>Cancel</button>}
       </form>
-      <table>
+      <table className="rc-3">
         <thead><tr><th>Service</th><th>Type</th><th className="num">Rate</th><th /></tr></thead>
         <tbody>
           {list.map((s) => (

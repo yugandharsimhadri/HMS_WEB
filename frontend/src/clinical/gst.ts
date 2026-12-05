@@ -79,6 +79,34 @@ export function lineAmounts(
   return { gross: g, discount, net, taxable, gst: gstAmount, cgst: gstAmount - half, sgst: half };
 }
 
+/** A line whose discount is in rupees: a bill's concession spread over its lines. */
+export function lineAmountsWithDiscount(
+  mrp: number, unitsPerPack: number, quantity: number, discount: number, gstRate: number,
+): LineAmounts {
+  const g = gross(mrp, unitsPerPack, quantity);
+  const d = Math.min(Math.max(0, round2(discount)), g);
+  const net = g - d;
+
+  const taxable = round2((net * 100) / (100 + gstRate));
+  const gstAmount = net - taxable;
+  const half = round2(gstAmount / 2);
+
+  return { gross: g, discount: d, net, taxable, gst: gstAmount, cgst: gstAmount - half, sgst: half };
+}
+
+/** A bill-level concession shared over the lines by value; the last line takes the rounding. */
+export function spreadConcession(concession: number, grossByLine: number[]): number[] {
+  const total = grossByLine.reduce((s, g) => s + g, 0);
+  const shares = grossByLine.map(() => 0);
+  if (concession <= 0 || total <= 0) return shares;
+  let given = 0;
+  for (let i = 0; i < shares.length; i++) {
+    shares[i] = i === shares.length - 1 ? round2(concession - given) : round2((concession * grossByLine[i]) / total);
+    given += shares[i];
+  }
+  return shares;
+}
+
 export interface BillAmounts {
   gross: number;
   discount: number;

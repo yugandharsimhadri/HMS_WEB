@@ -64,6 +64,7 @@ export function ConsultationPage() {
   const [complaint, setComplaint] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
   const [notes, setNotes] = useState('');
+  const [caseNotes, setCaseNotes] = useState('');
   const [weight, setWeight] = useState('');
   const [bloodPressure, setBloodPressure] = useState('');
   const [temperature, setTemperature] = useState('');
@@ -109,6 +110,7 @@ export function ConsultationPage() {
         setComplaint(v.complaint ?? '');
         setDiagnosis(v.diagnosis ?? '');
         setNotes(v.notes ?? '');
+        setCaseNotes(v.caseNotes ?? '');
         setWeight(v.weightKg?.toString() ?? '');
         setBloodPressure(v.bloodPressure ?? '');
         setTemperature(v.temperatureF?.toString() ?? '');
@@ -202,12 +204,12 @@ export function ConsultationPage() {
   const snapshot = useMemo(
     () =>
       JSON.stringify([
-        complaint, diagnosis, notes, weight, bloodPressure, temperature,
+        complaint, diagnosis, notes, caseNotes, weight, bloodPressure, temperature,
         height, heartRate, spo2, fee, followUpOn,
         lines.map((l) => [l.medicine, l.dosage, l.frequency, l.days, l.quantity, l.instructions]),
         requestedTests.map((t) => t.testName),
       ]),
-    [complaint, diagnosis, notes, weight, bloodPressure, temperature, height,
+    [complaint, diagnosis, notes, caseNotes, weight, bloodPressure, temperature, height,
      heartRate, spo2, fee, followUpOn, lines, requestedTests],
   );
 
@@ -357,6 +359,7 @@ export function ConsultationPage() {
         complaint: complaint.trim() || null,
         diagnosis: diagnosis.trim() || null,
         notes: notes.trim() || null,
+        caseNotes: caseNotes.trim() || null,
         weightKg: num(weight),
         bloodPressure: bloodPressure.trim() || null,
         temperatureF: num(temperature),
@@ -471,7 +474,11 @@ export function ConsultationPage() {
           <label>Complaint<input value={complaint} onChange={(e) => setComplaint(e.target.value)} /></label>
           <label>Diagnosis<input value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} /></label>
         </div>
-        <label>Advice / notes<input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+        <label>
+          Case notes <span className="hint">(examination, findings - printed on the prescription under the diagnosis)</span>
+          <textarea rows={3} value={caseNotes} onChange={(e) => setCaseNotes(e.target.value)} />
+        </label>
+        <label>Advice<input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
 
       <section className="card">
@@ -568,7 +575,7 @@ export function ConsultationPage() {
           {courseHint && <p className="hint">{courseHint}</p>}
         </div>
 
-        <table>
+        <table className="rc-4 rc-5">
           <thead>
             <tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Days</th><th>Qty</th><th></th></tr>
           </thead>

@@ -69,7 +69,7 @@ export function TestPickerDialog({
             />
           </div>
 
-          <table>
+          <table className="rc-3">
             <thead><tr><th>Test</th><th>Category</th><th>Price</th><th></th></tr></thead>
             <tbody>
               {visible.map((t) => (

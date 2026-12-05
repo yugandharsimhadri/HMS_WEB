@@ -481,7 +481,7 @@ function PastPregnancies({ pregnancies, act, busy, hasOngoing, restricted }: { p
   return (
     <section className="card">
       <h2>Earlier pregnancies</h2>
-      <table>
+      <table className="rc-4">
         <thead><tr><th>Outcome</th><th>Date</th><th>Baby</th><th>Visits</th><th></th></tr></thead>
         <tbody>
           {pregnancies.map((p) => (

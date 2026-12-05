@@ -13,6 +13,7 @@ import type {
   Procedure,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
+import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
@@ -257,10 +258,14 @@ export function DentistPage() {
         <span className="hint">
           {selectedCase.toothNumber && ` · tooth ${selectedCase.toothNumber}`}
           {' · '}<span className="badge">{STATUS_LABELS[selectedCase.status]}</span>
+          {selectedCase.concession > 0 && <>{' · concession '}{money(selectedCase.concession)}</>}
           {' · total '}{money(selectedCase.totalCost)}
           {' · paid '}{money(selectedCase.amountPaid)}
           {' · balance '}<strong>{money(selectedCase.balance)}</strong>
         </span>
+        <button type="button" className="ghost" onClick={() => void openPdf(`/api/print/dental-case/${selectedCase.id}`).catch(() => setError('Could not open the case sheet.'))}>
+          Print case sheet
+        </button>
         <button type="button" className="ghost" onClick={() => setTab('cases')}>Switch case</button>
       </div>
     </section>
@@ -363,7 +368,7 @@ export function DentistPage() {
 
           <section className="card">
             <h2>Cases</h2>
-            <table>
+            <table className="rc-5 rc-6 rc-7">
               <thead>
                 <tr>
                   <th>Against</th><th>Tooth</th><th>Started</th><th>Status</th>
@@ -463,7 +468,7 @@ export function DentistPage() {
                   <button type="button" disabled={!canWork} onClick={addSitting}>Add sitting</button>
                 </div>
 
-                <table>
+                <table className="rc-5">
                   <thead><tr><th>#</th><th>Date</th><th>Work done</th><th>Anesthesia</th><th>Cost</th><th>Next on</th></tr></thead>
                   <tbody>
                     {selectedCase.sittings.map((s) => (
@@ -502,7 +507,7 @@ export function DentistPage() {
                   <p className={replacementsFailed ? "hint warn" : "hint"}>{replacementsFailed ? "Replacements could not be loaded." : "No replacements set up yet — they arrive with the Masters module."}</p>
                 )}
 
-                <table>
+                <table className="rc-2 rc-3 rc-4">
                   <thead><tr><th>Replacement</th><th>Unit cost</th><th>Qty</th><th>Amount</th></tr></thead>
                   <tbody>
                     {selectedCase.replacements.map((r) => (
@@ -585,9 +590,18 @@ export function DentistPage() {
                 </div>
               </section>
 
+              <DentalConcessionCard
+                key={`${selectedCase.id}-${selectedCase.concession}`}
+                dentalCase={selectedCase}
+                onSave={(amount, reason) => run(async () => {
+                  await api.post(`/api/dentist/cases/${selectedCase.id}/concession`, { amount, reason });
+                  return amount > 0 ? `Concession of ${money(amount)} set on the case.` : 'Concession removed.';
+                })}
+              />
+
               <section className="card">
                 <h2>Payments</h2>
-                <table>
+                <table className="rc-3">
                   <thead><tr><th>Receipt</th><th>Paid on</th><th>Amount</th><th>Mode</th><th></th></tr></thead>
                   <tbody>
                     {selectedCase.payments.map((p) => (
@@ -630,5 +644,50 @@ export function DentistPage() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The concession on a whole dental case: one amount off its cost, with a reason,
+ * within the dental limit in Settings. Setting it again replaces it; 0 removes it.
+ */
+function DentalConcessionCard({ dentalCase, onSave }: {
+  dentalCase: DentalCase;
+  onSave: (amount: number, reason: string | null) => void;
+}) {
+  const [amount, setAmount] = useState(dentalCase.concession > 0 ? String(dentalCase.concession) : '0');
+  const [reason, setReason] = useState(dentalCase.concessionReason ?? '');
+  const value = Number(amount) || 0;
+  const cancelled = dentalCase.status === 'Cancelled';
+
+  return (
+    <section className="card">
+      <h2>Concession</h2>
+      <div className="totals">
+        <div><span>Case cost</span><span>{money(dentalCase.grossCost)}</span></div>
+        <ConcessionFields
+          bill="Dental"
+          billAmount={dentalCase.grossCost}
+          amount={amount}
+          reason={reason}
+          onAmount={setAmount}
+          onReason={setReason}
+          disabled={cancelled}
+        />
+        <div className="net"><span>Case total</span><span>{money(Math.max(0, dentalCase.grossCost - value))}</span></div>
+      </div>
+      {dentalCase.concessionBy && dentalCase.concession > 0 && (
+        <p className="hint">Given by {dentalCase.concessionBy}{dentalCase.concessionReason ? ` - ${dentalCase.concessionReason}` : ''}.</p>
+      )}
+      <div className="settings-actions">
+        <button
+          type="button"
+          disabled={cancelled || value === dentalCase.concession}
+          onClick={() => onSave(value, value > 0 ? reason.trim() || null : null)}
+        >
+          {value > 0 ? 'Set concession' : 'Remove concession'}
+        </button>
+      </div>
+    </section>
   );
 }

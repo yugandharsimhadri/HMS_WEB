@@ -187,12 +187,12 @@ public static class ReportBuilders
         var timeFormat = multiDay ? "dd MMM HH:mm" : "HH:mm";
 
         var seen = visits.Count(v => v.Status != VisitStatus.Cancelled);
-        var collected = visits.Where(v => v.FeePaid).Sum(v => v.Fee);
+        var collected = visits.Where(v => v.FeePaid).Sum(v => v.FeeNet);
 
         // Only a paid visit has a receipt to reprint.
         var screenRows = visits.Select(v => new ReportRow(
             [v.VisitNo, v.ScheduledOn.ToString(timeFormat), v.Patient.Name, v.Patient.AgeText,
-             v.Patient.Gender.ToString(), v.Doctor.Name, v.Status.ToString(), N2(v.Fee), v.FeePaid],
+             v.Patient.Gender.ToString(), v.Doctor.Name, v.Status.ToString(), N2(v.FeeNet), v.FeePaid],
             Id: v.FeePaid ? v.Id : null)).ToList();
 
         var pdf = new ReportTable(ReportKind.OpdRegister, title, label,
@@ -200,7 +200,7 @@ public static class ReportBuilders
              Left("DOCTOR", 1.6), Right("FEE"), Left("PAID", 0.8)],
             visits.Select(v => new ReportRow(
                 [v.VisitNo, v.ScheduledOn.ToString(timeFormat), v.Patient.Name,
-                 $"{v.Patient.AgeText}/{v.Patient.Gender.ToString()[0]}", v.Doctor.Name, N2(v.Fee),
+                 $"{v.Patient.AgeText}/{v.Patient.Gender.ToString()[0]}", v.Doctor.Name, N2(v.FeeNet),
                  v.FeePaid ? "Yes" : "No"])).ToList(),
             [Count("Total OPD visits", seen), new("Total consultation fees", collected)]);
 
@@ -210,7 +210,7 @@ public static class ReportBuilders
              Typed("Doctor", ReportFormat.Text), Typed("Fee", ReportFormat.Money, sum: true), Typed("Paid", ReportFormat.Text)],
             visits.Select(v => new ReportRow(
                 [v.VisitNo, v.ScheduledOn, v.ScheduledOn, v.Patient.Name, v.Patient.AgeText,
-                 v.Patient.Gender.ToString(), v.Doctor.Name, v.Fee, v.FeePaid ? "Yes" : "No"])).ToList(),
+                 v.Patient.Gender.ToString(), v.Doctor.Name, v.FeeNet, v.FeePaid ? "Yes" : "No"])).ToList(),
             [Count("Total OPD visits", seen), new("Total consultation fees", collected)]);
 
         return new ReportTable(ReportKind.OpdRegister, title, label,

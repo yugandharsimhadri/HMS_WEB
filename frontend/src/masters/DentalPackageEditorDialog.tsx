@@ -196,7 +196,7 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
             </p>
           )}
 
-          <table>
+          <table className="rc-2">
             <thead><tr><th>Procedure</th><th>Qty</th><th>Each</th><th></th></tr></thead>
             <tbody>
               {items.map((item, index) => {

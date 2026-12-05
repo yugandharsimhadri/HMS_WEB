@@ -183,6 +183,7 @@ public class AppDbContext : DbContext
 
         b.Entity<Visit>(e =>
         {
+            e.Ignore(x => x.FeeNet);
             e.HasIndex(x => new { x.TenantId, x.VisitNo }).IsUnique();
             e.HasIndex(x => x.ScheduledOn);
 
@@ -595,6 +596,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(r => r.DentalCaseId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Payments).WithOne(p => p.DentalCase)
                 .HasForeignKey(p => p.DentalCaseId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(x => x.GrossCost);
             e.Ignore(x => x.TotalCost);
             e.Ignore(x => x.AmountPaid);
             e.Ignore(x => x.Balance);

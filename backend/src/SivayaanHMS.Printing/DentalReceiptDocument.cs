@@ -40,6 +40,11 @@ public static class DentalReceiptDocument
         doc.Add(Rule());
 
         var totals = NewTable(3, 0.2, 1.2);
+        if (dentalCase.Concession > 0)
+        {
+            totals.Rows.Add(TotalRow("Case cost", dentalCase.GrossCost.ToString("0.00")));
+            totals.Rows.Add(TotalRow(ConcessionLabel(dentalCase.ConcessionReason), $"-{dentalCase.Concession:0.00}"));
+        }
         totals.Rows.Add(TotalRow("Case total", dentalCase.TotalCost.ToString("0.00")));
         totals.Rows.Add(TotalRow("Paid to date", dentalCase.AmountPaid.ToString("0.00")));
         doc.Add(totals);

@@ -58,6 +58,43 @@ public static class GstCalculator
         return new LineAmounts(gross, discount, net, taxable, gst, gst - half, half);
     }
 
+    /// <summary>A line with its discount given in rupees rather than percent - a bill's
+    /// concession spread over its lines (<see cref="Spread"/>). GST comes out of what is left.</summary>
+    public static LineAmounts LineWithDiscount(decimal mrp, int unitsPerPack, int quantity, decimal discount, decimal gstRate)
+    {
+        var gross = PackMath.Gross(mrp, unitsPerPack, quantity);
+        discount = Math.Clamp(R(discount), 0, gross);
+        var net = gross - discount;
+
+        var taxable = R(net * 100m / (100m + gstRate));
+        var gst = net - taxable;
+        var half = R(gst / 2m);
+
+        return new LineAmounts(gross, discount, net, taxable, gst, gst - half, half);
+    }
+
+    /// <summary>
+    /// A bill-level concession shared over the lines in proportion to each line's value,
+    /// to the paisa: the last line takes whatever rounding leaves, so the shares add up to
+    /// the concession exactly and the printed concession is the one that was given.
+    /// </summary>
+    public static IReadOnlyList<decimal> Spread(decimal concession, IReadOnlyList<decimal> grossByLine)
+    {
+        var total = grossByLine.Sum();
+        var shares = new decimal[grossByLine.Count];
+        if (concession <= 0 || total <= 0) return shares;
+
+        var given = 0m;
+        for (var i = 0; i < shares.Length; i++)
+        {
+            shares[i] = i == shares.Length - 1
+                ? concession - given
+                : R(concession * grossByLine[i] / total);
+            given += shares[i];
+        }
+        return shares;
+    }
+
     public static BillAmounts Bill(IEnumerable<LineAmounts> lines)
     {
         decimal gross = 0, discount = 0, taxable = 0, cgst = 0, sgst = 0, net = 0;

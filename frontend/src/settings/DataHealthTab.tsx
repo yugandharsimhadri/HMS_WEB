@@ -111,7 +111,7 @@ export function DataHealthTab() {
           {repairable.length > 0 && (
             <>
               <h3 className="sub-heading">Can be repaired here</h3>
-              <table>
+              <table className="rc-6">
                 <thead>
                   <tr>
                     <th></th><th>Medicine</th><th>Problem</th>

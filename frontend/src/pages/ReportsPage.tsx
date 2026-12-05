@@ -44,6 +44,8 @@ const TABS: Tab[] = [
   // Money in, from every module, grouped by how it was paid — the till and
   // the bank statement are checked against this one.
   { id: 'collections', label: 'Collections', kind: 'Collections' },
+  // Every concession given, on every kind of bill, with why and by whom.
+  { id: 'concessions', label: 'Concessions', kind: 'Concessions' },
   // Last, and with no export of its own — the desktop's tenth tab.
   { id: 'diagnostics', label: 'Diagnostics', kind: 'None', path: '/api/reports/diagnostics' },
 ];
@@ -64,7 +66,7 @@ const IP_KINDS: ReportKind[] = ['IpCensus', 'IpRegister', 'IpBills', 'IpDues', '
  * the dues are about now and take no dates. */
 const RANGE_KINDS: ReportKind[] = [
   'DayBook', 'GstSummary', 'OpdRegister', 'ScheduleH1', 'Collections', 'OpdByDoctor',
-  'IpRegister', 'IpBills', 'BedOccupancy',
+  'IpRegister', 'IpBills', 'BedOccupancy', 'Concessions',
 ];
 
 const EXPIRING_DAY_OPTIONS = [30, 60, 90, 180];
@@ -490,15 +492,15 @@ export function ReportsPage() {
           <section className="card">
             <h2>Diagnostic bills</h2>
             <table>
-              <thead><tr><th>TIME</th><th>BILL NO</th><th>PATIENT</th><th style={{ textAlign: 'right' }}>TESTS</th><th style={{ textAlign: 'right' }}>AMOUNT</th><th>STATUS</th><th></th></tr></thead>
+              <thead><tr><th>TIME</th><th>BILL NO</th><th>PATIENT</th><th className="num">TESTS</th><th className="num">AMOUNT</th><th>STATUS</th><th></th></tr></thead>
               <tbody>
                 {diagnostics.todaysBills.map((b) => (
                   <tr key={b.id}>
                     <td className="cell-muted">{timeOf(b.billDate)}</td>
                     <td className="cell-name">{b.billNo}</td>
                     <td>{b.patientName}</td>
-                    <td style={{ textAlign: 'right' }}>{b.tests}</td>
-                    <td className="cell-amount" style={{ textAlign: 'right' }}>{formatCell(b.finalAmount, 'Number')}</td>
+                    <td className="num">{b.tests}</td>
+                    <td className="cell-amount num">{formatCell(b.finalAmount, 'Number')}</td>
                     <td><span className="badge">{b.status}</span></td>
                     <td className="row-actions">
                       <button
@@ -520,13 +522,13 @@ export function ReportsPage() {
             <section className="card">
               <h2>Revenue by day</h2>
               <table>
-                <thead><tr><th>DATE</th><th style={{ textAlign: 'right' }}>BILLS</th><th style={{ textAlign: 'right' }}>REVENUE</th></tr></thead>
+                <thead><tr><th>DATE</th><th className="num">BILLS</th><th className="num">REVENUE</th></tr></thead>
                 <tbody>
                   {diagnostics.revenue.map((r) => (
                     <tr key={r.day}>
                       <td className="cell-muted">{dateOf(r.day)}</td>
-                      <td style={{ textAlign: 'right' }}>{r.bills}</td>
-                      <td className="cell-amount" style={{ textAlign: 'right' }}>{formatCell(r.amount, 'Number')}</td>
+                      <td className="num">{r.bills}</td>
+                      <td className="cell-amount num">{formatCell(r.amount, 'Number')}</td>
                     </tr>
                   ))}
                   {diagnostics.revenue.length === 0 && <tr><td colSpan={3}>Nothing in this range.</td></tr>}
@@ -537,13 +539,13 @@ export function ReportsPage() {
             <section className="card">
               <h2>Most ordered tests</h2>
               <table>
-                <thead><tr><th>TEST</th><th style={{ textAlign: 'right' }}>TIMES ORDERED</th><th style={{ textAlign: 'right' }}>REVENUE</th></tr></thead>
+                <thead><tr><th>TEST</th><th className="num">TIMES ORDERED</th><th className="num">REVENUE</th></tr></thead>
                 <tbody>
                   {diagnostics.topTests.map((t) => (
                     <tr key={t.test}>
                       <td className="cell-name">{t.test}</td>
-                      <td style={{ textAlign: 'right' }}>{t.times}</td>
-                      <td className="cell-amount" style={{ textAlign: 'right' }}>{formatCell(t.amount, 'Number')}</td>
+                      <td className="num">{t.times}</td>
+                      <td className="cell-amount num">{formatCell(t.amount, 'Number')}</td>
                     </tr>
                   ))}
                   {diagnostics.topTests.length === 0 && <tr><td colSpan={3}>Nothing in this range.</td></tr>}

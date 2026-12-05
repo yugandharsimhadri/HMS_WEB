@@ -165,7 +165,7 @@ export function ImportBillDialog({ onClose, onImported }: Props) {
               )}
 
               <h3 className="sub-heading">What would be received</h3>
-              <table>
+              <table className="rc-5 rc-6 rc-7 rc-8">
                 <thead>
                   <tr>
                     <th>Medicine</th><th>Pack</th><th>Batch</th><th>Expiry</th>

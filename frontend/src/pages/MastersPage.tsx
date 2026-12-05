@@ -281,7 +281,7 @@ export function MastersPage() {
                 </button>
               ))}
             </div>
-            <table>
+            <table className="rc-3">
               <thead><tr><th>Procedure</th><th>Category</th><th>Price</th><th></th></tr></thead>
               <tbody>
                 {procedures.map((p) => (
@@ -303,7 +303,7 @@ export function MastersPage() {
         )}
 
         {tab === 'dental-packages' && (
-          <table>
+          <table className="rc-3">
             <thead><tr><th>Package</th><th>Description</th><th>Price</th><th></th></tr></thead>
             <tbody>
               {dentalPackages.map((p) => (
@@ -374,7 +374,7 @@ export function MastersPage() {
         )}
 
         {tab === 'lab-reports' && (
-          <table>
+          <table className="rc-3">
             <thead><tr><th>Report</th><th>Category</th><th>Price</th><th>Order</th><th></th></tr></thead>
             <tbody>
               {labReports.map((r) => (
@@ -392,7 +392,7 @@ export function MastersPage() {
         )}
 
         {tab === 'lab-packages' && (
-          <table>
+          <table className="rc-2">
             <thead><tr><th>Package</th><th>Price</th><th>Consultation</th><th></th></tr></thead>
             <tbody>
               {labPackages.map((p) => (

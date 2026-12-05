@@ -7,7 +7,8 @@ using SivayaanHMS.Data;
 namespace SivayaanHMS.Api.Controllers;
 
 public record BookVisitRequest(Guid PatientId, Guid DoctorId, DateTime ScheduledOn, string? Complaint, decimal Fee);
-public record CollectFeeRequest(PaymentMode Mode, decimal? Amount, string? TransactionNo);
+public record CollectFeeRequest(PaymentMode Mode, decimal? Amount, string? TransactionNo,
+    decimal Concession = 0, string? ConcessionReason = null);
 public record SetStatusRequest(VisitStatus Status);
 
 /// <summary>The paid visit that still covers a patient with a doctor — what the
@@ -37,7 +38,8 @@ public record SaveConsultationRequest(
     decimal Fee, DateTime? FollowUpOn,
     List<PrescriptionLineRequest> Prescription,
     List<DiagnosticRequestLine> DiagnosticRequests,
-    bool Complete);
+    bool Complete,
+    string? CaseNotes = null);
 
 /// <summary>The OPD queue: today's visits, booking, status changes and fee
 /// collection. The consultation itself (SaveConsultationAsync) is deferred
@@ -140,7 +142,8 @@ public class VisitsController(OpdService opd) : ControllerBase
     {
         try
         {
-            var visit = await opd.CollectFeeAsync(id, request.Mode, request.Amount, request.TransactionNo);
+            var concession = await this.ConcessionAsync(ConcessionBill.Opd, request.Concession, request.ConcessionReason);
+            var visit = await opd.CollectFeeAsync(id, request.Mode, request.Amount, request.TransactionNo, concession);
             return visit is null ? NotFound() : Ok(visit);
         }
         catch (InvalidOperationException ex)
@@ -161,6 +164,7 @@ public class VisitsController(OpdService opd) : ControllerBase
         visit.Complaint = Trim(request.Complaint);
         visit.Diagnosis = Trim(request.Diagnosis);
         visit.Notes = Trim(request.Notes);
+        visit.CaseNotes = Trim(request.CaseNotes);
         visit.WeightKg = request.WeightKg;
         visit.BloodPressure = Trim(request.BloodPressure);
         visit.TemperatureF = request.TemperatureF;

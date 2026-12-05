@@ -16,7 +16,8 @@ public record SaleHeaderRequest(
     Guid? PatientId, Guid? VisitId, string CustomerName, string? DoctorName,
     PaymentMode PaymentMode, string? TransactionNo, bool IsTaxInvoice, bool ChargeToIp = false);
 
-public record SaveSaleRequest(SaleHeaderRequest Sale, List<SaleLine> Lines);
+/// <param name="Concession">Rupees off the bill, with a reason; spread over the lines by the server.</param>
+public record SaveSaleRequest(SaleHeaderRequest Sale, List<SaleLine> Lines, decimal Concession = 0, string? ConcessionReason = null);
 
 /// <summary>
 /// What the medicine editor may set — the catalogue fields and nothing else.
@@ -180,7 +181,8 @@ public class PharmacyController(
                 sale.AdmissionId = await IpLink.ResolveAsync(db, settings, header.PatientId, header.ChargeToIp);
             if (sale.AdmissionId is not null) sale.TransactionNo = null;
 
-            return Ok(await pharmacy.SaveSaleAsync(sale, request.Lines));
+            var concession = await this.ConcessionAsync(ConcessionBill.Pharmacy, request.Concession, request.ConcessionReason);
+            return Ok(await pharmacy.SaveSaleAsync(sale, request.Lines, concession));
         }
         catch (InvalidOperationException ex)
         {

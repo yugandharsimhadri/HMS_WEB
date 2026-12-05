@@ -93,12 +93,14 @@ public static class FeeReceiptDocument
             : visit.IsPackageConsultation ? $"{particulars} (package: {packageBill?.PackageName ?? "package"})"
             : particulars,
             "", visit.Fee.ToString("0.00")));
+        if (visit.FeeConcession > 0)
+            lines.Rows.Add(Row(false, SizeDelta, ConcessionLabel(visit.FeeConcessionReason), "", $"-{visit.FeeConcession:0.00}"));
         doc.Add(lines);
 
         doc.Add(Rule());
 
         // Nil on a review, and said out loud rather than left blank.
-        doc.Add(Text($"RECEIVED   ₹{visit.Fee:0.00}", 13 + SizeDelta, Weight.Bold, align: Align.Right, topMargin: 1, role: SizeRole.Totals));
+        doc.Add(Text($"RECEIVED   ₹{visit.FeeNet:0.00}", 13 + SizeDelta, Weight.Bold, align: Align.Right, topMargin: 1, role: SizeRole.Totals));
 
         if (visit.IsReview)
         {
@@ -120,7 +122,7 @@ public static class FeeReceiptDocument
                          8 + SizeDelta, brush: Muted, align: Align.Right, role: SizeRole.Contact));
         }
 
-        doc.Add(Text(AmountInWords.Convert(visit.Fee), 8 + SizeDelta, brush: Muted,
+        doc.Add(Text(AmountInWords.Convert(visit.FeeNet), 8 + SizeDelta, brush: Muted,
                      align: Align.Right, topMargin: 4, role: SizeRole.Contact));
 
         // Says the date, not a number of days to count. This is the line the

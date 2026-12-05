@@ -70,6 +70,10 @@ public static class PrescriptionDocument
         if (!string.IsNullOrWhiteSpace(visit.Diagnosis))
             doc.Add(LabelValueText("Diagnosis", visit.Diagnosis, 8.5 + SizeDelta, role: SizeRole.Body));
 
+        // The doctor's case notes, under the diagnosis: examination and impressions.
+        if (!string.IsNullOrWhiteSpace(visit.CaseNotes))
+            doc.Add(LabelValueText("Case notes", visit.CaseNotes.Trim(), 8.5 + SizeDelta, topMargin: 2, role: SizeRole.Body));
+
         doc.Add(Text("Rx", 15 + SizeDelta, Weight.Bold, topMargin: 6, bottomMargin: 1));
 
         if (visit.Prescription.Count > 0)

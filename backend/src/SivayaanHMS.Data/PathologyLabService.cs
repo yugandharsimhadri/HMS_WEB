@@ -316,7 +316,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
     // ── Orders (billing) ───────────────────────────────────────────────────
 
-    public async Task<LabOrder> SaveOrderAsync(LabOrder order, IReadOnlyList<LabOrderLine> lines)
+    /// <param name="concession">The counter's concession, checked against the limit in Settings.
+    /// Null keeps whatever the order carries unchecked - for callers inside the server only.</param>
+    public async Task<LabOrder> SaveOrderAsync(LabOrder order, IReadOnlyList<LabOrderLine> lines, ConcessionGrant? concession = null)
     {
         if (lines.Count == 0) throw new InvalidOperationException("Add at least one report to the order.");
 
@@ -328,6 +330,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             : await db.LabOrders.AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results).FirstOrDefaultAsync(o => o.Id == order.Id);
 
         LabOrder entity;
+        var keptConcession = existing is null ? null
+            : new ApprovedConcession(existing.Concession, existing.ConcessionReason, existing.ConcessionBy);
+        var keptPackageDiscount = existing?.Discount ?? 0;
 
         // The package's consultation, copied when the package goes on the order
         // and kept as sold after that. Once a visit has used it, the package
@@ -369,7 +374,6 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             entity.ReceivedOn = order.ReceivedOn;
             entity.PaymentMode = order.PaymentMode;
             entity.TransactionNo = order.TransactionNo;
-            entity.Discount = order.Discount;
             entity.Remarks = order.Remarks;
             entity.AdmissionId = order.AdmissionId;
 
@@ -398,7 +402,34 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         }
 
         entity.TotalAmount = total;
-        entity.FinalAmount = Math.Max(0, total - entity.Discount);
+
+        if (concession is not null)
+        {
+            // The package discount is worked out here, never taken from the counter: it is the
+            // package's reports at their own prices less the package price. Kept as sold while
+            // the package stays on the order. A concession is separate, and is what the limit caps.
+            if (entity.PackageId is null)
+                entity.Discount = 0;
+            else if (package is not null)
+            {
+                var packageReports = await db.LabPackageReports.AsNoTracking()
+                    .Where(r => r.PackageId == package.Id).Select(r => r.ReportId).ToListAsync();
+                var listed = lines.Where(l => l.ReportId is { } id && packageReports.Contains(id)).Sum(l => l.Price);
+                entity.Discount = Math.Max(0, listed - package.PackagePrice);
+            }
+            else
+                entity.Discount = keptPackageDiscount;
+            entity.Discount = Math.Min(entity.Discount, total);
+
+            var approved = ConcessionRules.Check(concession, total - entity.Discount, keptConcession);
+            entity.Concession = approved.Amount;
+            entity.ConcessionReason = approved.Reason;
+            entity.ConcessionBy = approved.By;
+        }
+        else if (existing is not null)
+            entity.Discount = order.Discount;
+
+        entity.FinalAmount = Math.Max(0, total - entity.Discount - entity.Concession);
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();

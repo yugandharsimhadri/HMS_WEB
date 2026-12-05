@@ -141,8 +141,15 @@
   --row-pad-y: 7px;
   --row-pad-x: 12px;
   --ctl-h: 32px;
-  --fs-base: 13.5px;
-  --fs-table: 13px;
+  /* One type scale. Every font-size in this file is one of these, so the
+     whole app reads as one product and the density switch moves all of it. */
+  --fs-xs: 12px;     /* badges, key caps, small meta */
+  --fs-sm: 13px;     /* labels, hints, table headers */
+  --fs-base: 14px;   /* body, fields, buttons */
+  --fs-table: 14px;  /* table cells */
+  --fs-md: 15px;     /* card titles, totals */
+  --fs-lg: 20px;     /* page titles */
+  --fs-xl: 26px;     /* dashboard figures */
   --gap: 14px;
 
   --speed: 130ms;
@@ -156,8 +163,13 @@
   --row-pad-y: 11px;
   --row-pad-x: 14px;
   --ctl-h: 36px;
-  --fs-base: 14.5px;
-  --fs-table: 14px;
+  --fs-xs: 12.5px;
+  --fs-sm: 13.5px;
+  --fs-base: 15px;
+  --fs-table: 15px;
+  --fs-md: 16.5px;
+  --fs-lg: 22px;
+  --fs-xl: 28px;
   --gap: 18px;
 }
 
@@ -262,17 +274,21 @@ body {
 }
 
 h1 {
-  font-size: 19px;
+  font-size: var(--fs-lg);
   font-weight: 650;
   letter-spacing: -0.019em;
   margin: 0;
   color: var(--c-text);
 }
 
+/* Sub-headings inside a card: one step below the card title, never the browser's 1.17em. */
+h3 { font-size: var(--fs-base); font-weight: 650; margin: 14px 0 6px; color: var(--c-text); }
+h4 { font-size: var(--fs-sm); font-weight: 650; margin: 10px 0 4px; color: var(--c-text-2); }
+
 h2 {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  letter-spacing: -0.005em;
   margin: 0 0 12px;
   color: var(--c-text);
 }
@@ -358,7 +374,7 @@ input::placeholder, textarea::placeholder { color: var(--c-text-3); }
 input.full { width: 100%; }
 select.field-missing { border-color: var(--c-crit); background: var(--c-crit-weak); }
 
-label { font-size: 12.5px; font-weight: 500; color: var(--c-text-2); }
+label { font-size: var(--fs-sm); font-weight: 500; color: var(--c-text-2); }
 
 /* Tables carry the product. Figures are tabular so columns of money and
    tokens line up on the decimal instead of shimmering as they refresh. */
@@ -372,10 +388,10 @@ table {
 th {
   text-align: left;
   font-weight: 600;
-  font-size: 10.5px;
-  letter-spacing: 0.07em;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--c-text-3);
+  color: var(--c-text-2);
   padding: 8px var(--row-pad-x);
   background: var(--c-surface-2);
   border-bottom: 1px solid var(--c-line);
@@ -444,7 +460,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   display: grid;
   place-items: center;
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--fs-md);
   letter-spacing: -0.02em;
   margin-bottom: 12px;
   flex: none;
@@ -506,7 +522,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   transform: translateY(-50%) translateX(-4px);
   background: var(--c-text);
   color: var(--c-canvas);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   padding: 4px 8px;
   border-radius: var(--r-sm);
@@ -592,7 +608,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 
 .topbar-clinic {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-base);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -602,7 +618,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .topbar-clinic small {
   display: block;
   font-weight: 400;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--c-text-3);
   letter-spacing: 0;
 }
@@ -616,7 +632,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border-radius: var(--r-sm);
   background: var(--c-surface-2);
   color: var(--c-text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 400;
   display: flex;
   align-items: center;
@@ -644,7 +660,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
    same shortcut always looks the same wherever it is mentioned. */
 .kbd {
   font-family: var(--font-num);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1;
   padding: 3px 5px;
@@ -693,7 +709,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border-bottom: 1px solid var(--c-line);
   border-radius: 0;
   padding: 0 16px;
-  font-size: 15px;
+  font-size: var(--fs-md);
   background: transparent;
 }
 .cmdk-input:focus { box-shadow: none; border-color: var(--c-line); }
@@ -701,7 +717,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .cmdk-list { overflow-y: auto; padding: 6px; }
 
 .cmdk-group {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -716,22 +732,22 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   padding: 8px 10px;
   border-radius: var(--r-sm);
   cursor: pointer;
-  font-size: 13.5px;
+  font-size: var(--fs-base);
   color: var(--c-text);
 }
-.cmdk-item .cmdk-sub { color: var(--c-text-3); font-size: 12px; }
+.cmdk-item .cmdk-sub { color: var(--c-text-3); font-size: var(--fs-sm); }
 .cmdk-item .kbd { margin-left: auto; }
 .cmdk-item[aria-selected='true'] { background: var(--c-accent-weak); color: var(--c-accent); }
 .cmdk-item[aria-selected='true'] .cmdk-sub { color: var(--c-accent); opacity: 0.8; }
 
-.cmdk-empty { padding: 26px 16px; text-align: center; color: var(--c-text-3); font-size: 13px; }
+.cmdk-empty { padding: 26px 16px; text-align: center; color: var(--c-text-3); font-size: var(--fs-base); }
 
 .cmdk-foot {
   border-top: 1px solid var(--c-line);
   padding: 7px 12px;
   display: flex;
   gap: 14px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--c-text-3);
   background: var(--c-surface-2);
 }
@@ -739,9 +755,9 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 
 /* The shortcut sheet, opened with ? — the discoverability half of a
    keyboard-first interface. Shortcuts nobody can find are not features. */
-.sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 22px; }
+.sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 22px; }
 .sheet h4 {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -749,14 +765,14 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   margin: 0 0 9px;
 }
 .sheet dl { margin: 0; display: grid; gap: 7px; }
-.sheet .sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.sheet .sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--fs-base); }
 .sheet .sheet-row span:first-child { color: var(--c-text-2); }
 
 /* --------------------------------------------------------- 5. page furniture */
 
 .page {
   padding: 18px 20px 28px;
-  max-width: 1180px;
+  max-width: 1360px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -777,8 +793,10 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .page-head .inline-form { flex-wrap: wrap; }
 
 .inline-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* The field a row of controls is about - a search - takes the room. */
+.inline-form > .search-wide, .inline-form > input:first-child:not([type]) { flex: 1 1 260px; min-width: 200px; max-width: 460px; }
 
-.hint { font-size: 12.5px; color: var(--c-text-3); margin: 0; }
+.hint { font-size: var(--fs-sm); color: var(--c-text-3); margin: 0; }
 .hint.warn { color: var(--c-warn); }
 
 /* Why a booking is free — the OPD validity window. Must stand out from the
@@ -798,7 +816,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 500;
 }
 
@@ -808,7 +826,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 500;
   margin: 0;
 }
@@ -834,7 +852,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   padding: 12px 13px;
 }
 
-.sub-heading { font-size: 12px; font-weight: 600; color: var(--c-text-2); margin: 16px 0 8px; }
+.sub-heading { font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); margin: 16px 0 8px; }
 .sub-heading:first-of-type { margin-top: 0; }
 
 .tabs {
@@ -853,7 +871,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border-radius: 0;
   background: transparent;
   color: var(--c-text-3);
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 500;
   box-shadow: none;
   margin-bottom: -1px;
@@ -864,7 +882,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 /* Count chip inside a filter tab. */
 .tab .tab-count {
   font-family: var(--font-num);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   margin-left: 6px;
   padding: 1px 5px;
   border-radius: 999px;
@@ -877,7 +895,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .row-actions button {
   height: 26px;
   padding: 0 9px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   box-shadow: none;
 }
@@ -886,7 +904,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
@@ -903,7 +921,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
   color: var(--c-text-2);
@@ -930,7 +948,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   background: var(--c-surface-3);
   border-radius: 999px;
   padding: 3px 5px 3px 11px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .chips li.plain { padding: 3px 11px; }
 .chips li button {
@@ -942,7 +960,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   background: transparent;
   color: var(--c-text-3);
   box-shadow: none;
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .chips li button:hover { background: var(--c-crit-weak); color: var(--c-crit); }
 
@@ -957,7 +975,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border-radius: 999px;
   height: var(--ctl-h);
   padding: 0 13px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   box-shadow: none;
 }
@@ -1009,12 +1027,14 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   border-bottom: 1px solid var(--c-line);
   flex: none;
 }
-.overlay-head h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.overlay-head h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; letter-spacing: -0.01em; }
 
 .overlay-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
-.overlay-body h3 { font-size: 12.5px; font-weight: 600; color: var(--c-text-2); margin: 0; }
+.overlay-body h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); margin: 0; }
 .overlay-body section { display: flex; flex-direction: column; gap: 9px; }
 .overlay-body label { display: flex; flex-direction: column; gap: 5px; }
+/* A switch inside a dialog stays a switch: box and words on one line. */
+.overlay-body label.checkbox-label { flex-direction: row; align-items: center; gap: 8px; }
 .overlay-body .inline-form { gap: 8px; }
 
 .overlay-actions {
@@ -1033,7 +1053,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .queue-columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: start; }
 .queue-column h2 { display: flex; align-items: center; gap: 8px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(268px, 100%), 1fr)); gap: 10px; }
 
 .tile {
   background: var(--c-surface);
@@ -1050,12 +1070,13 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 
 .tile-head { display: flex; align-items: flex-start; gap: 10px; }
 .tile-head > div { flex: 1; min-width: 0; }
-.tile-head strong { font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; }
+.tile-head > .badge { flex: none; white-space: nowrap; }
+.tile-head strong { font-size: var(--fs-base); font-weight: 600; letter-spacing: -0.01em; }
 .tile .row-actions { margin-top: auto; }
 
 .token {
   font-family: var(--font-num);
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 600;
   min-width: 30px;
   height: 26px;
@@ -1076,7 +1097,7 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 }
 
 /* Dashboard */
-.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: var(--gap); }
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(178px, 100%), 1fr)); gap: var(--gap); }
 
 .kpi {
   background: var(--c-surface);
@@ -1095,19 +1116,19 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 button.kpi { cursor: pointer; }
 button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); box-shadow: var(--shadow-2); }
 
-.kpi-label { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-3); }
-.kpi-value { font-size: 25px; font-weight: 650; letter-spacing: -0.028em; line-height: 1.15; color: var(--c-text); }
-.kpi-delta { font-size: 12px; font-weight: 500; color: var(--c-text-3); }
+.kpi-label { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-3); }
+.kpi-value { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.028em; line-height: 1.15; color: var(--c-text); }
+.kpi-delta { font-size: var(--fs-sm); font-weight: 500; color: var(--c-text-3); overflow-wrap: anywhere; }
 .kpi-delta.up { color: var(--c-ok); }
 .kpi-delta.down { color: var(--c-crit); }
 
 .donut-row { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
 .donut-legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
-.donut-legend li { display: flex; align-items: center; gap: 9px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.donut-legend li { display: flex; align-items: center; gap: 9px; font-size: var(--fs-base); font-variant-numeric: tabular-nums; }
 .donut-legend .swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
 
 .growth-chart svg { width: 100%; height: auto; display: block; }
-.growth-chart-axes { font-size: 10px; fill: var(--c-text-3); }
+.growth-chart-axes { font-size: var(--fs-xs); fill: var(--c-text-3); }
 
 /* Auth */
 .auth-page {
@@ -1129,10 +1150,10 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
   flex-direction: column;
   gap: 13px;
 }
-.auth-card h1 { font-size: 21px; text-align: center; margin-bottom: 2px; }
+.auth-card h1 { font-size: var(--fs-lg); text-align: center; margin-bottom: 2px; }
 .auth-card label { display: flex; flex-direction: column; gap: 5px; }
-.auth-subtitle { text-align: center; color: var(--c-text-3); font-size: 13px; margin: 0 0 4px; }
-.auth-footer { text-align: center; font-size: 12.5px; color: var(--c-text-3); margin: 4px 0 0; }
+.auth-subtitle { text-align: center; color: var(--c-text-3); font-size: var(--fs-base); margin: 0 0 4px; }
+.auth-footer { text-align: center; font-size: var(--fs-sm); color: var(--c-text-3); margin: 4px 0 0; }
 
 .issued-password {
   background: var(--c-surface-2);
@@ -1143,7 +1164,7 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
 }
 .issued-value {
   font-family: var(--font-num);
-  font-size: 17px;
+  font-size: var(--fs-md);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--c-text);
@@ -1156,6 +1177,20 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
 .settings-form label { display: flex; flex-direction: column; gap: 5px; }
 .settings-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .settings-row label { flex: 1; min-width: 190px; }
+/* A caption beside its field (a bare <label> followed by the control, as on the
+   counters' payment sections): caption in a fixed column, field right next to
+   it, so the eye does not cross the screen between the two. */
+.settings-row > label:first-child:not(:has(input, select, textarea)) {
+  flex: 0 0 150px; min-width: 150px; flex-direction: row; align-items: center; color: var(--c-text-2);
+}
+.settings-row > label:first-child:not(:has(input, select, textarea)) ~ input,
+.settings-row > label:first-child:not(:has(input, select, textarea)) ~ select,
+.settings-row > label:first-child:not(:has(input, select, textarea)) ~ textarea { flex: 1 1 240px; max-width: 420px; }
+.settings-row > label:first-child:not(:has(input, select, textarea)) ~ .hint { flex-basis: 100%; padding-left: 162px; }
+@media (max-width: 640px) {
+  .settings-row > label:first-child:not(:has(input, select, textarea)) { flex-basis: 100%; }
+  .settings-row > label:first-child:not(:has(input, select, textarea)) ~ .hint { padding-left: 0; }
+}
 .settings-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .checkbox-label {
@@ -1163,7 +1198,7 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-base);
   color: var(--c-text);
   cursor: pointer;
 }
@@ -1275,7 +1310,7 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
   justify-content: flex-start;
   text-align: left;
   font-weight: 400;
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .picker-results li button:hover { background: var(--c-accent-weak); color: var(--c-accent); border: 0; }
 
@@ -1304,7 +1339,7 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
   justify-content: flex-start;
   text-align: left;
   font-weight: 400;
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .pick-list li button:hover { background: var(--c-surface-3); border: 0; }
 
@@ -1335,21 +1370,23 @@ button.pick.selected { background: var(--c-accent-weak); color: var(--c-accent);
   border-radius: var(--r-md);
   padding: 11px 12px;
 }
-.counter-selected h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+.counter-selected h3 { margin: 0 0 4px; font-size: var(--fs-base); font-weight: 600; }
 
 .rx-entry { display: flex; flex-direction: column; gap: 8px; }
 .rx-entry .inline-form { gap: 7px; }
 .rx-entry select { min-width: 108px; }
 
 /* Money */
-.totals { display: flex; flex-direction: column; gap: 5px; margin-left: auto; min-width: 232px; }
-.totals > div { display: flex; justify-content: space-between; gap: 20px; font-size: 13px; }
+/* The money box under a bill: right-hand, only as wide as it needs, so each
+   label stays next to its figure on a wide screen. */
+.totals { display: flex; flex-direction: column; gap: 6px; margin-left: auto; align-self: flex-end; width: fit-content; min-width: 280px; max-width: 100%; }
+.totals > div { display: flex; justify-content: space-between; gap: 20px; font-size: var(--fs-base); }
 .totals > div > span:first-child { color: var(--c-text-3); }
 .totals .net {
   border-top: 1px solid var(--c-line);
   margin-top: 4px;
   padding-top: 7px;
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: 650;
   letter-spacing: -0.02em;
 }
@@ -1378,7 +1415,7 @@ button.pick.selected { background: var(--c-accent-weak); color: var(--c-accent);
   align-items: center;
   gap: 6px 16px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--c-text-3);
 }
 .shortcut-hints > span { display: inline-flex; align-items: center; gap: 5px; }
@@ -1452,14 +1489,14 @@ button.pick.selected { background: var(--c-accent-weak); color: var(--c-accent);
 
 .settings-block > .field-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 
 /* auto-fill means it collapses to a single column on a narrow screen
    without needing a media query. */
 .size-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
   gap: 8px 20px;
 }
 
@@ -1471,7 +1508,7 @@ button.pick.selected { background: var(--c-accent-weak); color: var(--c-accent);
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 
 /* The name takes the slack, which lines every box up on the right - the
@@ -1485,7 +1522,7 @@ button.pick.selected { background: var(--c-accent-weak); color: var(--c-accent);
 
 .size-unit {
   color: var(--c-text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .settings-block > button.pill { align-self: flex-start; }
@@ -1515,14 +1552,14 @@ button.pick.selected { background: var(--c-accent-weak); color: var(--c-accent);
   gap: 12px;
 }
 
-.crash-card h1 { margin: 0; font-size: 20px; }
+.crash-card h1 { margin: 0; font-size: var(--fs-lg); }
 .crash-card p { margin: 0; color: var(--c-text-2); }
 
 /* The message is for whoever is being asked "what does it say?" over the
    phone, so it stays readable rather than being hidden behind a toggle. */
 .crash-detail {
   font-family: var(--font-num);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   background: var(--c-surface-2);
   border: 1px solid var(--c-line);
   border-radius: 8px;
@@ -1579,7 +1616,7 @@ td.cell-amount { font-weight: 600; }
   margin-top: 6px;
   padding: 10px 8px 2px;
   border-top: 1px solid var(--c-line-strong);
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
 }
 .report-totals-label { color: var(--c-text-3); }
@@ -1592,7 +1629,7 @@ td.cell-amount { font-weight: 600; }
 .badge.usage-signinginonly { background: var(--c-info-weak); color: var(--c-info); }
 .badge.usage-dormant { background: var(--c-warn-weak); color: var(--c-warn); }
 .badge.usage-notstarted { background: var(--c-crit-weak); color: var(--c-crit); }
-.usage-recent { font-size: 11px; font-weight: 600; color: var(--c-ok); }
+.usage-recent { font-size: var(--fs-xs); font-weight: 600; color: var(--c-ok); }
 .usage-note { margin: 10px 2px 0; }
 button.kpi.kpi-selected { border-color: var(--c-accent); box-shadow: var(--ring); }
 td.usage-clinic { min-width: 200px; }
@@ -1603,8 +1640,8 @@ td.usage-clinic { min-width: 200px; }
    only colour is state - free, occupied, cleaning, due, refund. */
 .ip-form { display: flex; flex-direction: column; gap: 14px; }
 .ip-form fieldset { border: 0; border-top: 1px solid var(--c-line); margin: 0; padding: 10px 0 0; min-width: 0; }
-.ip-form legend { padding: 0 8px 0 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-3); }
-.ip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; align-items: end; }
+.ip-form legend { padding: 0 8px 0 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-3); }
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px 14px; align-items: end; }
 .ip-grid > label, .ip-form > label, .ip-summary > label, .ip-add > label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ip-grid .ip-span { grid-column: span 2; }
 .ip-grid .checkbox-label, .ip-add .checkbox-label { flex-direction: row; align-items: center; gap: 8px; }
@@ -1619,29 +1656,29 @@ td.usage-clinic { min-width: 200px; }
 .ip-add.ip-editing { background: var(--c-surface-2); padding: 10px; border-radius: var(--r-md); }
 .ip-masters { display: flex; flex-direction: column; gap: var(--gap); }
 .ip-rules { border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
-.ip-rules legend { font-weight: 700; font-size: 12.5px; padding: 0 4px; }
+.ip-rules legend { font-weight: 700; font-size: var(--fs-sm); padding: 0 4px; }
 .ip-rules > label { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }
 .ip-rules > .checkbox-label { flex-direction: row; max-width: none; }
 
 /* Bed board */
 .ip-ward { display: flex; flex-direction: column; gap: 8px; }
-.ip-ward-title { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--c-text-3); margin: 6px 0 0; }
-.ip-beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ip-ward-title { font-size: var(--fs-sm); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--c-text-3); margin: 6px 0 0; }
+.ip-beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px; }
 .ip-bed {
   display: flex; flex-direction: column; gap: 2px; align-items: stretch; text-align: left;
   padding: 9px 11px; min-height: 92px; height: auto;
   background: var(--c-surface); border: 1px solid var(--c-line); border-left: 4px solid var(--c-line-strong);
-  border-radius: var(--r-md); font-size: 12.5px; color: var(--c-text);
+  border-radius: var(--r-md); font-size: var(--fs-sm); color: var(--c-text);
 }
 button.ip-bed { cursor: pointer; font-weight: 400; justify-content: flex-start; }
 button.ip-bed:hover { border-color: var(--c-accent); background: var(--c-surface); }
-.ip-bed-no { font-family: ui-monospace, Consolas, monospace; font-weight: 700; font-size: 13px; }
+.ip-bed-no { font-family: ui-monospace, Consolas, monospace; font-weight: 700; font-size: var(--fs-base); }
 .ip-bed-who { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ip-bed-meta { color: var(--c-text-3); font-size: 11.5px; }
-.ip-bed-state { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.ip-bed-flag { align-self: flex-start; margin-top: 2px; font-size: 10.5px; font-weight: 700; color: var(--c-warn); background: var(--c-warn-weak); border-radius: 999px; padding: 1px 7px; }
+.ip-bed-meta { color: var(--c-text-3); font-size: var(--fs-xs); }
+.ip-bed-state { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.ip-bed-flag { align-self: flex-start; margin-top: 2px; font-size: var(--fs-xs); font-weight: 700; color: var(--c-warn); background: var(--c-warn-weak); border-radius: 999px; padding: 1px 7px; }
 .ip-bed-actions { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
-.ip-bed-actions button { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.ip-bed-actions button { height: 26px; padding: 0 9px; font-size: var(--fs-xs); }
 .ip-bed-occupied { border-left-color: var(--c-accent); }
 .ip-bed-available { border-left-color: var(--c-ok); }
 .ip-bed-available .ip-bed-state { color: var(--c-ok); }
@@ -1651,24 +1688,35 @@ button.ip-bed:hover { border-color: var(--c-accent); background: var(--c-surface
 .ip-bed-blocked .ip-bed-state { color: var(--c-text-3); text-transform: none; letter-spacing: 0; font-weight: 600; }
 
 /* The IP file */
-.ip-back { padding: 0; height: auto; margin-bottom: 2px; font-size: 12.5px; }
+.ip-back { padding: 0; height: auto; margin-bottom: 2px; font-size: var(--fs-sm); }
 .ip-strip, .ip-money {
   display: flex; flex-wrap: wrap; gap: 8px 26px; padding: 10px 14px;
   background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--r-lg);
 }
 .ip-strip > div, .ip-money > div { display: flex; flex-direction: column; min-width: 0; }
-.ip-strip small, .ip-money small { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-3); }
-.ip-strip b { font-size: 13.5px; font-weight: 600; }
+.ip-strip small, .ip-money small { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-3); }
+.ip-strip b { font-size: var(--fs-base); font-weight: 600; }
 .ip-money { background: var(--c-surface-2); }
-.ip-money b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ip-money b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .ip-due, .ip-due b { color: var(--c-crit); }
 .ip-credit, .ip-credit b { color: var(--c-ok); }
 .ip-status-admitted { background: var(--c-accent-weak); color: var(--c-accent); }
 .ip-status-discharged { background: var(--c-ok-weak); color: var(--c-ok); }
 .ip-status-cancelled { background: var(--c-surface-3); color: var(--c-text-3); }
-.ip-lines .ip-group td { background: var(--c-surface-2); font-weight: 700; font-size: 11.5px; letter-spacing: .03em; }
+.ip-lines .ip-group td { background: var(--c-surface-2); font-weight: 700; font-size: var(--fs-xs); letter-spacing: .03em; }
 .ip-lines tfoot td, .ip-totals .ip-total td { font-weight: 700; border-top: 1px solid var(--c-line-strong); }
-.ip-lines .num, .ip-totals .num, table .num { text-align: right; font-variant-numeric: tabular-nums; }
+/* rc-N on a table right-aligns column N, header and cells: money and counts line up. */
+table.rc-2 > * > tr > :nth-child(2),
+table.rc-3 > * > tr > :nth-child(3),
+table.rc-4 > * > tr > :nth-child(4),
+table.rc-5 > * > tr > :nth-child(5),
+table.rc-6 > * > tr > :nth-child(6),
+table.rc-7 > * > tr > :nth-child(7),
+table.rc-8 > * > tr > :nth-child(8),
+table.rc-9 > * > tr > :nth-child(9),
+table.rc-10 > * > tr > :nth-child(10) { text-align: right; font-variant-numeric: tabular-nums; }
+
+.ip-lines .num, .ip-totals .num, table .num, table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ip-x { width: 34px; text-align: right; }
 .ip-x button { height: 24px; padding: 0 8px; }
 .ip-totals { max-width: 460px; }
@@ -1688,7 +1736,7 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 
 @media (max-width: 640px) {
   .ip-grid .ip-span { grid-column: auto; }
-  .ip-money b { font-size: 16px; }
+  .ip-money b { font-size: var(--fs-md); }
 }
 
 /* From/To with presets - the dashboard and every report. */
@@ -1698,7 +1746,7 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 /* A counter bill that goes on the patient's IP bill instead of being paid here. */
 .ip-charge { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--c-accent); border-radius: 8px; background: var(--c-accent-weak); }
 .ip-charge .hint { margin: 0; }
-.ip-source { font-size: 11px; margin-left: 6px; }
+.ip-source { font-size: var(--fs-xs); margin-left: 6px; }
 
 /* Platform console: the solution-wide WhatsApp state above the clinic table. */
 .whatsapp-summary { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--c-accent); }
@@ -1725,11 +1773,11 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 .package-matches { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
 /* Gynecology: label-above-field grid, the pregnancy summary, checklist states. */
-.gyn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 14px; margin: 8px 0; }
+.gyn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 10px 14px; margin: 8px 0; }
 .gyn-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .gyn-field.wide { grid-column: span 2; }
 .gyn-field input, .gyn-field select { width: 100%; }
-.gyn-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0; }
+.gyn-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px; margin: 8px 0; }
 .gyn-summary > div { display: flex; flex-direction: column; gap: 2px; }
 .gyn-risks { display: flex; flex-wrap: wrap; gap: 6px; }
 .gyn-visit-form { border: 1px solid var(--c-line); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
@@ -1762,18 +1810,46 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 
 /* The doctor form's speciality picker: chosen ones as tags, every one as a chip. */
 .spec-field { display: flex; flex-direction: column; gap: 6px; }
-.spec-field-label { font-size: 13px; font-weight: 600; color: var(--c-text); }
+.spec-field-label { font-size: var(--fs-base); font-weight: 600; color: var(--c-text); }
 .spec-picker { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--c-line); border-radius: var(--r-md, 8px); padding: 10px; background: var(--c-surface); }
 .spec-selected { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; align-items: center; padding-bottom: 8px; border-bottom: 1px dashed var(--c-line); }
-.spec-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--c-accent); color: var(--c-accent-text); font-size: 13px; font-weight: 600; }
-.spec-tag-remove { border: 0; background: transparent; color: inherit; font-size: 16px; line-height: 1; width: 22px; height: 22px; border-radius: 999px; cursor: pointer; padding: 0; }
+.spec-tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--c-accent); color: var(--c-accent-text); font-size: var(--fs-base); font-weight: 600; }
+.spec-tag-remove { border: 0; background: transparent; color: inherit; font-size: var(--fs-md); line-height: 1; width: 22px; height: 22px; border-radius: 999px; cursor: pointer; padding: 0; }
 .spec-tag-remove:hover:not(:disabled) { background: rgba(255, 255, 255, 0.22); }
 .spec-tag-remove:disabled { opacity: 0.45; cursor: not-allowed; }
 .spec-search { width: 100%; }
 .spec-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 220px; overflow-y: auto; padding: 2px; }
-.spec-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px 4px 8px; border-radius: 999px; border: 1px solid var(--c-line-strong); background: var(--c-surface); color: var(--c-text); font-size: 13px; cursor: pointer; }
+.spec-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px 4px 8px; border-radius: 999px; border: 1px solid var(--c-line-strong); background: var(--c-surface); color: var(--c-text); font-size: var(--fs-base); cursor: pointer; }
 .spec-chip:hover { border-color: var(--c-accent); }
 .spec-chip:focus-visible { outline: none; box-shadow: var(--ring); }
 .spec-chip.on { background: var(--c-accent-weak); border-color: var(--c-accent); color: var(--c-accent); font-weight: 600; }
-.spec-chip-mark { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; border: 1px solid var(--c-line-strong); font-size: 12px; line-height: 1; color: var(--c-text-2); }
+.spec-chip-mark { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; border: 1px solid var(--c-line-strong); font-size: var(--fs-sm); line-height: 1; color: var(--c-text-2); }
 .spec-chip.on .spec-chip-mark { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-text); }
+
+/* Concession rows inside a bill's totals box: label left, field right, the limit under them. */
+.totals .concession-row { align-items: center; }
+.totals .concession-row input { width: 9rem; text-align: right; }
+.totals .concession-row input[aria-label="Concession reason"] { width: 12rem; text-align: left; }
+.totals .concession-hint { display: block; font-size: var(--fs-sm); color: var(--c-text-3); text-align: right; max-width: 22rem; margin-left: auto; }
+.totals .concession-hint.warn { color: var(--c-crit); font-weight: 600; }
+
+/* Settings > Features > Concession limits: one short percentage field per bill type. */
+.concession-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 10px 16px; }
+.concession-limits label { display: flex; flex-direction: column; gap: 4px; }
+.percent-input { display: flex; align-items: center; gap: 6px; }
+.percent-input input { width: 6rem; text-align: right; }
+
+/* Touch screens (a tablet at the desk): the compact in-row buttons grow to a
+   finger's size. A mouse keeps the dense rows. */
+@media (pointer: coarse) {
+  .row-actions button, .tile .row-actions button { height: 36px; min-width: 44px; }
+}
+
+/* The search box in the top bar shrinks with the screen instead of pushing the
+   theme and help icons off it; on a phone its key hint goes. */
+.omnibox { min-width: 0; overflow: hidden; }
+.omnibox > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; }
+@media (max-width: 640px) {
+  .omnibox .kbd { display: none; }
+  .topbar { gap: 8px; }
+}

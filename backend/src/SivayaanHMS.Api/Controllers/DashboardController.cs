@@ -200,7 +200,7 @@ public class DashboardController(
         rows.AddRange(todaysVisits
             .Where(v => v.FeePaid)
             .Select(v => new DashboardActivityRow(
-                v.FeePaidOn ?? v.ScheduledOn, v.FeeReceiptNo ?? "", v.Patient.Name, "OPD", v.Fee)));
+                v.FeePaidOn ?? v.ScheduledOn, v.FeeReceiptNo ?? "", v.Patient.Name, "OPD", v.FeeNet)));
 
         rows.AddRange(todaysSales
             .Where(s => s.Status == SaleStatus.Completed)

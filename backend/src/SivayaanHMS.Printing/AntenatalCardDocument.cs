@@ -63,6 +63,23 @@ public static class AntenatalCardDocument
         if (pregnancy.Visits.Count == 0)
             doc.Add(Text("No visits recorded yet.", 9, brush: Muted, topMargin: 4, role: SizeRole.Body));
 
+        // The doctor's case notes: each visit's notes in date order, then the background
+        // history and notes. A chart printed by a non-doctor carries none of these - they
+        // are removed from it before it gets here - so nothing confidential prints for them.
+        var visitNotes = pregnancy.Visits.Where(v => !string.IsNullOrWhiteSpace(v.Notes)).OrderBy(v => v.VisitedOn).ToList();
+        if (visitNotes.Count > 0 || !string.IsNullOrWhiteSpace(p?.PastHistory) || !string.IsNullOrWhiteSpace(p?.Notes))
+        {
+            doc.Add(Rule());
+            doc.Add(Text("Case notes", 10, Weight.Bold, role: SizeRole.Body));
+            foreach (var v in visitNotes)
+                doc.Add(LabelValueText($"{v.VisitedOn:dd/MM/yyyy}" + (v.GestationalAge is { } ga ? $" ({ga})" : ""),
+                    v.Notes!.Trim(), 8.5, topMargin: 2, role: SizeRole.Body));
+            if (!string.IsNullOrWhiteSpace(p?.PastHistory))
+                doc.Add(LabelValueText("Past history", p.PastHistory.Trim(), 8.5, topMargin: 4, role: SizeRole.Body));
+            if (!string.IsNullOrWhiteSpace(p?.Notes))
+                doc.Add(LabelValueText("Notes", p.Notes.Trim(), 8.5, topMargin: 2, role: SizeRole.Body));
+        }
+
         if (pregnancy.NextVisitOn is { } next)
             doc.Add(Text($"Next visit: {next:dd MMM yyyy}", 10, Weight.SemiBold, topMargin: 6, role: SizeRole.Body));
 

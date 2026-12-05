@@ -250,6 +250,8 @@ public class IpBill : BaseEntity
     public decimal Gst { get; set; }
     public decimal Discount { get; set; }
     public string? DiscountReason { get; set; }
+    /// <summary>Who gave the concession (<see cref="Discount"/>): the signed-in user.</summary>
+    public string? ConcessionBy { get; set; }
 
     /// <summary>Gross + GST − discount: what the hospital charged.</summary>
     public decimal Net { get; set; }

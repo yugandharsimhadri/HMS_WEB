@@ -136,7 +136,8 @@ public class InpatientController(InpatientService ip) : ControllerBase
 
     [HttpPost("admissions/{id:guid}/final-bill")]
     public Task<IActionResult> FinalBill(Guid id, FinalBillRequest r)
-        => Run(async () => (object)new { (await ip.MakeFinalBillAsync(id, r, IsAdmin)).Id });
+        => Run(async () => (object)new { (await ip.MakeFinalBillAsync(id, r,
+            await this.ConcessionAsync(ConcessionBill.Inpatient, r.Discount, r.DiscountReason))).Id });
 
     /// <summary>"Delete" a bill: it is kept as cancelled, with the reason, and a new one can be made.</summary>
     [HttpPost("admissions/{id:guid}/bills/{billId:guid}/cancel")]

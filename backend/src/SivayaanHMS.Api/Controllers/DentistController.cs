@@ -29,6 +29,8 @@ public record AddReplacementRequest(Guid ReplacementId, int Quantity);
 
 public record RecordDentalPaymentRequest(decimal Amount, PaymentMode PaymentMode, string? TransactionNo);
 
+public record SetDentalConcessionRequest(decimal Amount, string? Reason);
+
 /// <summary>One procedure inside a package, and how many times it is
 /// included — a package with two cleanings is one line of quantity 2, not
 /// two lines.</summary>
@@ -368,6 +370,22 @@ public class DentistController(
                 PaymentMode = request.PaymentMode,
                 TransactionNo = NullIfBlank(request.TransactionNo)
             }));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>The concession on the whole case: replaces any earlier one; 0 removes it.
+    /// Capped by the dental limit in Settings; an Admin may give more.</summary>
+    [HttpPost("cases/{id:guid}/concession")]
+    public async Task<ActionResult<DentalCase>> SetConcession(Guid id, SetDentalConcessionRequest request)
+    {
+        try
+        {
+            var concession = await this.ConcessionAsync(ConcessionBill.Dental, request.Amount, request.Reason);
+            return Ok(await dentist.SetConcessionAsync(id, concession));
         }
         catch (InvalidOperationException ex)
         {

@@ -168,9 +168,9 @@ export function InventoryPage() {
       <div className="queue-columns">
         <section className="card">
           <h2>Medicines</h2>
-          <table>
+          <table className="rc-5 rc-6">
             <thead>
-              <tr><th>Name</th><th>Strength</th><th>Maker</th><th>Pack</th><th>Per pack</th><th>On hand</th><th>Rack</th></tr>
+              <tr><th>Name</th><th>Strength</th><th>Maker</th><th>Pack</th><th className="num">Per pack</th><th className="num">On hand</th><th>Rack</th></tr>
             </thead>
             <tbody>
               {products.map((p) => (
@@ -183,8 +183,8 @@ export function InventoryPage() {
                   <td>{p.strength ?? ""}</td>
                   <td>{p.manufacturer ?? ''}</td>
                   <td>{p.packSize ?? ''}</td>
-                  <td>{p.unitsPerPack}</td>
-                  <td>{p.stockOnHand}</td>
+                  <td className="num">{p.unitsPerPack}</td>
+                  <td className="num">{p.stockOnHand}</td>
                   <td>{p.rackLocation ?? ''}</td>
                 </tr>
               ))}
@@ -198,8 +198,8 @@ export function InventoryPage() {
           {!selected ? (
             <p className="hint">Pick a medicine to see what is on the shelf.</p>
           ) : (
-            <table>
-              <thead><tr><th>Batch</th><th>Expiry</th><th>MRP</th><th>Per pack</th><th>On hand</th></tr></thead>
+            <table className="rc-3 rc-4 rc-5">
+              <thead><tr><th>Batch</th><th>Expiry</th><th className="num">MRP</th><th className="num">Per pack</th><th className="num">On hand</th></tr></thead>
               <tbody>
                 {batches.map((b) => (
                   <tr key={b.id}>
@@ -208,9 +208,9 @@ export function InventoryPage() {
                       {b.isProvisional && <div className="hint">provisional</div>}
                     </td>
                     <td>{new Date(b.expiryDate).toLocaleDateString(undefined, { month: '2-digit', year: 'numeric' })}</td>
-                    <td>{b.mrp.toFixed(2)}</td>
-                    <td>{b.unitsPerPack}</td>
-                    <td>{b.qtyOnHand}</td>
+                    <td className="num">{b.mrp.toFixed(2)}</td>
+                    <td className="num">{b.unitsPerPack}</td>
+                    <td className="num">{b.qtyOnHand}</td>
                   </tr>
                 ))}
                 {batches.length === 0 && <tr><td colSpan={5}>Nothing on the shelf.</td></tr>}
@@ -230,7 +230,7 @@ export function InventoryPage() {
           <thead>
             <tr>
               <th>When</th><th>Medicine</th><th>Batch</th>
-              <th>Was</th><th>Now</th><th>Change</th><th>Reason</th><th>Notes</th>
+              <th className="num">Was</th><th className="num">Now</th><th className="num">Change</th><th>Reason</th><th>Notes</th>
             </tr>
           </thead>
           <tbody>
@@ -239,11 +239,11 @@ export function InventoryPage() {
                 <td>{new Date(a.adjustedOn).toLocaleString()}</td>
                 <td>{a.productName}</td>
                 <td>{a.batchNo}</td>
-                <td>{a.quantityBefore}</td>
-                <td>{a.quantityAfter}</td>
+                <td className="num">{a.quantityBefore}</td>
+                <td className="num">{a.quantityAfter}</td>
                 {/* The delta, signed — how big the correction was is the
                     thing worth seeing at a glance, not the two endpoints. */}
-                <td>{a.quantityAfter - a.quantityBefore > 0 ? '+' : ''}{a.quantityAfter - a.quantityBefore}</td>
+                <td className="num">{a.quantityAfter - a.quantityBefore > 0 ? '+' : ''}{a.quantityAfter - a.quantityBefore}</td>
                 <td>{a.reason}</td>
                 <td>{a.notes ?? ''}</td>
               </tr>

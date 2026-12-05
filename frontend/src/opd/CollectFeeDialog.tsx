@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
 import type { PaymentMode, Visit } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ConcessionFields } from '../shell/ConcessionFields';
 
 interface Props {
   visit: Visit;
@@ -21,29 +22,33 @@ interface Props {
  */
 export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
   const booked = visit.fee;
-  const [fee, setFee] = useState(booked.toFixed(2));
+  const [concession, setConcession] = useState('0');
+  const [reason, setReason] = useState('');
   const [mode, setMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [printReceipt, setPrintReceipt] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const amount = Number(fee);
+  // The fee is as booked; anything off it is a concession, with a reason, within the
+  // limit in Settings. Changing the fee itself is done on the visit, not here.
+  const off = Number(concession) || 0;
+  const amount = Math.max(0, booked - off);
 
   // A reference number only means anything once money moved electronically —
   // cash has nothing to reconcile against.
   const showTransactionNo = mode === 'Upi' || mode === 'Card';
 
-  // A concession is a decision; a mistyped digit is not, and they look the
-  // same until somebody says which this is.
-  const feeChanged = Number.isFinite(amount) && amount !== booked;
-
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!Number.isFinite(amount) || amount < 0) {
-      setError('A fee cannot be less than nothing.');
+    if (off < 0 || off > booked) {
+      setError('The concession must be between nothing and the fee.');
+      return;
+    }
+    if (off > 0 && !reason.trim()) {
+      setError('Give a reason for the concession.');
       return;
     }
 
@@ -59,12 +64,13 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
     try {
       const paid = await api.post<Visit>(`/api/visits/${visit.id}/collect-fee`, {
         mode,
-        amount,
         transactionNo: transactionNo.trim() || null,
+        concession: off,
+        concessionReason: off > 0 ? reason.trim() : null,
       });
 
       onCollected(
-        `Receipt ${paid.feeReceiptNo} — ₹${paid.fee.toFixed(2)} received from ${paid.patient.name} by ${mode}.`,
+        `Receipt ${paid.feeReceiptNo} — ₹${paid.feeNet.toFixed(2)} received from ${paid.patient.name} by ${mode}.`,
       );
 
       if (printReceipt) {
@@ -101,23 +107,18 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
             {' '}· {visit.doctor.name}
           </p>
 
-          <label>
-            Amount
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={fee}
-              onChange={(e) => setFee(e.target.value)}
-              autoFocus
+          <div className="totals">
+            <div><span>Consultation fee</span><span>₹{booked.toFixed(2)}</span></div>
+            <ConcessionFields
+              bill="Opd"
+              billAmount={booked}
+              amount={concession}
+              reason={reason}
+              onAmount={setConcession}
+              onReason={setReason}
             />
-          </label>
-
-          {feeChanged && (
-            <p className="hint warn">
-              Booked at ₹{booked.toFixed(2)}. This receipt will say ₹{amount.toFixed(2)}.
-            </p>
-          )}
+            <div className="net"><span>To collect</span><span>₹{amount.toFixed(2)}</span></div>
+          </div>
 
           <label>
             Payment mode

@@ -330,9 +330,12 @@ export function OpdQueuePage() {
         <span
           className={`badge ${visit.feeSettled ? 'paid' : 'unpaid'}`}
           title={visit.isReview ? "A review inside the doctor's OPD validity window — no fee is due."
-            : visit.isPackageConsultation ? 'The consultation of a health package, paid for on the package bill.' : undefined}
+            : visit.isPackageConsultation ? 'The consultation of a health package, paid for on the package bill.'
+            : visit.feePaid && visit.feeConcession > 0
+              ? `Fee ₹${visit.fee.toFixed(2)} less concession ₹${visit.feeConcession.toFixed(2)}${visit.feeConcessionReason ? ` (${visit.feeConcessionReason})` : ''}`
+              : undefined}
         >
-          {visit.isReview || visit.isPackageConsultation ? visit.feeBadge : `₹${visit.fee.toFixed(2)}${visit.feePaid ? ' paid' : ''}`}
+          {visit.isReview || visit.isPackageConsultation ? visit.feeBadge : visit.feePaid ? `₹${visit.feeNet.toFixed(2)} paid${visit.feeConcession > 0 ? '*' : ''}` : `₹${visit.fee.toFixed(2)}`}
         </span>
       </div>
       <StatusChip status={visit.status} />
@@ -342,7 +345,7 @@ export function OpdQueuePage() {
   );
 
   const rows = (list: Visit[]) => (
-    <table>
+    <table className="rc-6">
       <thead>
         <tr>
           <th>Token</th><th>Patient</th><th>Time</th><th>Doctor</th><th>Status</th><th>Fee</th><th>Actions</th>
@@ -364,7 +367,7 @@ export function OpdQueuePage() {
             <td>{new Date(v.scheduledOn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
             <td>{v.doctor.name}</td>
             <td><StatusChip status={v.status} /></td>
-            <td>{v.fee.toFixed(2)}{v.isReview ? ' (review)' : v.isPackageConsultation ? ' (package)' : v.feePaid ? ' (paid)' : ''}</td>
+            <td className="num">{(v.feePaid ? v.feeNet : v.fee).toFixed(2)}{v.isReview ? ' (review)' : v.isPackageConsultation ? ' (package)' : v.feePaid ? ' (paid)' : ''}</td>
             <td>{actions(v)}</td>
           </tr>
         ))}

@@ -10,6 +10,7 @@ import {
   dateTime, dayOfStay, money, nowInput, shortDate, todayInput, toLocalInput,
 } from '../inpatient/ip';
 import { useHotkey } from '../shell/hotkeys';
+import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 
 type Tab = 'bill' | 'payments' | 'notes' | 'discharge' | 'details';
@@ -71,6 +72,7 @@ export function AdmissionPage() {
         <div className="inline-form">
           {isIn && !isFinal && <button type="button" className="ghost" onClick={() => setTransferring(true)}>Transfer bed</button>}
           <button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/slip`)}>Admission slip</button>
+          <button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/notes`)}>Case notes</button>
         </div>
       </div>
 
@@ -228,7 +230,7 @@ function BillTab({ data, act, print }: { data: AdmissionDetail; act: Act; print:
       )}
       {bill.isFinal && <p className="hint">The final bill {bill.billNo} is made, so the charges are fixed. Cancel the bill on the Final bill tab to change them.</p>}
 
-      <table className="ip-lines">
+      <table className="ip-lines rc-3 rc-4 rc-5">
         <thead><tr><th>Date</th><th>Item</th><th className="num">Qty</th><th className="num">Rate</th><th className="num">Amount</th><th /></tr></thead>
         <tbody>
           {groups.map((g) => (
@@ -240,7 +242,7 @@ function BillTab({ data, act, print }: { data: AdmissionDetail; act: Act; print:
         <tfoot>
           <tr><td colSpan={4}>Total</td><td className="num">{money(bill.money.gross)}</td><td /></tr>
           {bill.money.gst > 0 && <tr><td colSpan={4}>GST</td><td className="num">{money(bill.money.gst)}</td><td /></tr>}
-          {bill.money.discount > 0 && <tr><td colSpan={4}>Discount</td><td className="num">−{money(bill.money.discount)}</td><td /></tr>}
+          {bill.money.discount > 0 && <tr><td colSpan={4}>Concession{bill.concessionReason ? ` (${bill.concessionReason})` : ''}</td><td className="num">−{money(bill.money.discount)}</td><td /></tr>}
         </tfoot>
       </table>
 
@@ -360,7 +362,7 @@ function PaymentsTab({ data, act, print }: { data: AdmissionDetail; act: Act; pr
       )}
       {bill.isFinal && balance === 0 && <p className="hint">The bill is settled.</p>}
 
-      <table>
+      <table className="rc-5">
         <thead><tr><th>Receipt</th><th>Date</th><th>Type</th><th>Mode / reference</th><th className="num">Amount</th><th /></tr></thead>
         <tbody>
           {a.payments.map((p) => (
@@ -453,7 +455,7 @@ function DischargeTab({ data, act, print }: { data: AdmissionDetail; act: Act; p
       {bills.length > 0 && (
         <section className="card">
           <h2>Bills on this admission</h2>
-          <table>
+          <table className="rc-3">
             <thead><tr><th>Bill no.</th><th>Made</th><th className="num">Net</th><th>Status</th><th /></tr></thead>
             <tbody>
               {bills.map((b) => (
@@ -584,19 +586,25 @@ function FinalBillCard({ data, act }: { data: AdmissionDetail; act: Act }) {
         <label>Discharge on
           <input type="datetime-local" value={dischargeOn} onChange={(e) => setDischargeOn(e.target.value)} disabled={a.status !== 'Admitted'} />
         </label>
-        {data.canDiscount && (
-          <>
-            <label>Discount ₹<input type="number" min="0" step="1" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
-            {d > 0 && <label>Reason<input value={reason} onChange={(e) => setReason(e.target.value)} required /></label>}
-          </>
-        )}
       </div>
+      {preview && (
+        <div className="totals">
+          <ConcessionFields
+            bill="Inpatient"
+            billAmount={preview.money.gross + preview.money.gst}
+            amount={discount}
+            reason={reason}
+            onAmount={setDiscount}
+            onReason={setReason}
+          />
+        </div>
+      )}
       {preview && (
         <table className="ip-totals">
           <tbody>
             {totals.map(([c, amount]) => <tr key={c}><td>{CATEGORY_LABEL[c]}{c === 'Room' ? ` · ${preview.bedDays} day${preview.bedDays === 1 ? '' : 's'}` : ''}</td><td className="num">{money(amount)}</td></tr>)}
             {preview.money.gst > 0 && <tr><td>GST</td><td className="num">{money(preview.money.gst)}</td></tr>}
-            {d > 0 && <tr><td>Discount</td><td className="num">−{money(d)}</td></tr>}
+            {d > 0 && <tr><td>Concession{reason.trim() ? ` (${reason.trim()})` : ''}</td><td className="num">−{money(d)}</td></tr>}
             <tr className="ip-total"><td>Net bill</td><td className="num">{money(preview.money.gross + preview.money.gst - d)}</td></tr>
             <tr><td>Paid so far</td><td className="num">{money(preview.money.paid)}</td></tr>
             <tr className="ip-total"><td>{preview.money.gross + preview.money.gst - d - preview.money.paid >= 0 ? 'Balance due' : 'Refund due'}</td>
@@ -604,7 +612,6 @@ function FinalBillCard({ data, act }: { data: AdmissionDetail; act: Act }) {
           </tbody>
         </table>
       )}
-      {!data.canDiscount && <p className="hint">Only an admin can give a discount.</p>}
       <div className="inline-form"><button type="submit">Make final bill</button></div>
     </form>
   );

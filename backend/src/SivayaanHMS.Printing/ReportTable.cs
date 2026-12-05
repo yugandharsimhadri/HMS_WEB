@@ -42,7 +42,11 @@ public enum ReportKind
     IpDues,
 
     /// <summary>Bed use per ward over a date range.</summary>
-    BedOccupancy
+    BedOccupancy,
+
+    /// <summary>Every concession given over a date range, on every kind of bill: how much,
+    /// on what, why, and who gave it.</summary>
+    Concessions
 }
 
 /// <summary>Display name and file-naming rules shared by the PDF and Excel
@@ -65,6 +69,7 @@ public static class ReportNaming
         ReportKind.IpBills => "IP Bills",
         ReportKind.IpDues => "IP Dues",
         ReportKind.BedOccupancy => "Bed Occupancy",
+        ReportKind.Concessions => "Concessions",
         _ => "Report"
     };
 
@@ -72,7 +77,7 @@ public static class ReportNaming
     /// The stock views and the IP census and dues are about now, and take no dates.</summary>
     public static bool IsRangeBased(ReportKind kind)
         => kind is ReportKind.DayBook or ReportKind.GstSummary or ReportKind.OpdRegister or ReportKind.ScheduleH1
-            or ReportKind.Collections or ReportKind.OpdByDoctor
+            or ReportKind.Collections or ReportKind.OpdByDoctor or ReportKind.Concessions
             or ReportKind.IpRegister or ReportKind.IpBills or ReportKind.BedOccupancy;
 
     /// <summary>A report of how things stand now rather than of a period.</summary>
@@ -110,6 +115,7 @@ public static class ReportNaming
             ReportKind.IpBills => "IPBills",
             ReportKind.IpDues => "IPDues",
             ReportKind.BedOccupancy => "BedOccupancy",
+            ReportKind.Concessions => "Concessions",
             _ => "Report"
         };
 

@@ -5,7 +5,8 @@ import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { useGeneralSettings } from '../settings/SettingsContext';
 import { nextBatchMrp } from '../api/types';
-import { billAmounts, lineAmounts, unitPrice } from '../clinical/gst';
+import { billAmounts, gross, lineAmounts, lineAmountsWithDiscount, spreadConcession, unitPrice } from '../clinical/gst';
+import { ConcessionFields } from '../shell/ConcessionFields';
 import { describePacks } from '../clinical/doseMath';
 import { medicineDisplayName, unitWordFor } from '../pharmacy/packing';
 import { QuickStockDialog } from '../pharmacy/QuickStockDialog';
@@ -80,6 +81,8 @@ export function PharmacyCounterPage() {
   const [admitted, setAdmitted] = useState<AdmissionRow[]>([]);
   const [ipPatientId, setIpPatientId] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
+  const [concession, setConcession] = useState('0');
+  const [concessionReason, setConcessionReason] = useState('');
 
   const [gstRegistered, setGstRegistered] = useState(false);
   const [status, setStatus] = useState('');
@@ -421,10 +424,16 @@ export function PharmacyCounterPage() {
   const admission = useActiveAdmission(billPatientId);
   const onIpBill = chargeToIp && admission !== null && !admission.hasFinalBill;
 
-  const totals = useMemo(
-    () => billAmounts(lines.map((l) => lineAmounts(l.mrp, l.unitsPerPack, l.quantity, l.discountPercent, l.gstRate))),
-    [lines],
-  );
+  // The concession is in rupees off the whole bill, spread over the lines by value the
+  // way the server spreads it, so GST on each line is on what was charged.
+  const concessionValue = Number(concession) || 0;
+  const grossTotal = useMemo(() => lines.reduce((s, l) => s + gross(l.mrp, l.unitsPerPack, l.quantity), 0), [lines]);
+  const totals = useMemo(() => {
+    const shares = spreadConcession(concessionValue, lines.map((l) => gross(l.mrp, l.unitsPerPack, l.quantity)));
+    return billAmounts(lines.map((l, i) => concessionValue > 0
+      ? lineAmountsWithDiscount(l.mrp, l.unitsPerPack, l.quantity, shares[i], l.gstRate)
+      : lineAmounts(l.mrp, l.unitsPerPack, l.quantity, l.discountPercent, l.gstRate)));
+  }, [lines, concessionValue]);
 
   const newBill = () => {
     setLines([]);
@@ -438,6 +447,8 @@ export function PharmacyCounterPage() {
     setLoadWarning('');
     setIpPatientId('');
     setChargeToIp(false);
+    setConcession('0');
+    setConcessionReason('');
     setWarning('');
   };
 
@@ -480,6 +491,8 @@ export function PharmacyCounterPage() {
           quantity: l.quantity, unitsPerPack: l.unitsPerPack, packLabel: l.packLabel,
           mrp: l.mrp, discountPercent: l.discountPercent, gstRate: l.gstRate, schedule: l.schedule,
         })),
+        concession: concessionValue,
+        concessionReason: concessionValue > 0 ? concessionReason.trim() : null,
       });
 
       setSavedSale(sale);
@@ -620,6 +633,7 @@ export function PharmacyCounterPage() {
         <form className="inline-form" onSubmit={addLine}>
           <input
             ref={searchRef}
+            className="search-wide"
             placeholder="Medicine name — type to search"
             value={search}
             onChange={(e) => { setSearch(e.target.value); setSelected(null); }}
@@ -688,7 +702,7 @@ export function PharmacyCounterPage() {
         <table>
           <thead>
             <tr>
-              <th>Medicine</th><th>Batch</th><th>Expiry</th><th>Qty</th><th>MRP</th><th>Amount</th><th></th>
+              <th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Qty</th><th className="num">MRP</th><th className="num">Amount</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -702,14 +716,14 @@ export function PharmacyCounterPage() {
                   </td>
                   <td>{l.batchNo}</td>
                   <td>{new Date(l.expiryDate).toLocaleDateString(undefined, { month: '2-digit', year: '2-digit' })}</td>
-                  <td>
+                  <td className="num">
                     {l.quantity}
                     {l.unitsPerPack > 1 && (
                       <div className="hint">{describePacks(l.quantity, l.unitsPerPack, l.packLabel, l.unitName)}</div>
                     )}
                   </td>
-                  <td>{l.mrp.toFixed(2)}</td>
-                  <td>{amount.toFixed(2)}</td>
+                  <td className="num">{l.mrp.toFixed(2)}</td>
+                  <td className="num"><strong>{amount.toFixed(2)}</strong></td>
                   <td className="row-actions">
                     <button type="button" className="ghost" onClick={() => setEditingLine(i)}>Qty</button>
                     <button
@@ -730,7 +744,14 @@ export function PharmacyCounterPage() {
         {lines.length > 0 && (
           <div className="totals">
             <div><span>Gross</span><span>{totals.gross.toFixed(2)}</span></div>
-            {totals.discount > 0 && <div><span>Discount</span><span>-{totals.discount.toFixed(2)}</span></div>}
+            <ConcessionFields
+              bill="Pharmacy"
+              billAmount={grossTotal}
+              amount={concession}
+              reason={concessionReason}
+              onAmount={setConcession}
+              onReason={setConcessionReason}
+            />
             {gstRegistered && (
               <>
                 <div><span>Taxable</span><span>{totals.taxable.toFixed(2)}</span></div>

@@ -176,8 +176,8 @@ export function PlatformUsagePanel() {
               <th>Registered</th>
               <th>Last record</th>
               <th>Last sign-in</th>
-              <th style={{ textAlign: 'right' }}>Users</th>
-              {KINDS.map((k) => <th key={k.key} style={{ textAlign: 'right' }}>{k.label}</th>)}
+              <th className="num">Users</th>
+              {KINDS.map((k) => <th key={k.key} className="num">{k.label}</th>)}
               <th>Licence</th>
             </tr>
           </thead>
@@ -195,9 +195,9 @@ export function PlatformUsagePanel() {
                 </td>
                 <td>{ago(c.lastActivity)}</td>
                 <td>{ago(c.lastSignIn)}</td>
-                <td style={{ textAlign: 'right' }}>{c.users}</td>
+                <td className="num">{c.users}</td>
                 {KINDS.map((k) => (
-                  <td key={k.key} style={{ textAlign: 'right' }}><Count count={c[k.key]} /></td>
+                  <td key={k.key} className="num"><Count count={c[k.key]} /></td>
                 ))}
                 <td>
                   <span className={`licence-${c.licenseStatus.replace(/\s+/g, '-').toLowerCase()}`}>{c.licenseStatus}</span>

@@ -618,6 +618,16 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<DateTime?>("CompletedOn")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<decimal>("Concession")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("ConcessionBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ConcessionReason")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -1042,6 +1052,12 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.Property<string>("BillNo")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ConcessionBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ConcessionReason")
                         .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1886,6 +1902,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<DateTime?>("CancelledOn")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<string>("ConcessionBy")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -2409,6 +2428,16 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.Property<DateTime?>("CollectedOn")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<decimal>("Concession")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("ConcessionBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ConcessionReason")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -3333,6 +3362,12 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ConcessionBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ConcessionReason")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
 
@@ -3701,6 +3736,12 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<decimal>("CgstAmount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("ConcessionBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ConcessionReason")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -4456,6 +4497,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<string>("BloodPressure")
                         .HasColumnType("text");
 
+                    b.Property<string>("CaseNotes")
+                        .HasColumnType("text");
+
                     b.Property<string>("Complaint")
                         .HasColumnType("text");
 
@@ -4474,6 +4518,16 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<decimal>("Fee")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("FeeConcession")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("FeeConcessionBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FeeConcessionReason")
+                        .HasColumnType("text");
 
                     b.Property<bool>("FeePaid")
                         .HasColumnType("boolean");

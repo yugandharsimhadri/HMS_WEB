@@ -21,7 +21,8 @@ public record LabOrderLineRequest(Guid? ReportId, string ReportName, decimal Pri
 public record SaveLabOrderRequest(
     Guid? Id, Guid PatientId, Guid? PackageId, Guid? VisitId, string? ReferredBy,
     string? SpecimenId, decimal Discount, PaymentMode PaymentMode, string? TransactionNo,
-    string? Remarks, List<LabOrderLineRequest> Lines, bool ChargeToIp = false);
+    string? Remarks, List<LabOrderLineRequest> Lines, bool ChargeToIp = false,
+    decimal Concession = 0, string? ConcessionReason = null);
 
 public record SetLabOrderStatusRequest(LabOrderStatus Status);
 
@@ -355,6 +356,7 @@ public class PathologyLabController(
         try
         {
             var admissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
+            var concession = await this.ConcessionAsync(ConcessionBill.Lab, request.Concession, request.ConcessionReason);
 
             return Ok(await lab.SaveOrderAsync(new LabOrder
             {
@@ -374,7 +376,8 @@ public class PathologyLabController(
             },
             request.Lines
                 .Select(l => new LabOrderLine { ReportId = l.ReportId, ReportName = l.ReportName, Price = l.Price })
-                .ToList()));
+                .ToList(),
+            concession));
         }
         catch (InvalidOperationException ex)
         {

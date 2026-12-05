@@ -48,6 +48,10 @@ internal static class Wpf
 
     public static RuleBlock Rule() => new();
 
+    /// <summary>"Concession (senior citizen)": the totals line for a concession, with its reason.</summary>
+    public static string ConcessionLabel(string? reason)
+        => string.IsNullOrWhiteSpace(reason) ? "Concession" : $"Concession ({reason.Trim()})";
+
     // ── Tables ───────────────────────────────────────────────────────────
 
     public static Tbl NewTable(params double[] widths) => new(widths);

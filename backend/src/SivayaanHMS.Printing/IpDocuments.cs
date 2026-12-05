@@ -123,7 +123,7 @@ public static class IpDocuments
         var totals = NewTable(3, 0.2, 1.2);
         totals.Rows.Add(TotalRow("Gross", m.Gross.ToString("0.00")));
         if (m.Gst > 0) totals.Rows.Add(TotalRow("GST", m.Gst.ToString("0.00")));
-        if (m.Discount > 0) totals.Rows.Add(TotalRow("Less: discount", $"-{m.Discount:0.00}"));
+        if (m.Discount > 0) totals.Rows.Add(TotalRow($"Less: {ConcessionLabel(bill.ConcessionReason).ToLowerInvariant()}", $"-{m.Discount:0.00}"));
         totals.Rows.Add(TotalRow("Net bill", m.Net.ToString("0.00")));
         if (m.Advances > 0) totals.Rows.Add(TotalRow("Less: advances", $"-{m.Advances:0.00}"));
         if (m.Insurance > 0) totals.Rows.Add(TotalRow("Less: insurance paid", $"-{m.Insurance:0.00}"));
@@ -199,6 +199,53 @@ public static class IpDocuments
 
         doc.Add(Rule());
         doc.Add(Text(s.DoctorName ?? a.Doctor.Name, 9, Weight.Bold, align: Align.Right, topMargin: 24, role: SizeRole.Body));
+        if (!string.IsNullOrWhiteSpace(a.Doctor.RegistrationNo))
+            doc.Add(Text($"Reg. No: {a.Doctor.RegistrationNo}", 8, brush: Muted, align: Align.Right, role: SizeRole.Contact));
+
+        Footer(doc, clinic, theme);
+        return doc.ToPdf(theme);
+    }
+
+    // ── Case notes ─────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// The doctors' progress notes on an admission, oldest first: when, who, the vitals
+    /// taken with the note, and the note itself - the case sheet for the file.
+    /// </summary>
+    public static byte[] CaseNotes(Admission a, IReadOnlyList<IpNote> notes, ClinicProfile clinic, DocumentTheme theme)
+    {
+        var doc = new FlowDoc();
+        AddClinicHeader(doc, clinic, theme, "CASE NOTES");
+
+        doc.Add(Identity(a,
+            ("Status", a.Status.ToString()),
+            ("Discharged", a.DischargedOn is { } d ? $"{d:dd/MM/yyyy HH:mm}" : "-"),
+            ("Notes", notes.Count.ToString())));
+        if (!string.IsNullOrWhiteSpace(a.Reason))
+            doc.Add(LabelValueText("Reason for admission", a.Reason, 8.5, topMargin: 3, role: SizeRole.Body));
+        doc.Add(Rule());
+
+        if (notes.Count == 0)
+            doc.Add(Text("No notes have been written on this admission.", 9, brush: Muted, role: SizeRole.Body));
+
+        foreach (var n in notes.OrderBy(n => n.WrittenOn))
+        {
+            var vitals = new List<string>();
+            if (n.TemperatureF is { } t) vitals.Add($"Temp {t:0.#} °F");
+            if (n.Pulse is { } p) vitals.Add($"Pulse {p}");
+            if (!string.IsNullOrWhiteSpace(n.BloodPressure)) vitals.Add($"BP {n.BloodPressure}");
+            if (n.Spo2 is { } s) vitals.Add($"SpO2 {s}%");
+            if (n.RespiratoryRate is { } r) vitals.Add($"RR {r}");
+
+            doc.Add(Text($"{n.WrittenOn:dd/MM/yyyy HH:mm}  ·  {n.Author}", 8.5, Weight.SemiBold, topMargin: 6, role: SizeRole.Body));
+            if (vitals.Count > 0)
+                doc.Add(Text(string.Join("   ", vitals), 8, brush: Muted, topMargin: 1, role: SizeRole.Contact));
+            foreach (var line in (n.Text ?? "").Split('\n'))
+                doc.Add(Text(line.TrimEnd(), 9, topMargin: 1, role: SizeRole.Body));
+        }
+
+        doc.Add(Rule());
+        doc.Add(Text(a.Doctor.Name, 9, Weight.Bold, align: Align.Right, topMargin: 24, role: SizeRole.Body));
         if (!string.IsNullOrWhiteSpace(a.Doctor.RegistrationNo))
             doc.Add(Text($"Reg. No: {a.Doctor.RegistrationNo}", 8, brush: Muted, align: Align.Right, role: SizeRole.Contact));
 

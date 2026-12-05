@@ -45,7 +45,7 @@ public static class ProcedureBillDocument
         var totals = NewTable(3, 0.2, 1.2);
         totals.Rows.Add(TotalRow("Total", bill.TotalAmount.ToString("0.00")));
         if (bill.Discount > 0)
-            totals.Rows.Add(TotalRow("Discount", $"-{bill.Discount:0.00}"));
+            totals.Rows.Add(TotalRow(ConcessionLabel(bill.ConcessionReason), $"-{bill.Discount:0.00}"));
         doc.Add(totals);
 
         doc.Add(Text($"AMOUNT PAYABLE   ₹{bill.FinalAmount:0.00}", 13, Weight.Bold, align: Align.Right, topMargin: 1, role: SizeRole.Totals));

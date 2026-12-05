@@ -100,7 +100,9 @@ public class ProcedureBillsService(IDbContextFactory<AppDbContext> factory)
 
     // ── Billing ────────────────────────────────────────────────────────────
 
-    public async Task<ProcedureBill> SaveBillAsync(ProcedureBill bill, IReadOnlyList<ProcedureBillLine> lines)
+    /// <param name="concession">The counter's concession, checked against the limit in Settings.
+    /// Null keeps the bill's Discount unchecked - for callers inside the server only.</param>
+    public async Task<ProcedureBill> SaveBillAsync(ProcedureBill bill, IReadOnlyList<ProcedureBillLine> lines, ConcessionGrant? concession = null)
     {
         if (lines.Count == 0) throw new InvalidOperationException("Add at least one procedure to the bill.");
 
@@ -110,6 +112,8 @@ public class ProcedureBillsService(IDbContextFactory<AppDbContext> factory)
         var existing = bill.Id == Guid.Empty
             ? null
             : await db.ProcedureBills.Include(b => b.Items).FirstOrDefaultAsync(b => b.Id == bill.Id);
+        var keptConcession = existing is null ? null
+            : new ApprovedConcession(existing.Discount, existing.ConcessionReason, existing.ConcessionBy);
 
         ProcedureBill entity;
 
@@ -165,6 +169,13 @@ public class ProcedureBillsService(IDbContextFactory<AppDbContext> factory)
         }
 
         entity.TotalAmount = total;
+        if (concession is not null)
+        {
+            var approved = ConcessionRules.Check(concession, total, keptConcession);
+            entity.Discount = approved.Amount;
+            entity.ConcessionReason = approved.Reason;
+            entity.ConcessionBy = approved.By;
+        }
         entity.FinalAmount = Math.Max(0, total - entity.Discount);
 
         await db.SaveChangesAsync();

@@ -299,7 +299,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
             .Where(v => !v.IsDeleted && v.FeePaid && v.FeePaidOn != null
                      && v.FeePaidOn >= start && v.FeePaidOn < end)
             .GroupBy(v => v.FeePaidOn!.Value.Date)
-            .Select(g => new { Day = g.Key, Fee = g.Sum(v => v.Fee) })
+            .Select(g => new { Day = g.Key, Fee = g.Sum(v => v.Fee - v.FeeConcession) })
             .ToListAsync();
 
         var seen = await db.Visits.AsNoTracking()
@@ -521,7 +521,8 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
     /// this writes the visit's fee as well as the receipt.
     /// </param>
     public async Task<Visit?> CollectFeeAsync(
-        Guid visitId, PaymentMode mode = PaymentMode.Cash, decimal? amount = null, string? transactionNo = null)
+        Guid visitId, PaymentMode mode = PaymentMode.Cash, decimal? amount = null, string? transactionNo = null,
+        ConcessionGrant? concession = null)
     {
         await using var db = await factory.CreateDbContextAsync();
 
@@ -554,6 +555,15 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
             visit.Fee = corrected;
         }
 
+        // A concession off the fee, checked against the OPD limit in Settings.
+        if (concession is not null)
+        {
+            var approved = ConcessionRules.Check(concession, visit.Fee);
+            visit.FeeConcession = approved.Amount;
+            visit.FeeConcessionReason = approved.Reason;
+            visit.FeeConcessionBy = approved.By;
+        }
+
         visit.FeePaid = true;
         visit.FeeReceiptNo = await NumberService.NextAsync(db, NumberService.FeeReceipt);
         visit.FeePaidOn = clock.Now;
@@ -577,8 +587,8 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
 
         await db.SaveChangesAsync();
 
-        logger.LogInformation("Receipt {ReceiptNo} for {Amount:0.00} ({Mode}) against visit {VisitNo}.",
-            visit.FeeReceiptNo, visit.Fee, mode, visit.VisitNo);
+        logger.LogInformation("Receipt {ReceiptNo} for {Amount:0.00} ({Mode}) against visit {VisitNo}, concession {Concession:0.00}.",
+            visit.FeeReceiptNo, visit.FeeNet, mode, visit.VisitNo, visit.FeeConcession);
 
         return visit;
     }
@@ -601,6 +611,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
         visit.Complaint = edited.Complaint;
         visit.Diagnosis = edited.Diagnosis;
         visit.Notes = edited.Notes;
+        visit.CaseNotes = edited.CaseNotes;
         visit.WeightKg = edited.WeightKg;
         visit.BloodPressure = edited.BloodPressure;
         visit.TemperatureF = edited.TemperatureF;

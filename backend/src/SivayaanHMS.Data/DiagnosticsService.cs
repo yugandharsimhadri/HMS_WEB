@@ -237,7 +237,10 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
     /// among them: the server adds those from the package.</param>
     /// <param name="packageId">The health package sold on this bill, if any. Its
     /// price is charged once and its tests are added as included lines.</param>
-    public async Task<DiagnosticBill> SaveBillAsync(DiagnosticBill bill, IReadOnlyList<DiagnosticBillLine> lines, Guid? packageId = null)
+    /// <param name="concession">The counter's concession, checked against the limit in Settings.
+    /// Null keeps the bill's Discount unchecked - for callers inside the server only.</param>
+    public async Task<DiagnosticBill> SaveBillAsync(DiagnosticBill bill, IReadOnlyList<DiagnosticBillLine> lines, Guid? packageId = null,
+        ConcessionGrant? concession = null)
     {
         if (lines.Count == 0 && packageId is null) throw new InvalidOperationException("Add at least one test or a package to the bill.");
 
@@ -247,6 +250,8 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
         var existing = bill.Id == Guid.Empty
             ? null
             : await db.DiagnosticBills.Include(b => b.Items).FirstOrDefaultAsync(b => b.Id == bill.Id);
+        var keptConcession = existing is null ? null
+            : new ApprovedConcession(existing.Discount, existing.ConcessionReason, existing.ConcessionBy);
 
         // The package's lines as already billed, kept when the bill is saved
         // again with the same package: what was sold does not change because
@@ -374,6 +379,13 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
         }
 
         entity.TotalAmount = total;
+        if (concession is not null)
+        {
+            var approved = ConcessionRules.Check(concession, total, keptConcession);
+            entity.Discount = approved.Amount;
+            entity.ConcessionReason = approved.Reason;
+            entity.ConcessionBy = approved.By;
+        }
         entity.FinalAmount = Math.Max(0, total - entity.Discount);
 
         await db.SaveChangesAsync();

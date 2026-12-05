@@ -289,6 +289,32 @@ public class GeneralSettings
     public bool IpLinkedBilling { get; set; }
 
     /// <summary>
+    /// The most concession each kind of bill may carry without an Admin, as a percentage of
+    /// that bill (0 to 100). 0, the default, means no concession except by an Admin.
+    /// An Admin may always give more; every concession records who gave it and why.
+    /// </summary>
+    public decimal ConcessionMaxOpdPercent { get; set; }
+    public decimal ConcessionMaxPharmacyPercent { get; set; }
+    public decimal ConcessionMaxDiagnosticsPercent { get; set; }
+    public decimal ConcessionMaxLabPercent { get; set; }
+    public decimal ConcessionMaxProceduresPercent { get; set; }
+    public decimal ConcessionMaxDentalPercent { get; set; }
+    public decimal ConcessionMaxInpatientPercent { get; set; }
+
+    /// <summary>The limit for one kind of bill.</summary>
+    public decimal ConcessionMaxPercent(ConcessionBill bill) => bill switch
+    {
+        ConcessionBill.Opd => ConcessionMaxOpdPercent,
+        ConcessionBill.Pharmacy => ConcessionMaxPharmacyPercent,
+        ConcessionBill.Diagnostics => ConcessionMaxDiagnosticsPercent,
+        ConcessionBill.Lab => ConcessionMaxLabPercent,
+        ConcessionBill.Procedures => ConcessionMaxProceduresPercent,
+        ConcessionBill.Dental => ConcessionMaxDentalPercent,
+        ConcessionBill.Inpatient => ConcessionMaxInpatientPercent,
+        _ => 0
+    };
+
+    /// <summary>
     /// What this clinic sends on WhatsApp, each off until the clinic opts in.
     /// They only take effect while platform support has WhatsApp switched on
     /// for the clinic (the platform console) - each message costs money.
@@ -406,6 +432,13 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyIpBedDayRule = "inpatient.beddayrule";
     private const string KeyIpGraceHours = "inpatient.gracehours";
     private const string KeyIpAllowDischargeWithDues = "inpatient.dischargewithdues";
+    private const string KeyConcessionOpd = "concession.max.opd";
+    private const string KeyConcessionPharmacy = "concession.max.pharmacy";
+    private const string KeyConcessionDiagnostics = "concession.max.diagnostics";
+    private const string KeyConcessionLab = "concession.max.lab";
+    private const string KeyConcessionProcedures = "concession.max.procedures";
+    private const string KeyConcessionDental = "concession.max.dental";
+    private const string KeyConcessionInpatient = "concession.max.inpatient";
     private const string KeyIpLinkedBilling = "inpatient.linkedbilling";
     private const string KeyWhatsAppBills = "whatsapp.bills";
     private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
@@ -583,6 +616,13 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             IpGraceHours = int.TryParse(Get(map, KeyIpGraceHours, ""), out var grace) ? Math.Clamp(grace, 0, 12) : fallback.IpGraceHours,
             IpAllowDischargeWithDues = BoolDefault(map, KeyIpAllowDischargeWithDues, true),
             IpLinkedBilling = BoolDefault(map, KeyIpLinkedBilling, false),
+            ConcessionMaxOpdPercent = Percent(map, KeyConcessionOpd),
+            ConcessionMaxPharmacyPercent = Percent(map, KeyConcessionPharmacy),
+            ConcessionMaxDiagnosticsPercent = Percent(map, KeyConcessionDiagnostics),
+            ConcessionMaxLabPercent = Percent(map, KeyConcessionLab),
+            ConcessionMaxProceduresPercent = Percent(map, KeyConcessionProcedures),
+            ConcessionMaxDentalPercent = Percent(map, KeyConcessionDental),
+            ConcessionMaxInpatientPercent = Percent(map, KeyConcessionInpatient),
             WhatsAppBills = Bool(map, KeyWhatsAppBills),
             WhatsAppPrescriptions = Bool(map, KeyWhatsAppPrescriptions),
             WhatsAppReminders = Bool(map, KeyWhatsAppReminders),
@@ -619,6 +659,13 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyIpGraceHours, Math.Clamp(settings.IpGraceHours, 0, 12).ToString());
         await SetAsync(db, KeyIpAllowDischargeWithDues, settings.IpAllowDischargeWithDues.ToString());
         await SetAsync(db, KeyIpLinkedBilling, settings.IpLinkedBilling.ToString());
+        await SetAsync(db, KeyConcessionOpd, PercentText(settings.ConcessionMaxOpdPercent));
+        await SetAsync(db, KeyConcessionPharmacy, PercentText(settings.ConcessionMaxPharmacyPercent));
+        await SetAsync(db, KeyConcessionDiagnostics, PercentText(settings.ConcessionMaxDiagnosticsPercent));
+        await SetAsync(db, KeyConcessionLab, PercentText(settings.ConcessionMaxLabPercent));
+        await SetAsync(db, KeyConcessionProcedures, PercentText(settings.ConcessionMaxProceduresPercent));
+        await SetAsync(db, KeyConcessionDental, PercentText(settings.ConcessionMaxDentalPercent));
+        await SetAsync(db, KeyConcessionInpatient, PercentText(settings.ConcessionMaxInpatientPercent));
         await SetAsync(db, KeyWhatsAppBills, settings.WhatsAppBills.ToString());
         await SetAsync(db, KeyWhatsAppPrescriptions, settings.WhatsAppPrescriptions.ToString());
         await SetAsync(db, KeyWhatsAppReminders, settings.WhatsAppReminders.ToString());
@@ -652,6 +699,14 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private static double Double(Dictionary<string, string> map, string key, double fallback)
         => double.TryParse(Get(map, key, ""), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : fallback;
+
+    /// <summary>A concession limit: 0 to 100, 0 when missing or unreadable.</summary>
+    private static decimal Percent(Dictionary<string, string> map, string key)
+        => decimal.TryParse(Get(map, key, ""), System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? Math.Clamp(parsed, 0, 100) : 0;
+
+    private static string PercentText(decimal value)
+        => Math.Clamp(Math.Round(value, 2), 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private static async Task SetAsync(AppDbContext db, string key, string? value)
     {

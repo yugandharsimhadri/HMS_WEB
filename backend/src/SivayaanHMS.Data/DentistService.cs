@@ -211,6 +211,35 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
         return entity;
     }
 
+    /// <summary>
+    /// Sets the concession on a case: one amount off the whole case, checked against the
+    /// dental limit in Settings, with a reason. Setting it again replaces it; 0 removes it.
+    /// It cannot take the case below what has already been paid - that would be a refund.
+    /// </summary>
+    public async Task<DentalCase> SetConcessionAsync(Guid caseId, ConcessionGrant concession)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var dentalCase = await db.DentalCases.AsSplitQuery()
+            .Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
+            .FirstOrDefaultAsync(c => c.Id == caseId)
+            ?? throw new InvalidOperationException("That case no longer exists.");
+        if (dentalCase.Status == DentalCaseStatus.Cancelled)
+            throw new InvalidOperationException("This case is cancelled - a concession cannot be given on it.");
+
+        var approved = ConcessionRules.Check(concession, dentalCase.GrossCost,
+            new ApprovedConcession(dentalCase.Concession, dentalCase.ConcessionReason, dentalCase.ConcessionBy));
+        if (dentalCase.GrossCost - approved.Amount < dentalCase.AmountPaid)
+            throw new InvalidOperationException(
+                $"{dentalCase.AmountPaid:0.00} has already been paid on this case, so the concession can be at most {dentalCase.GrossCost - dentalCase.AmountPaid:0.00}.");
+
+        dentalCase.Concession = approved.Amount;
+        dentalCase.ConcessionReason = approved.Reason;
+        dentalCase.ConcessionBy = approved.By;
+        await db.SaveChangesAsync();
+        return dentalCase;
+    }
+
     /// <summary>Every payment recorded in a date range (inclusive), for the
     /// Dashboard's revenue split — a payment does not carry the patient's
     /// name itself, only its case does, so that is included.</summary>

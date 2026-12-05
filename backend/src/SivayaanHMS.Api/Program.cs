@@ -95,6 +95,7 @@ builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<OpdService>();
+builder.Services.AddScoped<ConcessionLedger>();
 builder.Services.AddScoped<PharmacyService>();
 builder.Services.AddScoped<AppointmentsService>();
 builder.Services.AddScoped<SivayaanHMS.Data.Messaging.WhatsAppReminders>();

@@ -56,6 +56,8 @@ public static class LabReceiptDocument
         totals.Rows.Add(TotalRow("Total", order.TotalAmount.ToString("0.00")));
         if (order.Discount > 0)
             totals.Rows.Add(TotalRow(string.IsNullOrWhiteSpace(order.PackageName) ? "Discount" : "Package discount", $"-{order.Discount:0.00}"));
+        if (order.Concession > 0)
+            totals.Rows.Add(TotalRow(ConcessionLabel(order.ConcessionReason), $"-{order.Concession:0.00}"));
         doc.Add(totals);
 
         doc.Add(Text(order.AdmissionId is null ? $"AMOUNT PAID   ₹{order.FinalAmount:0.00}" : $"CHARGED TO IP BILL   ₹{order.FinalAmount:0.00}",

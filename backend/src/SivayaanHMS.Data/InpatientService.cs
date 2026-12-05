@@ -43,7 +43,7 @@ public record IpMoney(
 /// <summary>The bill as it stands: the running bill while there is no final bill, the final bill once there is.</summary>
 public record IpBillView(
     bool IsFinal, Guid? BillId, string? BillNo, DateTime UpTo, int BedDays,
-    List<IpBillLineView> Lines, IpMoney Money);
+    List<IpBillLineView> Lines, IpMoney Money, string? ConcessionReason = null);
 
 public record AdmitRequest(
     Guid PatientId, Guid DoctorId, Guid BedId, DateTime? AdmittedOn, string? Reason,
@@ -632,12 +632,11 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
     /// given, under a new bill number. The patient is not discharged yet - that is
     /// the next step, once the money is settled or the dues accepted.
     /// </summary>
-    public async Task<IpBill> MakeFinalBillAsync(Guid admissionId, FinalBillRequest r, bool canDiscount)
+    /// <param name="concession">The concession (r.Discount, r.DiscountReason) as granted by the
+    /// person asking: checked against the IP limit in Settings, Admin may exceed it.</param>
+    public async Task<IpBill> MakeFinalBillAsync(Guid admissionId, FinalBillRequest r, ConcessionGrant concession)
     {
-        if (r.Discount < 0) throw new InvalidOperationException("The discount cannot be negative.");
-        if (r.Discount > 0 && !canDiscount) throw new InvalidOperationException("Only an admin can give a discount.");
-        if (r.Discount > 0 && string.IsNullOrWhiteSpace(r.DiscountReason))
-            throw new InvalidOperationException("Give a reason for the discount.");
+        if (r.Discount < 0) throw new InvalidOperationException("The concession cannot be negative.");
 
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
@@ -656,8 +655,8 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
 
         var running = await GetBillInternalAsync(db, a, upTo);
         if (running.Lines.Count == 0) throw new InvalidOperationException("There is nothing to bill.");
-        if (r.Discount > running.Money.Gross + running.Money.Gst)
-            throw new InvalidOperationException("The discount is more than the bill.");
+        var approved = ConcessionRules.Check(concession with { Amount = r.Discount, Reason = r.DiscountReason },
+            running.Money.Gross + running.Money.Gst);
 
         var bill = new IpBill
         {
@@ -668,9 +667,10 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
             BedDays = running.BedDays,
             Gross = running.Money.Gross,
             Gst = running.Money.Gst,
-            Discount = r.Discount,
-            DiscountReason = r.Discount > 0 ? r.DiscountReason!.Trim() : null,
-            Net = running.Money.Gross + running.Money.Gst - r.Discount,
+            Discount = approved.Amount,
+            DiscountReason = approved.Reason,
+            ConcessionBy = approved.By,
+            Net = running.Money.Gross + running.Money.Gst - approved.Amount,
             Status = IpBillStatus.Final,
         };
 
@@ -1091,7 +1091,7 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
                 .Select(l => new IpBillLineView(l.Category, l.ChargeDate, l.Description, l.Quantity, l.Rate, l.Amount, l.GstPercent, null))
                 .ToList();
             return new IpBillView(true, bill.Id, bill.BillNo, bill.BilledUpTo, bill.BedDays, lines,
-                Money(bill.Gross, bill.Gst, bill.Discount, bill.InsuranceAdjustment, payments));
+                Money(bill.Gross, bill.Gst, bill.Discount, bill.InsuranceAdjustment, payments), bill.DiscountReason);
         }
 
         if (a.Status == AdmissionStatus.Cancelled)

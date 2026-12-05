@@ -158,7 +158,7 @@ export function PatientsPage() {
           ) : (
             <>
               <h3 className="sub-heading">Visits</h3>
-              <table>
+              <table className="rc-4">
                 <thead><tr><th>Visit</th><th>When</th><th>Doctor</th><th>Fee</th><th>Reprint</th></tr></thead>
                 <tbody>
                   {history.map((v) => (
@@ -166,7 +166,7 @@ export function PatientsPage() {
                       <td>{v.visitNo}</td>
                       <td>{new Date(v.scheduledOn).toLocaleDateString()}</td>
                       <td>{v.doctor?.name ?? ''}</td>
-                      <td>{v.fee.toFixed(2)}{v.isReview ? ' (review)' : v.isPackageConsultation ? ' (package)' : v.feePaid ? ' (paid)' : ''}</td>
+                      <td className="num">{(v.feePaid ? v.feeNet : v.fee).toFixed(2)}{v.isReview ? ' (review)' : v.isPackageConsultation ? ' (package)' : v.feePaid ? ' (paid)' : ''}</td>
                       <td className="row-actions">
                         <button
                           type="button"
@@ -196,7 +196,7 @@ export function PatientsPage() {
               {general?.inpatientEnabled && (
                 <>
                   <h3 className="sub-heading">In-patient stays</h3>
-                  <table>
+                  <table className="rc-6">
                     <thead><tr><th>IP no.</th><th>Admitted</th><th>Discharged</th><th>Doctor</th><th>Bill</th><th>Balance</th></tr></thead>
                     <tbody>
                       {stays.map((s) => (
@@ -218,7 +218,7 @@ export function PatientsPage() {
               )}
 
               <h3 className="sub-heading">Medicine bills</h3>
-              <table>
+              <table className="rc-3">
                 <thead><tr><th>Bill</th><th>When</th><th>Net</th><th>Reprint</th></tr></thead>
                 <tbody>
                   {bills.map((b) => (
@@ -249,7 +249,7 @@ export function PatientsPage() {
               {general?.diagnosticsEnabled && (
                 <>
                   <h3 className="sub-heading">Diagnostic bills</h3>
-                  <table>
+                  <table className="rc-4">
                     <thead><tr><th>Bill</th><th>When</th><th>Tests</th><th>Amount</th><th>Status</th><th>Reprint</th></tr></thead>
                     <tbody>
                       {diagnosticBills.map((b) => (

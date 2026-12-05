@@ -299,8 +299,8 @@ export function DashboardPage() {
             <span className="hint"> · {data.activityDay.slice(0, 10) === todayInput() ? 'today'
               : new Date(data.activityDay).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</span>
           </h2>
-          <table>
-            <thead><tr><th>Time</th><th>No.</th><th>Who</th><th>Where</th><th>Amount</th></tr></thead>
+          <table className="rc-5">
+            <thead><tr><th>Time</th><th>No.</th><th>Who</th><th>Where</th><th className="num">Amount</th></tr></thead>
             <tbody>
               {data.recentActivity.map((r, i) => (
                 <tr key={`${r.billNo}-${i}`}>
@@ -308,7 +308,7 @@ export function DashboardPage() {
                   <td>{r.billNo || '—'}</td>
                   <td>{r.patientName}</td>
                   <td><span className="badge">{r.department}</span></td>
-                  <td>{money(r.amount)}</td>
+                  <td className="num">{money(r.amount)}</td>
                 </tr>
               ))}
               {data.recentActivity.length === 0 && <tr><td colSpan={5}>Nothing on this day.</td></tr>}
@@ -323,14 +323,14 @@ export function DashboardPage() {
               <span className="hint"> · showing {data.lowStock.length} of {data.lowStockCount}</span>
             )}
           </h2>
-          <table>
-            <thead><tr><th>Medicine</th><th>On hand</th><th>Reorder at</th></tr></thead>
+          <table className="rc-2">
+            <thead><tr><th>Medicine</th><th className="num">On hand</th><th className="num">Reorder at</th></tr></thead>
             <tbody>
               {data.lowStock.map((p) => (
                 <tr key={p.productId}>
                   <td>{p.name}</td>
-                  <td>{p.stockOnHand}</td>
-                  <td>{p.reorderLevel}</td>
+                  <td className="num">{p.stockOnHand}</td>
+                  <td className="num">{p.reorderLevel}</td>
                 </tr>
               ))}
               {data.lowStock.length === 0 && <tr><td colSpan={3}>Nothing below its reorder level.</td></tr>}

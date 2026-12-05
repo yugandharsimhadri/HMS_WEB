@@ -642,9 +642,23 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
     /// retrying re-reads QtyOnHand fresh and re-validates against it, which is
     /// a live re-check against current stock rather than a blind repeat.
     /// </summary>
-    public async Task<Sale> SaveSaleAsync(Sale sale, IReadOnlyList<SaleLine> lines)
+    /// <param name="concession">The counter's concession in rupees, checked against the limit in
+    /// Settings and spread over the lines, so each line's GST is on what was actually charged.
+    /// It replaces any per-line discount. Null keeps the lines' own discount percentages -
+    /// for callers inside the server only.</param>
+    public async Task<Sale> SaveSaleAsync(Sale sale, IReadOnlyList<SaleLine> lines, ConcessionGrant? concession = null)
     {
         if (lines.Count == 0) throw new InvalidOperationException("Add at least one medicine to the bill.");
+
+        IReadOnlyList<decimal>? shares = null;
+        if (concession is not null)
+        {
+            var gross = lines.Select(l => PackMath.Gross(l.Mrp, l.UnitsPerPack, Math.Max(0, l.Quantity))).ToList();
+            var approved = ConcessionRules.Check(concession, gross.Sum());
+            shares = GstCalculator.Spread(approved.Amount, gross);
+            sale.ConcessionReason = approved.Reason;
+            sale.ConcessionBy = approved.By;
+        }
 
         // Ten attempts with jittered backoff, not three immediate ones.
         //
@@ -668,7 +682,7 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         {
             try
             {
-                return await SaveSaleAttemptAsync(sale, lines);
+                return await SaveSaleAttemptAsync(sale, lines, shares);
             }
             catch (DbUpdateConcurrencyException) when (attempt < maxAttempts)
             {
@@ -681,15 +695,16 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         }
     }
 
-    private async Task<Sale> SaveSaleAttemptAsync(Sale sale, IReadOnlyList<SaleLine> lines)
+    private async Task<Sale> SaveSaleAttemptAsync(Sale sale, IReadOnlyList<SaleLine> lines, IReadOnlyList<decimal>? shares)
     {
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
 
         var computed = new List<LineAmounts>(lines.Count);
 
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Count; index++)
         {
+            var line = lines[index];
             var batch = await db.Batches.FirstOrDefaultAsync(b => b.Id == line.BatchId)
                         ?? throw new InvalidOperationException($"Batch not found for {line.ProductName}.");
 
@@ -713,8 +728,9 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
                     $"Only {PackMath.Describe(batch.QtyOnHand, batch.UnitsPerPack, line.PackLabel)} " +
                     $"left of {line.ProductName} (batch {batch.BatchNo}).");
 
-            var amounts = GstCalculator.Line(line.Mrp, line.UnitsPerPack, line.Quantity,
-                                             line.DiscountPercent, line.GstRate);
+            var amounts = shares is null
+                ? GstCalculator.Line(line.Mrp, line.UnitsPerPack, line.Quantity, line.DiscountPercent, line.GstRate)
+                : GstCalculator.LineWithDiscount(line.Mrp, line.UnitsPerPack, line.Quantity, shares[index], line.GstRate);
             computed.Add(amounts);
 
             batch.QtyOnHand -= line.Quantity;
@@ -732,7 +748,8 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
                 UnitsPerPack = line.UnitsPerPack,
                 PackLabel = line.PackLabel,
                 Mrp = line.Mrp,
-                DiscountPercent = line.DiscountPercent,
+                DiscountPercent = shares is null ? line.DiscountPercent
+                    : amounts.Gross == 0 ? 0 : Math.Round(amounts.Discount * 100m / amounts.Gross, 2),
                 GstRate = line.GstRate,
                 TaxableAmount = amounts.Taxable,
                 GstAmount = amounts.Gst,

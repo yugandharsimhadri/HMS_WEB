@@ -567,7 +567,7 @@ function DoctorsTab() {
         <button type="button" className="primary" onClick={() => setEditing(null)}>+ Add doctor</button>
       </div>
 
-      <table>
+      <table className="rc-4">
         <thead>
           <tr>
             <th>Name</th>
@@ -826,6 +826,17 @@ const MODULE_TOGGLES: { key: keyof GeneralSettings; label: string; description: 
   { key: 'inpatientEnabled', label: 'In-patients', description: 'Admissions, beds, IP bill and discharge' },
 ];
 
+/** One limit per kind of bill, shown only while its module is on. */
+const CONCESSION_LIMITS: { key: keyof GeneralSettings; label: string; shown: (g: GeneralSettings) => boolean }[] = [
+  { key: 'concessionMaxOpdPercent', label: 'OPD fee', shown: (g) => g.opdEnabled },
+  { key: 'concessionMaxPharmacyPercent', label: 'Pharmacy bill', shown: (g) => g.pharmacyEnabled },
+  { key: 'concessionMaxDiagnosticsPercent', label: 'Diagnostics bill', shown: (g) => g.diagnosticsEnabled },
+  { key: 'concessionMaxLabPercent', label: 'Lab bill', shown: (g) => g.pathologyLabEnabled },
+  { key: 'concessionMaxProceduresPercent', label: 'Procedure bill', shown: (g) => g.pediatricsEnabled },
+  { key: 'concessionMaxDentalPercent', label: 'Dental case', shown: (g) => g.dentistEnabled },
+  { key: 'concessionMaxInpatientPercent', label: 'IP bill', shown: (g) => g.inpatientEnabled },
+];
+
 function ModulesTab() {
   const { whatsApp } = useSettings();
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
@@ -930,6 +941,33 @@ function ModulesTab() {
           <span>Welcome on WhatsApp when an appointment is booked <span className="hint">(sent automatically; when this is off, the desk can send it with the &ldquo;WhatsApp welcome&rdquo; button on the day&apos;s list)</span></span>
         </label>
         <p className="hint">Each message is sent to the phone number on the patient&apos;s record, as a PDF for bills and prescriptions.</p>
+      </fieldset>
+
+      <fieldset className="ip-rules">
+        <legend>Concession limits</legend>
+        <p className="hint">
+          The most concession each bill may carry, as a percentage of that bill. 0 means only an Admin can give one.
+          An Admin may always give more. Every concession needs a reason and records who gave it; see Reports &gt; Concessions.
+        </p>
+        <div className="concession-limits">
+          {CONCESSION_LIMITS.filter((c) => c.shown(general)).map((c) => (
+            <label key={c.key}>
+              {c.label}
+              <span className="percent-input">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  inputMode="decimal"
+                  value={Number(general[c.key]) || 0}
+                  onChange={(e) => setGeneral({ ...general, [c.key]: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                />
+                <span>%</span>
+              </span>
+            </label>
+          ))}
+        </div>
       </fieldset>
 
       {error && <p className="auth-error">{error}</p>}

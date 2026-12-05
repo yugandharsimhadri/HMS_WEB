@@ -37,7 +37,8 @@ public class ReportsController(
     PathologyLabService lab,
     DentistService dentist,
     InpatientService inpatient,
-    SettingsService settings) : ControllerBase
+    SettingsService settings,
+    ConcessionLedger concessions) : ControllerBase
 {
     // ── The report itself ──────────────────────────────────────────────────
 
@@ -77,7 +78,7 @@ public class ReportsController(
             completed.Sum(s => s.CgstAmount),
             completed.Sum(s => s.SgstAmount),
             collected,
-            visits.Where(v => v.FeePaid).Sum(v => v.Fee),
+            visits.Where(v => v.FeePaid).Sum(v => v.FeeNet),
             visits.Count(v => v.Status != VisitStatus.Cancelled),
             sales.Where(s => s.AdmissionId is not null).Sum(s => s.NetAmount)));
     }
@@ -187,6 +188,7 @@ public class ReportsController(
             ReportKind.ScheduleH1 => ScheduleH1(await pharmacy.GetH1RegisterAsync(start, end), title, label),
             ReportKind.Collections => await CollectionsAsync(start, end, mode, title, label),
             ReportKind.OpdByDoctor => await OpdByDoctorAsync(start, end, title, label),
+            ReportKind.Concessions => await ConcessionsAsync(start, end, title, label),
             _ => new ReportTable(kind, title, label, [], [], [])
         };
     }
@@ -216,7 +218,7 @@ public class ReportsController(
                 [g.Doctor.Name, g.Doctor.Speciality,
                  g.Visits.Count(v => v.Status != VisitStatus.Cancelled),
                  g.Visits.Count(v => v.Status == VisitStatus.Cancelled),
-                 g.Visits.Where(v => v.FeePaid).Sum(v => v.Fee)]))
+                 g.Visits.Where(v => v.FeePaid).Sum(v => v.FeeNet)]))
             .ToList();
 
         return Triple(new ReportTable(ReportKind.OpdByDoctor, title, label,
@@ -229,8 +231,44 @@ public class ReportsController(
             [
                 Count("Doctors", rows.Count),
                 Count("Patients seen", visits.Count(v => v.Status != VisitStatus.Cancelled)),
-                new("Fee collected", visits.Where(v => v.FeePaid).Sum(v => v.Fee)),
+                new("Fee collected", visits.Where(v => v.FeePaid).Sum(v => v.FeeNet)),
             ]));
+    }
+
+    /// <summary>
+    /// Every concession given over the range, on every kind of bill, oldest first: the bill,
+    /// what it came to before the concession, the concession and its share of the bill, why,
+    /// and who gave it. Totals per kind of bill sit under it.
+    /// </summary>
+    private async Task<ReportTable> ConcessionsAsync(DateTime from, DateTime to, string title, string label)
+    {
+        var entries = await concessions.GetAsync(from, to);
+        static string Kind(ConcessionBill b) => b switch
+        {
+            ConcessionBill.Opd => "OPD fee", ConcessionBill.Pharmacy => "Pharmacy", ConcessionBill.Diagnostics => "Diagnostics",
+            ConcessionBill.Lab => "Lab", ConcessionBill.Procedures => "Procedures", ConcessionBill.Dental => "Dental",
+            ConcessionBill.Inpatient => "IP bill", _ => b.ToString()
+        };
+
+        var rows = entries.Select(e => new ReportRow(
+            [e.On, Kind(e.Bill), e.BillNo, e.Patient, e.BillAmount, e.Concession, e.Percent, e.Reason ?? "", e.By ?? ""])).ToList();
+
+        var totals = new List<ReportTotal>
+        {
+            Count("Concessions", entries.Count),
+            new("Total concession", entries.Sum(e => e.Concession)),
+        };
+        totals.AddRange(entries.GroupBy(e => e.Bill).OrderBy(g => g.Key)
+            .Select(g => new ReportTotal(Kind(g.Key), g.Sum(e => e.Concession), ReportFormat.Money)));
+
+        return Triple(new ReportTable(ReportKind.Concessions, title, label,
+            [
+                Typed("Date", ReportFormat.Date), Typed("Bill", ReportFormat.Text), Typed("Bill No", ReportFormat.Text),
+                Typed("Patient", ReportFormat.Text), Typed("Bill amount", ReportFormat.Money, sum: true),
+                Typed("Concession", ReportFormat.Money, sum: true), Typed("%", ReportFormat.Number),
+                Typed("Reason", ReportFormat.Text), Typed("Given by", ReportFormat.Text),
+            ],
+            rows, totals));
     }
 
     private static (DateTime Start, DateTime End) Ordered(DateTime from, DateTime to)
@@ -432,7 +470,7 @@ public class ReportsController(
         foreach (var v in await opd.GetFeeCollectionsAsync(from, to))
             taken.Add(new Collection(
                 v.FeePaidOn!.Value, v.FeePaymentMode ?? PaymentMode.Cash, "Consultation",
-                v.FeeReceiptNo ?? "", v.Patient?.Name ?? "", v.Fee, v.FeeTransactionNo, v.Id));
+                v.FeeReceiptNo ?? "", v.Patient?.Name ?? "", v.FeeNet, v.FeeTransactionNo, v.Id));
 
         // Cancelled and returned bills took no money, so they are not takings - and nor
         // did a bill put on an IP bill: its money arrives later as an IP payment, below.

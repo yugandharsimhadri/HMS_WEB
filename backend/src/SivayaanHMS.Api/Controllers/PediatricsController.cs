@@ -36,7 +36,8 @@ public record SaveProcedureBillRequest(
     decimal Discount, Guid? VisitId, string? ReferredBy,
     List<ProcedureBillLineRequest> Lines,
     List<VaccinationDraftRequest> Vaccinations,
-    bool ChargeToIp = false);
+    bool ChargeToIp = false,
+    string? ConcessionReason = null);
 
 public record SaveProcedureRequest(
     Guid? Id, string Name, string? Category, ProcedureDepartment Department, decimal Price, bool Active);
@@ -337,7 +338,8 @@ public class PediatricsController(
         {
             bill.AdmissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
             if (bill.AdmissionId is not null) bill.TransactionNo = null;
-            saved = await bills.SaveBillAsync(bill, lines);
+            var concession = await this.ConcessionAsync(ConcessionBill.Procedures, request.Discount, request.ConcessionReason);
+            saved = await bills.SaveBillAsync(bill, lines, concession);
         }
         catch (InvalidOperationException ex)
         {

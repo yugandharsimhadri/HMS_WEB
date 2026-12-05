@@ -383,7 +383,17 @@ export interface GeneralSettings {
   whatsAppReminders: boolean;
   /** The WhatsApp welcome goes out by itself when an appointment is booked. */
   whatsAppWelcome: boolean;
+  /** Most concession each bill type may carry without an Admin, as % of the bill. 0 = Admin only. */
+  concessionMaxOpdPercent: number;
+  concessionMaxPharmacyPercent: number;
+  concessionMaxDiagnosticsPercent: number;
+  concessionMaxLabPercent: number;
+  concessionMaxProceduresPercent: number;
+  concessionMaxDentalPercent: number;
+  concessionMaxInpatientPercent: number;
 }
+
+export type ConcessionBill = 'Opd' | 'Pharmacy' | 'Diagnostics' | 'Lab' | 'Procedures' | 'Dental' | 'Inpatient';
 
 /** GET /api/whatsapp/status - which WhatsApp buttons to show. Each flag already includes `available`. */
 export interface WhatsAppStatus {
@@ -491,6 +501,8 @@ export interface Sale {
   isTaxInvoice: boolean;
   grossAmount: number;
   discountAmount: number;
+  concessionReason?: string | null;
+  concessionBy?: string | null;
   taxableAmount: number;
   cgstAmount: number;
   sgstAmount: number;
@@ -535,6 +547,13 @@ export interface Visit {
   heartRateBpm: number | null;
   spo2Percent: number | null;
   fee: number;
+  feeConcession: number;
+  feeConcessionReason?: string | null;
+  feeConcessionBy?: string | null;
+  /** What was actually paid: fee less concession. */
+  feeNet: number;
+  /** The doctor's case notes; printed on the prescription. */
+  caseNotes?: string | null;
   feePaid: boolean;
   feeReceiptNo: string | null;
   feePaymentMode: PaymentMode | null;
@@ -743,6 +762,8 @@ export interface DiagnosticBill {
   patientNo: string;
   totalAmount: number;
   discount: number;
+  concessionReason?: string | null;
+  concessionBy?: string | null;
   finalAmount: number;
   paymentMode: PaymentMode;
   transactionNo: string | null;
@@ -936,6 +957,11 @@ export interface DentalCase {
   sittings: DentalSitting[];
   replacements: DentalCaseReplacement[];
   payments: DentalPayment[];
+  /** The case before any concession. */
+  grossCost: number;
+  concession: number;
+  concessionReason?: string | null;
+  concessionBy?: string | null;
   totalCost: number;
   amountPaid: number;
   balance: number;
@@ -1061,6 +1087,10 @@ export interface LabOrder {
   receivedOn: string | null;
   totalAmount: number;
   discount: number;
+  /** After the package discount: capped by Settings, with a reason. */
+  concession: number;
+  concessionReason?: string | null;
+  concessionBy?: string | null;
   finalAmount: number;
   paymentMode: PaymentMode;
   transactionNo: string | null;
@@ -1132,7 +1162,7 @@ export interface DashboardResponse {
 export type ReportKind =
   | 'None' | 'DayBook' | 'GstSummary' | 'OpdRegister' | 'ExpiringSoon'
   | 'LowStock' | 'StockRegister' | 'ScheduleH1' | 'Collections' | 'OpdByDoctor'
-  | 'IpCensus' | 'IpRegister' | 'IpBills' | 'IpDues' | 'BedOccupancy';
+  | 'IpCensus' | 'IpRegister' | 'IpBills' | 'IpDues' | 'BedOccupancy' | 'Concessions';
 
 export type ReportAlign = 'Left' | 'Right' | 'Center';
 export type ReportFormat =
@@ -1409,6 +1439,7 @@ export interface IpBillView {
   bedDays: number;
   lines: IpBillLineView[];
   money: IpMoney;
+  concessionReason?: string | null;
 }
 
 export interface IpBill {
@@ -1420,6 +1451,7 @@ export interface IpBill {
   gross: number;
   gst: number;
   discount: number;
+  concessionBy?: string | null;
   discountReason: string | null;
   net: number;
   insuranceAdjustment: number;

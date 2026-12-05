@@ -125,7 +125,7 @@ public static class PharmacyInvoiceDocument
         var totals = NewTable(3, 0.2, 1.2);
         totals.Rows.Add(TotalRow("Gross", sale.GrossAmount.ToString("0.00")));
         if (sale.DiscountAmount > 0)
-            totals.Rows.Add(TotalRow("Discount", $"-{sale.DiscountAmount:0.00}"));
+            totals.Rows.Add(TotalRow(ConcessionLabel(sale.ConcessionReason), $"-{sale.DiscountAmount:0.00}"));
         if (sale.IsTaxInvoice)
         {
             totals.Rows.Add(TotalRow("Taxable value", sale.TaxableAmount.ToString("0.00")));

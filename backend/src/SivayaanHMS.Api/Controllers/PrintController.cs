@@ -179,6 +179,30 @@ public class PrintController(
         return Inline(IpDocuments.Summary(a, summary, clinic, theme), $"discharge-summary-{a.IpNo}.pdf");
     }
 
+    /// <summary>The doctors' progress notes on an admission, as a case sheet.</summary>
+    [HttpGet("ip/{admissionId:guid}/notes")]
+    public async Task<IActionResult> IpCaseNotes(Guid admissionId)
+    {
+        var a = await ip.GetAdmissionAsync(admissionId);
+        if (a is null) return NotFound();
+        var notes = await ip.GetNotesAsync(admissionId);
+        var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
+        return Inline(IpDocuments.CaseNotes(a, notes, clinic, theme), $"case-notes-{a.IpNo}.pdf");
+    }
+
+    /// <summary>The dental case sheet: the case, its notes, every sitting's work, replacements and money.</summary>
+    [HttpGet("dental-case/{caseId:guid}")]
+    public async Task<IActionResult> DentalCaseSheet(Guid caseId, [FromServices] DentistService dentist)
+    {
+        var dentalCase = await dentist.GetCaseAsync(caseId);
+        if (dentalCase is null) return NotFound();
+        await using var db = await factory.CreateDbContextAsync();
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PatientId);
+        var doctor = await db.Doctors.AsNoTracking().Where(d => d.Id == dentalCase.DoctorId).Select(d => d.Name).FirstOrDefaultAsync();
+        var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
+        return Inline(DentalCaseSheetDocument.Generate(dentalCase, patient, doctor, clinic, theme), "dental-case-sheet.pdf");
+    }
+
     /// <summary>The same receipt by payment alone - what a Collections row carries.</summary>
     [HttpGet("ip-receipt/{paymentId:guid}")]
     public Task<IActionResult> IpReceiptById(Guid paymentId) => Render(ClinicDocumentKind.IpReceipt, paymentId);

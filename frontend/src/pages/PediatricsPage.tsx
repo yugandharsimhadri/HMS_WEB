@@ -17,6 +17,7 @@ import { GrowthChart } from '../pediatrics/GrowthChart';
 import { RecordGrowthDialog, type GrowthDraft } from '../pediatrics/RecordGrowthDialog';
 import { RecordVaccinationDialog, type VaccinationDraft } from '../pediatrics/RecordVaccinationDialog';
 import { PatientPicker } from '../shell/PatientPicker';
+import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
@@ -84,6 +85,7 @@ export function PediatricsPage() {
   // ── The running bill ───────────────────────────────────────────────────
   const [lines, setLines] = useState<BillRow[]>([]);
   const [discount, setDiscount] = useState('0');
+  const [concessionReason, setConcessionReason] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
@@ -167,6 +169,7 @@ export function PediatricsPage() {
   const newBill = () => {
     setLines([]);
     setDiscount('0');
+    setConcessionReason('');
     setPaymentMode('Cash');
     setTransactionNo('');
     setChargeToIp(false);
@@ -256,6 +259,7 @@ export function PediatricsPage() {
         transactionNo: transactionNo.trim() || null,
         chargeToIp: onIpBill,
         discount: Number(discount) || 0,
+        concessionReason: (Number(discount) || 0) > 0 ? concessionReason.trim() : null,
         visitId: null,
         referredBy: referredBy.trim() || null,
         lines: lines.map((l) => ({
@@ -483,7 +487,7 @@ export function PediatricsPage() {
               </p>
             )}
 
-            <table>
+            <table className="rc-3 rc-4 rc-5">
               <thead>
                 <tr><th>Item</th><th>Type</th><th>Price</th><th>Qty</th><th>Amount</th><th></th></tr>
               </thead>
@@ -525,18 +529,15 @@ export function PediatricsPage() {
 
             <div className="totals">
               <div><span>Total</span><span>{total.toFixed(2)}</span></div>
-              <div>
-                <span>Discount</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  style={{ width: '7rem' }}
-                />
-              </div>
-              <div><strong>Payable</strong><strong>₹{finalAmount.toFixed(2)}</strong></div>
+              <ConcessionFields
+                bill="Procedures"
+                billAmount={total}
+                amount={discount}
+                reason={concessionReason}
+                onAmount={setDiscount}
+                onReason={setConcessionReason}
+              />
+              <div className="net"><span>Payable</span><span>₹{finalAmount.toFixed(2)}</span></div>
             </div>
           </section>
 
