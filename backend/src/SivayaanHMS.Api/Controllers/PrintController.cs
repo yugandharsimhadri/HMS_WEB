@@ -44,7 +44,42 @@ public class PrintController(
         var clinic = await settings.GetClinicAsync();
         var theme = await settings.GetDocumentThemeAsync();
 
-        return Inline(LabReportDocument.Generate(order, clinic, theme), $"lab-report-{order.OrderNo}.pdf");
+        // The patient as on file (age, sex, phone, address), each report's analytes in the
+        // order its master lists them, and each report's category for its band.
+        await using var db = await factory.CreateDbContextAsync();
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == order.PatientId);
+        var reportIds = order.Reports.Where(r => r.ReportId != null).Select(r => r.ReportId!.Value).Distinct().ToList();
+        var analyteOrder = await db.LabReportAnalytes.AsNoTracking()
+            .Where(x => reportIds.Contains(x.ReportId))
+            .Select(x => new { x.ReportId, x.AnalyteId, x.SequenceOrder })
+            .ToListAsync();
+        var categories = await db.LabReports.IgnoreQueryFilters()
+            .Where(r => reportIds.Contains(r.Id) && r.TenantId == db.TenantId)
+            .Select(r => new { r.Id, r.Category })
+            .ToDictionaryAsync(r => r.Id, r => r.Category);
+
+        var data = new LabReportData(
+            order, patient,
+            analyteOrder.GroupBy(x => (x.ReportId, x.AnalyteId)).ToDictionary(g => g.Key, g => g.Min(x => x.SequenceOrder)),
+            categories);
+
+        return Inline(LabReportDocument.Generate(data, clinic, theme, DateTime.Now), $"lab-report-{order.OrderNo}.pdf");
+    }
+
+    /// <summary>
+    /// The bill for a lab order. Printable at any status: the money is taken when
+    /// the order is booked, long before a result exists.
+    /// </summary>
+    [HttpGet("lab-receipt/{orderId:guid}")]
+    public async Task<IActionResult> LabReceipt(Guid orderId, [FromQuery] bool reprint = false)
+    {
+        var order = await lab.GetOrderAsync(orderId);
+        if (order is null) return NotFound();
+
+        var clinic = await settings.GetClinicAsync();
+        var theme = await settings.GetDocumentThemeAsync();
+
+        return Inline(LabReceiptDocument.Generate(order, clinic, theme, reprint), $"lab-receipt-{order.OrderNo}.pdf");
     }
 
     /// <summary>

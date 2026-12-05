@@ -1,84 +1,322 @@
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
-using static SivayaanHMS.Printing.Wpf;
 
 namespace SivayaanHMS.Printing;
 
-/// <summary>Laboratory report, ported line for line from the desktop's LabReportDocument.cs.</summary>
+/// <summary>What the lab report is printed from, beyond the order itself.</summary>
+/// <param name="AnalyteOrder">Each report's analytes in the order the report master lists them,
+/// keyed by (report, analyte); results not in it print after, in the order they were entered.</param>
+/// <param name="Categories">The report master's category per report, printed beside its name.</param>
+public sealed record LabReportData(
+    LabOrder Order,
+    Patient? Patient,
+    IReadOnlyDictionary<(Guid ReportId, Guid AnalyteId), int> AnalyteOrder,
+    IReadOnlyDictionary<Guid, string> Categories);
+
+/// <summary>One printed result row.</summary>
+public sealed record LabReportLine(string Test, string Value, string Units, string Reference, LabResultFlag Flag)
+{
+    public bool Abnormal => Flag != LabResultFlag.Normal;
+
+    /// <summary>"H", "L" or "A" beside an abnormal value; empty for a normal one.</summary>
+    public string Mark => Flag switch
+    {
+        LabResultFlag.High => "H",
+        LabResultFlag.Low => "L",
+        LabResultFlag.Abnormal => "A",
+        _ => ""
+    };
+}
+
+/// <summary>One ordered report (panel) as printed: its band, its rows, its notes.</summary>
+public sealed record LabReportSection(string Title, string? Category, IReadOnlyList<LabReportLine> Lines, string? Notes);
+
+/// <summary>
+/// The laboratory report: clinical only, laid out like a reference lab's.
+/// Every page carries the letterhead, three boxed panels (referred by,
+/// patient, sample) and a page count; the first page opens with a summary of
+/// every abnormal result; each report then prints as a band with Test,
+/// Result, Abnormal, Reference and Units columns, abnormal values in red with
+/// H or L. The bill is a separate document, <see cref="LabReceiptDocument"/>.
+/// No previous results are printed.
+/// </summary>
 public static class LabReportDocument
 {
-    public static byte[] Generate(LabOrder order, ClinicProfile clinic, DocumentTheme theme)
+    private const string Ink = "#1A1A1A";
+    private const string Muted = "#555555";
+    private const string Rule = "#9E9E9E";
+    private const string Band = "#3F4A54";
+    private const string Panel = "#F2F4F6";
+    private const string Zebra = "#F7F7F7";
+    private const string AbnormalRed = "#C62828";
+
+    /// <summary>The sections in print order, rows in the report master's order, blank results left out.</summary>
+    public static IReadOnlyList<LabReportSection> Sections(LabReportData data) =>
+        data.Order.Reports
+            .Where(r => !r.IsDeleted)
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.ReportName)
+            .Select(r => new LabReportSection(
+                r.ReportName,
+                r.ReportId is { } id && data.Categories.TryGetValue(id, out var category) ? category : null,
+                r.Results
+                    .Where(x => !x.IsDeleted && !string.IsNullOrWhiteSpace(x.ResultValue))
+                    .OrderBy(x => r.ReportId is { } rid && x.AnalyteId is { } aid && data.AnalyteOrder.TryGetValue((rid, aid), out var seq) ? seq : int.MaxValue)
+                    .ThenBy(x => x.EnteredOn)
+                    .Select(x => new LabReportLine(x.AnalyteName, x.ResultValue.Trim(), x.Units, x.ReferenceRangeDisplay, x.Flag))
+                    .ToList(),
+                string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim()))
+            .Where(s => s.Lines.Count > 0)
+            .ToList();
+
+    /// <summary>Every abnormal result, in the order the report prints them.</summary>
+    public static IReadOnlyList<LabReportLine> AbnormalSummary(IReadOnlyList<LabReportSection> sections) =>
+        sections.SelectMany(s => s.Lines).Where(l => l.Abnormal).ToList();
+
+    public static byte[] Generate(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt)
     {
-        var doc = new FlowDoc();
+        QuestPDF.Settings.License = LicenseType.Community;
 
-        AddClinicHeader(doc, clinic, theme, "LABORATORY REPORT");
+        var order = data.Order;
+        var sections = Sections(data);
+        var abnormal = AbnormalSummary(sections);
+        var family = string.IsNullOrWhiteSpace(theme.PrintFontFamily) ? "Segoe UI" : theme.PrintFontFamily!;
+        var delta = (float)theme.PrintFontSizeDelta;
+        float Size(float s) => Math.Max(5, s + delta);
+        var logo = Wpf.DecodeLogo(theme);
 
-        var head = NewTable(1, 1, 1);
-        head.Rows.Add(IdentityRow(
-            ("Order No", order.OrderNo),
-            ("Date", $"{order.OrderDate:dd/MM/yyyy}"),
-            ("Time", $"{order.OrderDate:HH:mm}")));
-        head.Rows.Add(IdentityRow(
-            ("Patient", order.PatientName),
-            ("Patient No", order.PatientNo),
-            ("Referred By", order.ReferredBy ?? "-")));
+        var results = order.Reports.SelectMany(r => r.Results).Where(r => !r.IsDeleted).ToList();
+        var verifiedOn = results.Select(r => r.VerifiedOn).Where(v => v is not null).Max();
+        var verifiedBy = results.Where(r => !string.IsNullOrWhiteSpace(r.VerifiedBy))
+            .OrderByDescending(r => r.VerifiedOn).Select(r => r.VerifiedBy).FirstOrDefault();
 
-        if (!string.IsNullOrWhiteSpace(order.SpecimenId) || order.CollectedOn is not null)
-            head.Rows.Add(IdentityRow(
-                ("Specimen", order.SpecimenId ?? "-"),
-                ("Collected", order.CollectedOn is { } collected ? $"{collected:dd/MM/yyyy HH:mm}" : "-"),
-                ("Received", order.ReceivedOn is { } received ? $"{received:dd/MM/yyyy HH:mm}" : "-")));
-
-        doc.Add(head);
-        doc.Add(Rule());
-
-        foreach (var orderReport in order.Reports.OrderBy(r => r.ReportName))
+        return Document.Create(container => container.Page(page =>
         {
-            doc.Add(Text(orderReport.ReportName.ToUpperInvariant(), 10, Weight.Bold, topMargin: 6, bottomMargin: 2));
+            page.Size(PageSizes.A4);
+            page.Margin(26);
+            page.DefaultTextStyle(t => t.FontFamily(family).FontSize(Size(8.5f)).FontColor(Ink));
 
-            var table = NewTable(2.2, 1, 0.8, 1.6, 0.8);
-            table.Rows.Add(Row(true, "ANALYTE", "RESULT", "UNITS", "REFERENCE RANGE", "FLAG"));
-
-            foreach (var result in orderReport.Results.OrderBy(r => r.AnalyteName))
+            // ── Every page: letterhead and the three panels ───────────────────
+            page.Header().Column(head =>
             {
-                var flagText = result.Flag == LabResultFlag.Normal ? "" : result.Flag.ToString().ToUpperInvariant();
-                table.Rows.Add(Row(false, result.AnalyteName, result.ResultValue, result.Units,
-                    result.ReferenceRangeDisplay, flagText));
-            }
+                head.Item().Row(row =>
+                {
+                    if (logo is not null)
+                        row.ConstantItem(110).MaxHeight(50).AlignMiddle().Image(logo).FitArea();
 
-            doc.Add(table);
+                    row.RelativeItem().PaddingLeft(logo is null ? 0 : 8).Column(c =>
+                    {
+                        c.Item().Text(clinic.Name).FontSize(Size(15)).Bold();
+                        var address = string.Join(", ", new[] { clinic.AddressLine, clinic.AddressLine2 }.Where(a => !string.IsNullOrWhiteSpace(a)));
+                        if (address.Length > 0) c.Item().Text(address).FontSize(Size(8)).FontColor(Muted);
+                        if (!string.IsNullOrWhiteSpace(clinic.Phone)) c.Item().Text($"Phone: {clinic.Phone}").FontSize(Size(8)).FontColor(Muted);
+                    });
 
-            if (!string.IsNullOrWhiteSpace(orderReport.Notes))
-                doc.Add(Text($"Interpretation: {orderReport.Notes}", 8, brush: Muted, topMargin: 2, role: SizeRole.Contact));
-        }
+                    row.ConstantItem(150).AlignRight().AlignMiddle().Column(c =>
+                    {
+                        c.Item().AlignRight().Text("LABORATORY REPORT").FontSize(Size(11)).Bold();
+                        c.Item().AlignRight().Text(order.Status is LabOrderStatus.Verified or LabOrderStatus.Completed ? "Final report" : "Provisional report")
+                            .FontSize(Size(8)).FontColor(Muted);
+                    });
+                });
 
-        doc.Add(Rule());
+                head.Item().PaddingVertical(6).LineHorizontal(1).LineColor(Band);
 
-        var totals = NewTable(3, 0.2, 1.2);
-        totals.Rows.Add(TotalRow("Total", order.TotalAmount.ToString("0.00")));
-        if (order.Discount > 0) totals.Rows.Add(TotalRow("Discount", $"-{order.Discount:0.00}"));
-        doc.Add(totals);
+                head.Item().Row(row =>
+                {
+                    PanelBox(row.RelativeItem(1f), "REFERRED BY", c =>
+                    {
+                        c.Item().Text(string.IsNullOrWhiteSpace(order.ReferredBy) ? "Self" : order.ReferredBy).Bold();
+                        if (order.PackageName is { Length: > 0 } package) Field(c, "Package", package);
+                    });
+                    row.ConstantItem(6);
+                    PanelBox(row.RelativeItem(1.35f), "PATIENT", c =>
+                    {
+                        c.Item().Text(order.PatientName).Bold();
+                        var patient = data.Patient;
+                        if (patient is not null)
+                            Field(c, "Age / Sex", $"{patient.AgeText} / {patient.Gender}");
+                        Field(c, "Patient ID", order.PatientNo);
+                        if (!string.IsNullOrWhiteSpace(patient?.Phone)) Field(c, "Phone", patient.Phone);
+                        if (!string.IsNullOrWhiteSpace(patient?.Address)) Field(c, "Address", patient.Address);
+                    });
+                    row.ConstantItem(6);
+                    PanelBox(row.RelativeItem(1.15f), "SAMPLE", c =>
+                    {
+                        Field(c, "Order No", order.OrderNo);
+                        if (!string.IsNullOrWhiteSpace(order.SpecimenId)) Field(c, "Specimen ID", order.SpecimenId);
+                        Field(c, "Collected", order.CollectedOn is { } col ? $"{col:dd/MM/yyyy HH:mm}" : $"{order.OrderDate:dd/MM/yyyy HH:mm}");
+                        if (order.ReceivedOn is { } rec) Field(c, "Received", $"{rec:dd/MM/yyyy HH:mm}");
+                        Field(c, "Reported", $"{verifiedOn ?? printedAt:dd/MM/yyyy HH:mm}");
+                    });
+                });
 
-        doc.Add(Text($"AMOUNT PAID   ₹{order.FinalAmount:0.00}", 13, Weight.Bold, align: Align.Right, topMargin: 1, role: SizeRole.Totals));
-        doc.Add(Text(order.AdmissionId is null ? $"Paid by {order.PaymentMode}" : "Charged to the IP bill", 8, brush: Muted, align: Align.Right, role: SizeRole.Contact));
+                head.Item().Height(8);
+            });
 
-        if (!string.IsNullOrWhiteSpace(order.Remarks))
-            doc.Add(Text($"Remarks: {order.Remarks}", 8, brush: Muted, topMargin: 3, role: SizeRole.Contact));
+            // ── The report ────────────────────────────────────────────────────
+            page.Content().Column(col =>
+            {
+                if (!string.IsNullOrWhiteSpace(order.Remarks))
+                    col.Item().PaddingBottom(8).Border(0.75f).BorderColor(Rule).Padding(5).Text(t =>
+                    {
+                        t.Span("Notes: ").Bold();
+                        t.Span(order.Remarks!.Trim());
+                    });
 
-        doc.Add(Rule());
+                col.Item().Border(0.75f).BorderColor(Band).Column(box =>
+                {
+                    box.Item().Background(Band).PaddingVertical(3).PaddingHorizontal(6).Text(t =>
+                    {
+                        t.Span("ABNORMAL RESULTS SUMMARY").FontColor(Colors.White).Bold().FontSize(Size(9));
+                        if (abnormal.Count > 0)
+                            t.Span($"   {abnormal.Count} result{(abnormal.Count == 1 ? "" : "s")} outside the reference range - please review the full report")
+                                .FontColor(Colors.White).FontSize(Size(7));
+                    });
 
-        var verifiedOn = order.Reports.SelectMany(r => r.Results).Select(r => r.VerifiedOn).Where(v => v is not null).Max();
-        var verifiedBy = order.Reports.SelectMany(r => r.Results).Select(r => r.VerifiedBy)
-            .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
+                    if (abnormal.Count == 0)
+                    {
+                        box.Item().Padding(6).Text("All results are within the reference ranges.").Italic();
+                        return;
+                    }
 
-        if (verifiedOn is not null)
-            doc.Add(Text($"Verified by {verifiedBy} on {verifiedOn:dd/MM/yyyy HH:mm}", 7.6, brush: Muted,
-                         align: Align.Right, topMargin: 4, role: SizeRole.Footer));
+                    box.Item().Padding(6).Table(table =>
+                    {
+                        table.ColumnsDefinition(c =>
+                        {
+                            for (var i = 0; i < 3; i++) { c.RelativeColumn(2.2f); c.RelativeColumn(0.9f); }
+                        });
+                        foreach (var line in abnormal)
+                        {
+                            table.Cell().PaddingVertical(1.5f).PaddingRight(6).Text(line.Test).Bold();
+                            table.Cell().PaddingVertical(1.5f).Text($"{line.Value} {line.Mark}").Bold().FontColor(AbnormalRed);
+                        }
+                    });
+                });
 
-        var footer = string.IsNullOrWhiteSpace(clinic.FooterText) ? theme.Footer : clinic.FooterText;
-        if (!string.IsNullOrWhiteSpace(footer))
-            doc.Add(Text(footer, 7.4, brush: Muted, align: Align.Center, topMargin: 6, role: SizeRole.Footer));
+                foreach (var section in sections)
+                {
+                    col.Item().PaddingTop(10).Table(table =>
+                    {
+                        table.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(3.0f);
+                            c.RelativeColumn(1.4f);
+                            c.RelativeColumn(1.4f);
+                            c.RelativeColumn(2.0f);
+                            c.RelativeColumn(1.3f);
+                        });
 
-        return doc.ToPdf(theme);
+                        table.Header(h =>
+                        {
+                            h.Cell().ColumnSpan(5).Background(Band).PaddingVertical(3).PaddingHorizontal(5).Text(t =>
+                            {
+                                t.Span(section.Title.ToUpperInvariant()).FontColor(Colors.White).Bold().FontSize(Size(9));
+                                if (section.Category is { Length: > 0 } category)
+                                    t.Span($"   {category}").FontColor(Colors.White).FontSize(Size(7.5f));
+                            });
+                            foreach (var heading in new[] { "Test", "Result", "Abnormal", "Reference Range", "Units" })
+                                h.Cell().BorderBottom(0.75f).BorderColor(Band).Background(Panel)
+                                    .PaddingVertical(2.5f).PaddingHorizontal(5).Text(heading).Bold().FontSize(Size(8));
+                        });
+
+                        var stripe = false;
+                        foreach (var line in section.Lines)
+                        {
+                            var background = stripe ? Zebra : "#FFFFFF";
+                            stripe = !stripe;
+
+                            IContainer Cell() => table.Cell().Background(background).BorderBottom(0.25f).BorderColor("#E0E0E0")
+                                .PaddingVertical(2.5f).PaddingHorizontal(5);
+
+                            var name = Cell().Text(line.Test);
+                            if (line.Abnormal) name.Bold().FontColor(AbnormalRed);
+
+                            Cell().Text(line.Abnormal ? "" : line.Value);
+                            Cell().Text(line.Abnormal ? $"{line.Value} {line.Mark}" : "").Bold().FontColor(AbnormalRed);
+                            Cell().Text(line.Reference);
+                            Cell().Text(line.Units == "-" ? "" : line.Units).FontColor(Muted);
+                        }
+                    });
+
+                    if (section.Notes is { } notes)
+                        col.Item().Background(Panel).Padding(5).Text(t =>
+                        {
+                            t.Span("Interpretation: ").Bold();
+                            t.Span(notes);
+                        });
+                }
+
+                col.Item().PaddingTop(10).AlignCenter().Text("-- End of report --").FontSize(Size(7.5f)).FontColor(Muted);
+                col.Item().PaddingTop(2).AlignCenter().Text("H = High   L = Low   A = Abnormal. Results are to be interpreted by a registered medical practitioner.")
+                    .FontSize(Size(7)).FontColor(Muted);
+
+                // Signatures: who verified on the left, the clinic's signatory on the right.
+                col.Item().PaddingTop(28).ShowEntire().Row(row =>
+                {
+                    row.RelativeItem().AlignBottom().Column(c =>
+                    {
+                        if (verifiedOn is not null)
+                        {
+                            c.Item().Text($"Verified by {verifiedBy ?? "-"}").FontSize(Size(8));
+                            c.Item().Text($"on {verifiedOn:dd/MM/yyyy HH:mm}").FontSize(Size(7.5f)).FontColor(Muted);
+                        }
+                    });
+
+                    if (!string.IsNullOrWhiteSpace(clinic.LabSignatoryName))
+                        row.ConstantItem(200).AlignBottom().Column(c =>
+                        {
+                            c.Item().PaddingBottom(3).LineHorizontal(0.75f).LineColor(Ink);
+                            c.Item().AlignCenter().Text(clinic.LabSignatoryName).Bold();
+                            if (!string.IsNullOrWhiteSpace(clinic.LabSignatoryQualification))
+                                c.Item().AlignCenter().Text(clinic.LabSignatoryQualification).FontSize(Size(7.5f));
+                            if (!string.IsNullOrWhiteSpace(clinic.LabSignatoryDesignation))
+                                c.Item().AlignCenter().Text(clinic.LabSignatoryDesignation).FontSize(Size(7.5f)).FontColor(Muted);
+                        });
+                });
+            });
+
+            // ── Every page: who, and which page ───────────────────────────────
+            page.Footer().PaddingTop(6).Column(foot =>
+            {
+                foot.Item().LineHorizontal(0.5f).LineColor(Rule);
+                foot.Item().PaddingTop(3).Row(row =>
+                {
+                    row.RelativeItem().Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(Size(7)).FontColor(Muted));
+                        t.Span($"{clinic.Name}");
+                        if (!string.IsNullOrWhiteSpace(clinic.AddressLine)) t.Span($" | {clinic.AddressLine}");
+                        if (!string.IsNullOrWhiteSpace(clinic.Phone)) t.Span($" | {clinic.Phone}");
+                    });
+                    row.ConstantItem(150).AlignRight().Text(t =>
+                    {
+                        t.DefaultTextStyle(s => s.FontSize(Size(7)).FontColor(Muted));
+                        t.Span("Page ");
+                        t.CurrentPageNumber();
+                        t.Span(" of ");
+                        t.TotalPages();
+                        t.Span($"   Printed {printedAt:dd/MM/yyyy HH:mm}");
+                    });
+                });
+            });
+
+            void PanelBox(IContainer container, string title, Action<ColumnDescriptor> body) =>
+                container.Border(0.75f).BorderColor(Rule).Column(c =>
+                {
+                    c.Item().Background(Panel).BorderBottom(0.5f).BorderColor(Rule).PaddingVertical(2).PaddingHorizontal(5)
+                        .Text(title).FontSize(Size(7)).Bold().FontColor(Band).LetterSpacing(0.08f);
+                    c.Item().Padding(5).Column(body);
+                });
+
+            void Field(ColumnDescriptor c, string label, string value) =>
+                c.Item().PaddingTop(1).Text(t =>
+                {
+                    t.Span($"{label}: ").FontColor(Muted).FontSize(Size(7.5f));
+                    t.Span(value).FontSize(Size(8));
+                });
+        })).GeneratePdf();
     }
 }

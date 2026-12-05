@@ -350,6 +350,17 @@ export function PathologyLabPage() {
     }
   };
 
+  // The bill: printable at any status, since the money is taken at booking.
+  const printReceipt = async () => {
+    if (!selectedOrder) return;
+    setError(null);
+    try {
+      await openPdf(`/api/print/lab-receipt/${selectedOrder.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not open the receipt.');
+    }
+  };
+
   const canPrint = selectedOrder?.status === 'Verified' || selectedOrder?.status === 'Completed';
 
   // Rows grouped by report, so the panel reads as panels rather than one
@@ -551,6 +562,9 @@ export function PathologyLabPage() {
                 visible before the click rather than after it. */}
             <button type="button" className="ghost" disabled={!canPrint} onClick={() => void printReport()}>
               Print report
+            </button>
+            <button type="button" className="ghost" onClick={() => void printReceipt()}>
+              Print receipt
             </button>
           </div>
           {!canPrint && (

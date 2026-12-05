@@ -316,6 +316,9 @@ export interface ClinicProfile {
   gstRegistered: boolean;
   gstin: string;
   footerText: string;
+  labSignatoryName: string;
+  labSignatoryQualification: string;
+  labSignatoryDesignation: string;
   morningFrom: string;
   morningTo: string;
   eveningFrom: string;

@@ -30,6 +30,12 @@ public class ClinicProfile
     /// </summary>
     public string FooterText { get; set; } = "";
 
+    /// <summary>Who signs the lab report, printed at its foot: "Dr. R. Rao",
+    /// "MD (Pathology)", "Consultant Pathologist". All empty prints no signature.</summary>
+    public string LabSignatoryName { get; set; } = "";
+    public string LabSignatoryQualification { get; set; } = "";
+    public string LabSignatoryDesignation { get; set; } = "";
+
     // When the doctor actually sits. Indian clinics run two sittings with the
     // afternoon off, and the desk thinks in those terms — "who is left this
     // evening" is a real question and "who is left today" is not.
@@ -352,6 +358,9 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyClinicEveningFrom = "clinic.eveningfrom";
     private const string KeyClinicEveningTo = "clinic.eveningto";
     private const string KeyClinicFooter = "clinic.footer";
+    private const string KeyLabSignatoryName = "clinic.lab.signatory.name";
+    private const string KeyLabSignatoryQualification = "clinic.lab.signatory.qualification";
+    private const string KeyLabSignatoryDesignation = "clinic.lab.signatory.designation";
 
     // ── Pharmacy ───────────────────────────────────────────────────────────
     private const string KeyPharmacyName = "pharmacy.name";
@@ -418,6 +427,9 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             GstRegistered = Bool(map, KeyClinicGstRegistered),
             Gstin = Get(map, KeyClinicGstin, fallback.Gstin),
             FooterText = Get(map, KeyClinicFooter, fallback.FooterText),
+            LabSignatoryName = Get(map, KeyLabSignatoryName, ""),
+            LabSignatoryQualification = Get(map, KeyLabSignatoryQualification, ""),
+            LabSignatoryDesignation = Get(map, KeyLabSignatoryDesignation, ""),
             MorningFrom = Time(map, KeyClinicMorningFrom, fallback.MorningFrom),
             MorningTo = Time(map, KeyClinicMorningTo, fallback.MorningTo),
             EveningFrom = Time(map, KeyClinicEveningFrom, fallback.EveningFrom),
@@ -436,6 +448,9 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyClinicGstRegistered, profile.GstRegistered.ToString());
         await SetAsync(db, KeyClinicGstin, profile.Gstin);
         await SetAsync(db, KeyClinicFooter, profile.FooterText);
+        await SetAsync(db, KeyLabSignatoryName, profile.LabSignatoryName ?? "");
+        await SetAsync(db, KeyLabSignatoryQualification, profile.LabSignatoryQualification ?? "");
+        await SetAsync(db, KeyLabSignatoryDesignation, profile.LabSignatoryDesignation ?? "");
 
         // "hh\:mm" rather than the default, which would write 10:00:00 and read
         // back the same — correct, but nobody hand-editing the table wants to

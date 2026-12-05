@@ -236,6 +236,7 @@ function StaffTab() {
 }
 
 function ClinicTab() {
+  const { general } = useSettings();
   const [profile, setProfile] = useState<ClinicProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, flash] = useSavedFlash();
@@ -331,6 +332,39 @@ function ClinicTab() {
         Footer text (prescription / fee receipt)
         <input value={profile.footerText} onChange={(e) => setProfile({ ...profile, footerText: e.target.value })} />
       </label>
+
+      {general?.pathologyLabEnabled && (
+        <>
+          <h3>Lab report signatory</h3>
+          <p className="hint">Signs at the foot of every lab report. Leave the name empty for no signature.</p>
+          <div className="settings-row">
+            <label>
+              Name
+              <input
+                placeholder="Dr. R. Rao"
+                value={profile.labSignatoryName ?? ''}
+                onChange={(e) => setProfile({ ...profile, labSignatoryName: e.target.value })}
+              />
+            </label>
+            <label>
+              Qualification
+              <input
+                placeholder="MD (Pathology)"
+                value={profile.labSignatoryQualification ?? ''}
+                onChange={(e) => setProfile({ ...profile, labSignatoryQualification: e.target.value })}
+              />
+            </label>
+            <label>
+              Designation
+              <input
+                placeholder="Consultant Pathologist"
+                value={profile.labSignatoryDesignation ?? ''}
+                onChange={(e) => setProfile({ ...profile, labSignatoryDesignation: e.target.value })}
+              />
+            </label>
+          </div>
+        </>
+      )}
 
       {error && <p className="auth-error">{error}</p>}
       <div className="settings-actions">
