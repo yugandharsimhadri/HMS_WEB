@@ -591,11 +591,11 @@ export function AppointmentsPage() {
           <section className="card">
             <h2>3 · What it is for</h2>
             <div className="settings-form">
-              <div className="settings-row">
+              <div className="settings-row span-2">
                 <label>Reason</label>
                 <input value={reason} onChange={(e) => setReason(e.target.value)} />
               </div>
-              <div className="settings-row">
+              <div className="settings-row span-2">
                 <label>Notes</label>
                 <input value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>

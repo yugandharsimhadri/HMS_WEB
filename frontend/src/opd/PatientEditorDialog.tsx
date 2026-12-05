@@ -199,7 +199,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
             </label>
           )}
 
-          <label>Address<input value={address} onChange={(e) => setAddress(e.target.value)} /></label>
+          <label className="span-2">Address<input value={address} onChange={(e) => setAddress(e.target.value)} /></label>
 
           <label>
             Allergies

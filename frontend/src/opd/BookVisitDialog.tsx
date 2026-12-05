@@ -269,7 +269,9 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
         <form className="overlay-body" onSubmit={onBook}>
           <section>
             <h3>1 · Who is here</h3>
-            <div className="inline-form">
+            <div className="entry-row">
+              <label className="field grow">
+              <span className="field-label">Patient <span className="field-note">name, phone or patient no. · Enter to find</span></span>
               <input
                 placeholder="Name or phone number"
                 value={search}
@@ -287,6 +289,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                 }}
                 autoFocus
               />
+              </label>
               <button type="button" onClick={onFind}>Find</button>
               <button
                 type="button"
@@ -331,37 +334,53 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
 
             {addingPatient && (
               <div className="sub-card">
-                <div className="inline-form">
-                  <input placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} />
-                  <input placeholder="Phone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
-                  <label>
-                    Date of birth
+                <div className="entry-row">
+                  <label className="field grow">
+                    <span className="field-label">Name</span>
+                    <input value={newName} onChange={(e) => setNewName(e.target.value)} />
+                  </label>
+                  <label className="field grow">
+                    <span className="field-label">Phone</span>
+                    <input inputMode="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+                  </label>
+                  <label className="field mode">
+                    <span className="field-label">Gender</span>
+                    <select value={newGender} onChange={(e) => setNewGender(e.target.value as Gender)}>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="entry-row">
+                  <label className="field date">
+                    <span className="field-label">Date of birth</span>
                     <input type="date" value={newDob} onChange={(e) => setNewDob(e.target.value)} />
                   </label>
-                  <input
-                    placeholder="Age (years)"
-                    type="number"
-                    min="0"
-                    value={newAge}
-                    onChange={(e) => setNewAge(e.target.value)}
-                    disabled={!newAgeIsEditable}
-                  />
+                  <label className="field qty">
+                    <span className="field-label">Age (years)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newAge}
+                      onChange={(e) => setNewAge(e.target.value)}
+                      disabled={!newAgeIsEditable}
+                    />
+                  </label>
                   {/* Optional - for infants and small children. */}
-                  <input
-                    placeholder="Months (optional)"
-                    type="number"
-                    min="0"
-                    max="11"
-                    value={newMonths}
-                    onChange={(e) => setNewMonths(e.target.value)}
-                    disabled={!newAgeIsEditable}
-                  />
-                  <select value={newGender} onChange={(e) => setNewGender(e.target.value as Gender)}>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                  <button type="button" className="ghost" onClick={() => setAddingPatient(false)}>
+                  <label className="field qty">
+                    <span className="field-label">Months</span>
+                    <input
+                      placeholder="optional"
+                      type="number"
+                      min="0"
+                      max="11"
+                      value={newMonths}
+                      onChange={(e) => setNewMonths(e.target.value)}
+                      disabled={!newAgeIsEditable}
+                    />
+                  </label>
+                  <button type="button" className="ghost push" onClick={() => setAddingPatient(false)}>
                     Cancel
                   </button>
                 </div>
@@ -374,22 +393,32 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
 
           <section>
             <h3>2 · Doctor and time</h3>
-            <div className="inline-form">
-              <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                <option value="">Doctor…</option>
-                {doctors.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>
-              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-              <input
-                placeholder="Fee"
-                type="number"
-                min="0"
-                step="0.01"
-                value={fee}
-                onChange={(e) => setFee(e.target.value)}
-              />
+            <div className="entry-row">
+              <label className="field grow">
+                <span className="field-label">Doctor</span>
+                <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+                  <option value="">Doctor…</option>
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field unit">
+                <span className="field-label">Time</span>
+                <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+              </label>
+              <label className="field unit">
+                <span className="field-label">Fee (₹)</span>
+                <input
+                  className="num"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={fee}
+                  onChange={(e) => setFee(e.target.value)}
+                />
+              </label>
             </div>
 
             {/* Only ever seen when the doctor runs an OPD validity window and
@@ -406,12 +435,14 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
 
           <section>
             <h3>3 · What is wrong</h3>
-            <input
-              className="full"
-              placeholder="Complaint"
-              value={complaint}
-              onChange={(e) => setComplaint(e.target.value)}
-            />
+            <label className="field span-all">
+              <span className="field-label">Complaint</span>
+              <input
+                placeholder="What the patient came with"
+                value={complaint}
+                onChange={(e) => setComplaint(e.target.value)}
+              />
+            </label>
           </section>
 
           {error && <p className="auth-error">{error}</p>}

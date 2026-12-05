@@ -425,17 +425,23 @@ export function PathologyLabPage() {
       <section className="card">
         <h2>New order</h2>
 
-        <div className="inline-form">
-          <select value={reportToAdd} onChange={(e) => setReportToAdd(e.target.value)}>
-            <option value="">Report…</option>
-            {reports.map((r) => <option key={r.id} value={r.id}>{r.name} — {money(r.price)}</option>)}
-          </select>
-          <button type="button" onClick={addReport}>Add report</button>
+        <div className="entry-row">
+          <label className="field grow">
+            <span className="field-label">Report</span>
+            <select value={reportToAdd} onChange={(e) => setReportToAdd(e.target.value)}>
+              <option value="">Choose a report…</option>
+              {reports.map((r) => <option key={r.id} value={r.id}>{r.name} — {money(r.price)}</option>)}
+            </select>
+          </label>
+          <button type="button" className="primary" onClick={addReport}>Add report</button>
 
-          <select value={packageToApply} onChange={(e) => setPackageToApply(e.target.value)}>
-            <option value="">Package…</option>
-            {packages.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.packagePrice)}</option>)}
-          </select>
+          <label className="field grow">
+            <span className="field-label">Package <span className="field-note">F7</span></span>
+            <select value={packageToApply} onChange={(e) => setPackageToApply(e.target.value)}>
+              <option value="">Choose a package…</option>
+              {packages.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.packagePrice)}</option>)}
+            </select>
+          </label>
           <button type="button" onClick={() => void applyPackage()}>Apply package</button>
         </div>
         {packages.length === 0 && (
@@ -510,7 +516,7 @@ export function PathologyLabPage() {
               <input value={transactionNo} onChange={(e) => setTransactionNo(e.target.value)} />
             </div>
           )}
-          <div className="settings-row">
+          <div className="settings-row span-2">
             <label>Remarks</label>
             <input value={remarks} onChange={(e) => setRemarks(e.target.value)} />
           </div>
@@ -564,7 +570,7 @@ export function PathologyLabPage() {
 
           <div className="inline-form">
             <button type="button" onClick={markCollected}>Mark sample collected</button>
-            <button type="button" onClick={saveResults}>Save results</button>
+            <button type="button" className="primary" onClick={saveResults}>Save results</button>
             <button type="button" onClick={verify}>Verify</button>
             {/* Refused server-side too; disabled here so the reason is
                 visible before the click rather than after it. */}

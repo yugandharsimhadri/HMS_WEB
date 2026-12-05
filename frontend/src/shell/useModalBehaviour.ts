@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { modalStamp, openModalLayer } from './hotkeys';
 
 /**
  * What every modal in this application was missing.
@@ -24,13 +25,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
  * shared wrapper would have been a much larger change for a much smaller
  * return, and a far better chance of breaking one of them.
  *
- * Usage: spread the returned ref onto the `overlay-card` element.
+ * Usage: spread the returned ref onto the `overlay-card` element. A dialog
+ * that lives inside its page, mounted with it, passes `open` as well.
  */
-export function useModalBehaviour(onClose: () => void) {
+export function useModalBehaviour(onClose: () => void, open = true) {
   const cardRef = useRef<HTMLDivElement>(null);
 
-  // Captured in a state initialiser, which runs during the first render —
-  // before React commits the DOM.
+  // Captured while rendering — before React commits the DOM.
   //
   // An effect is too late. Several dialogs mark their first field `autoFocus`,
   // and React applies that during commit, so by the time any effect runs
@@ -38,10 +39,19 @@ export function useModalBehaviour(onClose: () => void) {
   // there recorded the field this hook was about to leave, then tried to
   // restore focus to an element that had just been unmounted — so focus fell
   // to the body and the next Tab started from the top of the page. Exactly the
-  // bug this hook exists to fix, reintroduced one layer down.
-  const [opener] = useState<HTMLElement | null>(
-    () => document.activeElement as HTMLElement | null,
+  // bug this hook exists to fix, reintroduced one layer down. Re-read each
+  // time a dialog that lives in its page opens: whatever had focus just
+  // before it appeared.
+  const opener = useMemo<HTMLElement | null>(
+    () => (open ? (document.activeElement as HTMLElement | null) : null),
+    [open],
   );
+
+  // Read while rendering, before the dialog's own children bind any keys, so
+  // the screen's shortcuts (bound earlier) stand down while it is open and the
+  // dialog's (bound after) still work. Taken afresh each time it opens.
+  const stamp = useMemo(() => (open ? modalStamp() : -1), [open]);
+  useEffect(() => (open ? openModalLayer(stamp) : undefined), [open, stamp]);
 
   // Held in a ref so the effect does not re-run — and re-steal focus — every
   // time the parent re-renders with a fresh inline onClose.
@@ -49,6 +59,7 @@ export function useModalBehaviour(onClose: () => void) {
   useLayoutEffect(() => { onCloseRef.current = onClose; });
 
   useEffect(() => {
+    if (!open) return;
 
     const focusables = () =>
       Array.from(
@@ -111,7 +122,7 @@ export function useModalBehaviour(onClose: () => void) {
       // taken — deleting the row whose Edit button opened this.
       if (opener?.isConnected) opener.focus();
     };
-  }, [opener]);
+  }, [opener, open]);
 
   return cardRef;
 }

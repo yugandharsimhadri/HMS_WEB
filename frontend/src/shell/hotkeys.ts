@@ -33,6 +33,8 @@ export interface Shortcut {
    * have broken the number spinner next door.
    */
   when?: () => boolean;
+  /** When it was bound, on the same clock as dialogs opening; see openModals. */
+  stamp?: number;
 }
 
 /**
@@ -60,6 +62,39 @@ const listeners = new Set<() => void>();
 /** Registration order is the sheet's order, so it reads front-desk-first. */
 let seq = 0;
 const order = new Map<string, number>();
+
+/**
+ * The dialogs open right now, each by the clock reading taken as it opened.
+ *
+ * A screen's shortcuts belong to the screen. With a dialog open over it they
+ * must stay quiet, or a key meant for the dialog acts on the page underneath:
+ * Enter on the Book visit dialog's Find button opened the consultation of
+ * whoever was selected in the queue behind it, instead of pressing Find.
+ * A binding made before the top dialog opened is the screen's; one made
+ * after it - the dialog's own, or a picker inside it - still answers.
+ */
+const openModals: number[] = [];
+
+/** A reading of the clock, taken while a dialog renders - before any of its
+ *  children bind their keys. */
+export function modalStamp(): number {
+  return seq++;
+}
+
+/** Marks a dialog open until the returned function is called. */
+export function openModalLayer(stamp: number): () => void {
+  openModals.push(stamp);
+  return () => {
+    const at = openModals.indexOf(stamp);
+    if (at >= 0) openModals.splice(at, 1);
+  };
+}
+
+/** True when a dialog opened after this binding was made, so it is not its key. */
+function beneathDialog(hit: Shortcut): boolean {
+  if (openModals.length === 0 || hit.whileTyping) return false;
+  return (hit.stamp ?? 0) < Math.max(...openModals);
+}
 
 function announce() {
   for (const l of listeners) l();
@@ -164,6 +199,10 @@ function attach() {
 
       if (isTyping(e.target) && !hit.whileTyping) return;
 
+      // Left alone, the key does what it would anyway - Enter presses the
+      // focused button, an arrow moves through a list.
+      if (beneathDialog(hit)) return;
+
       // Asked before the key is claimed, never after: returning here leaves
       // the keystroke to whatever would normally have handled it.
       if (hit.when && !hit.when()) return;
@@ -240,9 +279,10 @@ export function useHotkey(
     // listed after keys it shares with an earlier one. Effects run
     // child-before-parent, so this gives page shortcuts first, then the
     // ones that work anywhere.
-    order.set(key, seq++);
+    const stamp = seq++;
+    order.set(key, stamp);
 
-    const entry: Shortcut = { combo: key, label, group, handler: stableHandler, whileTyping, when: stableWhen };
+    const entry: Shortcut = { combo: key, label, group, handler: stableHandler, whileTyping, when: stableWhen, stamp };
     const stack = registry.get(key);
     if (stack) stack.push(entry);
     else registry.set(key, [entry]);

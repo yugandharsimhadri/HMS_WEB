@@ -328,7 +328,7 @@ function ClinicTab() {
           />
         </label>
       </div>
-      <label>
+      <label className="span-2">
         Footer text (prescription / fee receipt)
         <input value={profile.footerText} onChange={(e) => setProfile({ ...profile, footerText: e.target.value })} />
       </label>
@@ -447,7 +447,7 @@ function PharmacyTab() {
           onChange={(e) => setProfile({ ...profile, pharmacistName: e.target.value })}
         />
       </label>
-      <label>
+      <label className="span-2">
         Footer text (medicine bill)
         <input value={profile.footerText} onChange={(e) => setProfile({ ...profile, footerText: e.target.value })} />
       </label>
@@ -672,7 +672,7 @@ function BrandingTab() {
 
   return (
     <form className="card settings-form" onSubmit={onSave}>
-      <div className="settings-row">
+      <div className="settings-row span-all">
         <label>Clinic logo</label>
         <p className="hint">
           Printed on the left of the letterhead of every prescription, receipt, invoice and report.
@@ -706,7 +706,7 @@ function BrandingTab() {
         <p className="hint">PNG or JPG, up to 200 KB. Remember to Save.</p>
       </div>
 
-      <label>
+      <label className="span-2">
         Shared footer (used when a clinic/pharmacy footer is blank)
         <input value={theme.footer} onChange={(e) => setTheme({ ...theme, footer: e.target.value })} />
       </label>

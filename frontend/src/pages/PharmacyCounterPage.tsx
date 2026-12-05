@@ -630,34 +630,42 @@ export function PharmacyCounterPage() {
 
       <section className="card">
         <h2>Add a medicine</h2>
-        <form className="inline-form" onSubmit={addLine}>
-          <input
-            ref={searchRef}
-            className="search-wide"
-            placeholder="Medicine name — type to search"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setSelected(null); }}
-          />
-          <input
-            type="number"
-            min="1"
-            value={quantity}
-            onChange={(e) => setQuantity(Number(e.target.value) || 0)}
-            style={{ width: 90 }}
-          />
+        <form className="entry-row" onSubmit={addLine}>
+          <label className="field grow">
+            <span className="field-label">Medicine <span className="field-note">F3 · type to search, ↑ ↓ and Enter to choose</span></span>
+            <input
+              ref={searchRef}
+              placeholder="Medicine name"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setSelected(null); }}
+            />
+          </label>
+          <label className="field qty">
+            <span className="field-label">Qty</span>
+            <input
+              type="number"
+              min="1"
+              inputMode="numeric"
+              value={quantity}
+              onChange={(e) => setQuantity(Number(e.target.value) || 0)}
+            />
+          </label>
           {/* The unit sits beside the number because "9" on its own is what
               turned nine tablets into nine strips. */}
-          <select
-            value={quantityUnit}
-            onChange={(e) => {
-              setQuantityUnit(e.target.value);
-              if (selected) rememberedUnit.current[selected.id] = e.target.value;
-            }}
-            disabled={!selected}
-          >
-            {quantityUnits.map((u) => <option key={u} value={u}>{u}</option>)}
-          </select>
-          <button type="submit" disabled={!selected}>Add to bill</button>
+          <label className="field unit">
+            <span className="field-label">Unit</span>
+            <select
+              value={quantityUnit}
+              onChange={(e) => {
+                setQuantityUnit(e.target.value);
+                if (selected) rememberedUnit.current[selected.id] = e.target.value;
+              }}
+              disabled={!selected}
+            >
+              {quantityUnits.map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="primary" disabled={!selected}>Add to bill</button>
           <button
             type="button"
             className="ghost"
@@ -770,24 +778,30 @@ export function PharmacyCounterPage() {
       <section className="card">
         <h2>Payment</h2>
         <ChargeToIp admission={admission} checked={chargeToIp} onChange={setChargeToIp} />
-        <div className="inline-form">
-          <input placeholder="Customer name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-          <input
-            placeholder="Prescribing doctor"
-            value={doctorName}
-            onChange={(e) => setDoctorName(e.target.value)}
-          />
-          {!onIpBill && <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}>
-            <option value="Cash">Cash</option>
-            <option value="Upi">UPI</option>
-            <option value="Card">Card</option>
-          </select>}
+        <div className="entry-row">
+          <label className="field grow">
+            <span className="field-label">Customer</span>
+            <input placeholder="Customer name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+          </label>
+          <label className="field grow">
+            <span className="field-label">Prescribing doctor</span>
+            <input value={doctorName} onChange={(e) => setDoctorName(e.target.value)} />
+          </label>
+          {!onIpBill && (
+            <label className="field mode">
+              <span className="field-label">Payment</span>
+              <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}>
+                <option value="Cash">Cash</option>
+                <option value="Upi">UPI</option>
+                <option value="Card">Card</option>
+              </select>
+            </label>
+          )}
           {showTransactionNo && (
-            <input
-              placeholder="Transaction / ref no."
-              value={transactionNo}
-              onChange={(e) => setTransactionNo(e.target.value)}
-            />
+            <label className="field">
+              <span className="field-label">Transaction / ref no.</span>
+              <input value={transactionNo} onChange={(e) => setTransactionNo(e.target.value)} />
+            </label>
           )}
           <button type="button" className="primary" onClick={() => completeSale(false)} disabled={saving || lines.length === 0}>
             {saving ? 'Saving…' : <>Save bill <span className="kbd">{describeCombo('f4')}</span></>}

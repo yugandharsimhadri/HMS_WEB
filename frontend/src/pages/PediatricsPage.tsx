@@ -99,7 +99,7 @@ export function PediatricsPage() {
   // takes the behaviour directly. useCallback because the hook keeps the close
   // function in a ref, and a stable reference is the tidier thing to hand it.
   const closeAddProcedure = useCallback(() => setAddingProcedure(false), []);
-  const addProcedureRef = useModalBehaviour(closeAddProcedure);
+  const addProcedureRef = useModalBehaviour(closeAddProcedure, addingProcedure);
   const [procedureId, setProcedureId] = useState('');
   const [procedureQty, setProcedureQty] = useState('1');
   const [procedureMissing, setProcedureMissing] = useState(false);

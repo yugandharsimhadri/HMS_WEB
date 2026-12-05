@@ -513,7 +513,7 @@ function PastPregnancies({ pregnancies, act, busy, hasOngoing, restricted }: { p
 function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
     <label className={wide ? 'gyn-field wide' : 'gyn-field'}>
-      <span className="hint">{label}</span>
+      <span className="field-label">{label}</span>
       {children}
     </label>
   );

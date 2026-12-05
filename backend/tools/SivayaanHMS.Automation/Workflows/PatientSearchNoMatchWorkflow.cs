@@ -35,11 +35,10 @@ public sealed class PatientSearchNoMatchWorkflow() : Workflow(
             {
                 await c.ExpectVisibleAsync("Add them as a new patient");
 
-                // Exact: true — the dialog's own top search box is placeholder "Name or phone
-                // number", which case-insensitively contains "Phone" too, so the un-exact form
-                // resolves ambiguously to both that box and the add-patient sub-form's real Phone
-                // field.
-                await WorkflowContext.Expect(c.Dialog.GetByPlaceholder("Phone", new() { Exact = true }))
+                // By its caption, as the desk reads it. Exact: true - the dialog's own search box
+                // is captioned "Patient" with a note that mentions "phone", so the un-exact form
+                // would resolve to both that box and the add-patient sub-form's real Phone field.
+                await WorkflowContext.Expect(c.Dialog.GetByLabel("Phone", new() { Exact = true }))
                     .ToHaveValueAsync("0000000000");
             });
     }

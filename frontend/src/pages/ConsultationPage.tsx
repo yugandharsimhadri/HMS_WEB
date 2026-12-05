@@ -438,29 +438,59 @@ export function ConsultationPage() {
     );
   }
 
+  // One labelled vital: the name above, the unit inside the box, so the number is
+  // the only thing typed and the reading is never mistaken for another unit.
+  const vital = (label: string, value: string, set: (v: string) => void, unit?: string, opts: { step?: string; placeholder?: string; text?: boolean } = {}) => (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      <span className={unit ? 'unit-input' : undefined}>
+        <input
+          type={opts.text ? 'text' : 'number'}
+          inputMode={opts.text ? 'text' : 'decimal'}
+          step={opts.step}
+          placeholder={opts.placeholder}
+          value={value}
+          onChange={(e) => set(e.target.value)}
+        />
+        {unit && <em>{unit}</em>}
+      </span>
+    </label>
+  );
+
   return (
-    <div className="page wide">
-      <div className="page-head">
-        <div>
-          <h1>Consultation</h1>
-          <p className="hint">
-            Token {visit.tokenNo} · {visit.patient.name} · {`${visit.patient.ageText} `}
-            {visit.patient.gender.charAt(0)} · {visit.doctor.name}
-          </p>
+    <div className="page wide consult-page">
+      {/* Who is in front of the doctor, and the three things done most. */}
+      <header className="card consult-banner">
+        <div className="consult-patient">
+          <span className="consult-avatar" aria-hidden="true">{visit.patient.name.trim().charAt(0).toUpperCase()}</span>
+          <div>
+            <h1>{visit.patient.name}</h1>
+            <p className="consult-meta">
+              <span>{visit.patient.ageText} · {visit.patient.gender}</span>
+              <span>{visit.patient.patientNo}</span>
+              <span>Token {visit.tokenNo}</span>
+              <span>{visit.doctor.name}</span>
+              {visit.complaint && !complaint && <span>Booked for: {visit.complaint}</span>}
+            </p>
+          </div>
         </div>
-        <div className="inline-form">
-          <button type="button" className="primary" onClick={save} disabled={saving}>Save</button>
-          <button type="button" onClick={complete} disabled={saving}>Complete</button>
-          <button type="button" className="ghost" onClick={print}>Save &amp; print</button>
-          <WhatsAppSendButton kind="Prescription" id={visitId} label="Save & send on WhatsApp" prepare={() => persist(false)} />
-          {inpatientEnabled && (
-            <button type="button" className="ghost" onClick={() => navigate(`/ip?${new URLSearchParams({
-              admit: '1', patientNo: visit.patient.patientNo, doctor: visit.doctorId, visit: visit.id, reason: diagnosis.trim(),
-            })}`)}>Admit</button>
-          )}
-          <button type="button" className="ghost" onClick={close}>Close</button>
+        <div className="consult-actions">
+          <div className="consult-actions-main">
+            <button type="button" className="primary" onClick={save} disabled={saving}>Save <kbd>F4</kbd></button>
+            <button type="button" onClick={print} disabled={saving}>Save &amp; print <kbd>F8</kbd></button>
+            <button type="button" onClick={complete} disabled={saving}>Complete <kbd>F9</kbd></button>
+          </div>
+          <div className="consult-actions-more">
+            <WhatsAppSendButton kind="Prescription" id={visitId} label="Send on WhatsApp" prepare={() => persist(false)} />
+            {inpatientEnabled && (
+              <button type="button" className="ghost" onClick={() => navigate(`/ip?${new URLSearchParams({
+                admit: '1', patientNo: visit.patient.patientNo, doctor: visit.doctorId, visit: visit.id, reason: diagnosis.trim(),
+              })}`)}>Admit</button>
+            )}
+            <button type="button" className="ghost" onClick={close}>Close</button>
+          </div>
         </div>
-      </div>
+      </header>
 
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
@@ -469,113 +499,124 @@ export function ConsultationPage() {
       <div className={history ? 'consult-layout' : undefined}>
       <div className="consult-main">
       <section className="card">
-        <h2>Clinical notes</h2>
-        <div className="settings-row">
-          <label>Complaint<input value={complaint} onChange={(e) => setComplaint(e.target.value)} /></label>
-          <label>Diagnosis<input value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} /></label>
+        <h2>Vitals</h2>
+        <div className="vitals-grid">
+          {vital('Weight', weight, setWeight, 'kg', { step: '0.1' })}
+          {vital('Height', height, setHeight, 'cm', { step: '0.1' })}
+          {vital('BP', bloodPressure, setBloodPressure, 'mmHg', { text: true, placeholder: '120/80' })}
+          {vital('Temperature', temperature, setTemperature, '°F', { step: '0.1' })}
+          {vital('Pulse', heartRate, setHeartRate, 'bpm')}
+          {vital('SpO₂', spo2, setSpo2, '%')}
         </div>
-        <label>
-          Case notes <span className="hint">(examination, findings - printed on the prescription under the diagnosis)</span>
-          <textarea rows={3} value={caseNotes} onChange={(e) => setCaseNotes(e.target.value)} />
-        </label>
-        <label>Advice<input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
 
       <section className="card">
-        <h2>Vitals</h2>
-        <div className="settings-row">
-          <label>Weight (kg)<input type="number" step="0.1" value={weight} onChange={(e) => setWeight(e.target.value)} /></label>
-          <label>Height (cm)<input type="number" step="0.1" value={height} onChange={(e) => setHeight(e.target.value)} /></label>
-          <label>BP<input placeholder="120/80" value={bloodPressure} onChange={(e) => setBloodPressure(e.target.value)} /></label>
-          <label>Temp (°F)<input type="number" step="0.1" value={temperature} onChange={(e) => setTemperature(e.target.value)} /></label>
-          <label>Heart rate<input type="number" value={heartRate} onChange={(e) => setHeartRate(e.target.value)} /></label>
-          <label>SpO₂ (%)<input type="number" value={spo2} onChange={(e) => setSpo2(e.target.value)} /></label>
+        <h2>Clinical notes</h2>
+        <div className="form-grid">
+          <label className="field">
+            <span className="field-label">Complaint</span>
+            <textarea rows={2} placeholder="What the patient came with" value={complaint} onChange={(e) => setComplaint(e.target.value)} />
+          </label>
+          <label className="field">
+            <span className="field-label">Diagnosis</span>
+            <textarea rows={2} placeholder="Provisional or final diagnosis" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} />
+          </label>
+          <label className="field span-all">
+            <span className="field-label">Case notes <span className="field-note">examination and findings · printed under the diagnosis</span></span>
+            <textarea rows={3} value={caseNotes} onChange={(e) => setCaseNotes(e.target.value)} />
+          </label>
         </div>
       </section>
 
       <section className="card">
         <h2>Prescription</h2>
 
-        <div className="rx-entry">
-          <div className="patient-picker">
-            <input
-              ref={medicineRef}
-              placeholder="Medicine — type to search, or write one we don't stock"
-              value={medicineSearch}
-              onChange={(e) => {
-                setMedicineSearch(e.target.value);
-                if (pickedMedicine && e.target.value !== pickedMedicine.name) setPickedMedicine(null);
-              }}
-            />
-            {matches.length > 0 && (
-              <ul className="picker-results">
-                {matches.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPickedMedicine(p);
-                        setMedicineSearch(p.name);
-                      }}
-                    >
-                      {/* Strength in bold, ahead of the pack. This is the
-                          list a dose is chosen from, so telling 5 mg from
-                          10 mg matters more here than anywhere. */}
-                      {p.name}
-                      {p.strength && <strong> {p.strength}</strong>}
-                      {p.packSize ? ` (${p.packSize})` : ''} — stock {p.stockOnHand}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+        <div className="rx-grid">
+          <div className="field rx-medicine">
+            <span className="field-label">Medicine <span className="field-note">F3 · search, or write one we don&apos;t stock</span></span>
+            <div className="patient-picker">
+              <input
+                ref={medicineRef}
+                placeholder="Type to search"
+                value={medicineSearch}
+                onChange={(e) => {
+                  setMedicineSearch(e.target.value);
+                  if (pickedMedicine && e.target.value !== pickedMedicine.name) setPickedMedicine(null);
+                }}
+              />
+              {matches.length > 0 && (
+                <ul className="picker-results">
+                  {matches.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPickedMedicine(p);
+                          setMedicineSearch(p.name);
+                        }}
+                      >
+                        {/* Strength in bold, ahead of the pack. This is the
+                            list a dose is chosen from, so telling 5 mg from
+                            10 mg matters more here than anywhere. */}
+                        {p.name}
+                        {p.strength && <strong> {p.strength}</strong>}
+                        {p.packSize ? ` (${p.packSize})` : ''} — stock {p.stockOnHand}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
-          <div className="inline-form">
-            <input placeholder="Dose (e.g. 1 tab)" value={dosage} onChange={(e) => setDosage(e.target.value)} />
+          <label className="field">
+            <span className="field-label">Dose</span>
+            <input placeholder="1 tab" value={dosage} onChange={(e) => setDosage(e.target.value)} />
+          </label>
 
-            {/* Morning, afternoon and night, chosen rather than typed — a
-                prescription is written this way, and picking from a list
-                rules out "1-0-l" and "1_0_1". */}
-            <span className="hint">Freq</span>
-            {([[morning, setMorning], [afternoon, setAfternoon], [night, setNight]] as const).map(
-              ([value, set], i) => (
-                <select key={i} value={value} onChange={(e) => set(e.target.value)}>
+          {/* Morning, afternoon and night, chosen rather than typed — a
+              prescription is written this way, and picking from a list
+              rules out "1-0-l" and "1_0_1". */}
+          {([['Morning', morning, setMorning], ['Noon', afternoon, setAfternoon], ['Night', night, setNight]] as const).map(
+            ([label, value, set]) => (
+              <label key={label} className="field">
+                <span className="field-label">{label}</span>
+                <select value={value} onChange={(e) => set(e.target.value)}>
                   {DOSE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
-              ),
-            )}
+              </label>
+            ),
+          )}
 
-            <input
-              placeholder="Days"
-              type="number"
-              min="0"
-              value={days || ''}
-              onChange={(e) => setDays(Number(e.target.value) || 0)}
-            />
-            <input
-              placeholder="Qty"
-              type="number"
-              min="0"
-              value={quantity || ''}
-              onChange={(e) => setQuantity(Number(e.target.value) || 0)}
-            />
-            <button type="button" onClick={addLine}>Add</button>
-            <button type="button" className="ghost" onClick={clearEntryRow}>Clear</button>
+          <label className="field">
+            <span className="field-label">Days</span>
+            <input type="number" min="0" inputMode="numeric" value={days || ''} onChange={(e) => setDays(Number(e.target.value) || 0)} />
+          </label>
+          <label className="field">
+            <span className="field-label">Qty</span>
+            <input type="number" min="0" inputMode="numeric" value={quantity || ''} onChange={(e) => setQuantity(Number(e.target.value) || 0)} />
+          </label>
+          <div className="rx-add">
+            <button type="button" className="primary" onClick={addLine}>Add</button>
           </div>
 
-          <input
-            className="full"
-            placeholder="Instructions (optional) — e.g. after food"
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-          />
-
-          {medicineHint && <p className="hint">{medicineHint}</p>}
-          {courseHint && <p className="hint">{courseHint}</p>}
+          <label className="field rx-instructions">
+            <span className="field-label">Instructions <span className="field-note">optional</span></span>
+            <input placeholder="e.g. after food" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+          </label>
+          <div className="rx-add">
+            <button type="button" className="ghost" onClick={clearEntryRow}>Clear</button>
+          </div>
         </div>
 
-        <table className="rc-4 rc-5">
+        {(medicineHint || courseHint) && (
+          <div className="rx-hints">
+            {medicineHint && <p className="hint">{medicineHint}</p>}
+            {courseHint && <p className="hint">{courseHint}</p>}
+          </div>
+        )}
+
+        <table className="rc-4 rc-5 rx-table">
           <thead>
             <tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Days</th><th>Qty</th><th></th></tr>
           </thead>
@@ -583,11 +624,11 @@ export function ConsultationPage() {
             {lines.map((l, i) => (
               <tr key={l.key}>
                 <td>
-                  {l.medicine}
+                  <strong>{l.medicine}</strong>
                   {l.instructions && <div className="hint">{l.instructions}</div>}
                 </td>
                 <td>{l.dosage}</td>
-                <td>{l.frequency}</td>
+                <td><span className="freq">{l.frequency}</span></td>
                 <td>{l.days || ''}</td>
                 <td>
                   {l.quantity}
@@ -595,10 +636,11 @@ export function ConsultationPage() {
                     <div className="hint">{describePacks(l.quantity, l.unitsPerPack, l.packLabel)}</div>
                   )}
                 </td>
-                <td>
+                <td className="row-actions">
                   <button
                     type="button"
-                    className="danger"
+                    className="ghost"
+                    aria-label={`Remove ${l.medicine}`}
                     onClick={() => setLines((prev) => prev.filter((_, j) => j !== i))}
                   >
                     Remove
@@ -606,14 +648,14 @@ export function ConsultationPage() {
                 </td>
               </tr>
             ))}
-            {lines.length === 0 && <tr><td colSpan={6}>Nothing prescribed yet.</td></tr>}
+            {lines.length === 0 && <tr><td colSpan={6} className="empty-row">Nothing prescribed yet.</td></tr>}
           </tbody>
         </table>
       </section>
 
       <section className="card">
         <h2>Investigations advised</h2>
-        <div className="patient-picker">
+        <div className="patient-picker inline-pick">
           <input
             placeholder={diagnosticsEnabled ? 'Test — search the catalogue, or type any name' : 'Test name'}
             value={testSearch}
@@ -654,14 +696,21 @@ export function ConsultationPage() {
       </section>
 
       <section className="card">
-        <h2>Follow-up</h2>
-        <div className="settings-row">
+        <h2>Advice &amp; follow-up</h2>
+        <div className="form-grid advice-grid">
+          <label className="field">
+            <span className="field-label">Advice <span className="field-note">printed on the prescription</span></span>
+            <textarea rows={2} placeholder="Diet, rest, when to come back sooner" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </label>
           {/* Consultation fee is set once, at booking or fee collection —
               editing it again here duplicated that field without a reason
               to change it mid-consultation. `fee` still loads with the
               visit and round-trips on save unchanged; only the input is
               gone. */}
-          <label>Review on<input type="date" value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} /></label>
+          <label className="field">
+            <span className="field-label">Review on</span>
+            <input type="date" value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} />
+          </label>
         </div>
       </section>
       </div>

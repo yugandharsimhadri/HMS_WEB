@@ -167,7 +167,7 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
             </>
           )}
 
-          <div className="settings-row">
+          <div className="settings-row span-2">
             <label>Description</label>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" />
           </div>

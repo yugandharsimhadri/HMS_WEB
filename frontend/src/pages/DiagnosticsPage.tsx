@@ -693,7 +693,7 @@ export function DiagnosticsPage() {
                 </div>
               )}
 
-              <div className="settings-row">
+              <div className="settings-row span-2">
                 <label>Remarks</label>
                 <input value={remarks} disabled={!canEdit} onChange={(e) => setRemarks(e.target.value)} />
               </div>

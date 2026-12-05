@@ -341,6 +341,20 @@ button.primary {
   font-weight: 600;
 }
 button.primary:hover { background: var(--c-accent-hi); border-color: var(--c-accent-hi); }
+/* The first button of a form's action bar is what the form is for (Save, Book
+   visit, Take fee, Open case) and is drawn as the primary action everywhere,
+   so the eye finds it in the same place on every screen and dialog. */
+:is(.overlay-actions, .settings-actions) > button:first-child:not(.ghost, .danger, .primary),
+.ip-add > button[type='submit']:not(.ghost, .danger) {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--c-accent-text);
+  font-weight: 600;
+}
+:is(.overlay-actions, .settings-actions) > button:first-child:not(.ghost, .danger, .primary):hover:not(:disabled),
+.ip-add > button[type='submit']:not(.ghost, .danger):hover:not(:disabled) {
+  background: var(--c-accent-hi); border-color: var(--c-accent-hi);
+}
 
 button.ghost {
   background: transparent;
@@ -375,6 +389,19 @@ input.full { width: 100%; }
 select.field-missing { border-color: var(--c-crit); background: var(--c-crit-weak); }
 
 label { font-size: var(--fs-sm); font-weight: 500; color: var(--c-text-2); }
+/* A label wrapping its control is a field: caption above, in the field-label
+   style, control the full width under it. :where() keeps this at the weight of
+   a bare `label`, so every component's own label layout still wins. A toolbar
+   keeps its captions inline, beside the control. */
+label:where(:has(> input:not([type='checkbox']):not([type='radio']), > select, > textarea, > .unit-input)):where(:not(.checkbox-label)) {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  font-weight: 600; line-height: 1.2;
+}
+label:where(:has(> input:not([type='checkbox']):not([type='radio']), > select, > textarea)) > :where(input, select, textarea) {
+  width: 100%; font-weight: 400; font-size: var(--fs-base); color: var(--c-text);
+}
+.inline-form > label:has(> input, > select) { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.inline-form > label:has(> input, > select) > :is(input, select) { width: auto; }
 
 /* Tables carry the product. Figures are tabular so columns of money and
    tokens line up on the decimal instead of shimmering as they refresh. */
@@ -1173,26 +1200,95 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
 }
 
 /* Settings */
-.settings-form { display: flex; flex-direction: column; gap: 13px; }
-.settings-form label { display: flex; flex-direction: column; gap: 5px; }
-.settings-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.settings-row label { flex: 1; min-width: 190px; }
-/* A caption beside its field (a bare <label> followed by the control, as on the
-   counters' payment sections): caption in a fixed column, field right next to
-   it, so the eye does not cross the screen between the two. */
-.settings-row > label:first-child:not(:has(input, select, textarea)) {
-  flex: 0 0 150px; min-width: 150px; flex-direction: row; align-items: center; color: var(--c-text-2);
-}
-.settings-row > label:first-child:not(:has(input, select, textarea)) ~ input,
-.settings-row > label:first-child:not(:has(input, select, textarea)) ~ select,
-.settings-row > label:first-child:not(:has(input, select, textarea)) ~ textarea { flex: 1 1 240px; max-width: 420px; }
-.settings-row > label:first-child:not(:has(input, select, textarea)) ~ .hint { flex-basis: 100%; padding-left: 162px; }
-@media (max-width: 640px) {
-  .settings-row > label:first-child:not(:has(input, select, textarea)) { flex-basis: 100%; }
-  .settings-row > label:first-child:not(:has(input, select, textarea)) ~ .hint { padding-left: 0; }
-}
-.settings-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* Every entry form is laid out like the consultation screen: a field is its
+   caption above the control (small, semibold, grey), the control the full width
+   of its column and any note under it, and fields sit on a grid whose columns
+   line up from one row to the next. Whatever is not a field - a note, a table,
+   a heading, a switch, a row of buttons - takes the whole width.
 
+   The forms write a field one of two ways: a .settings-row holding a caption
+   <label> and then its control, or a <label> wrapping its control. Both become
+   the same field here, so thirty screens look alike without each being
+   rewritten, and a new form gets the look by using either. */
+.settings-form,
+.overlay-body,
+.overlay-body section {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 14px 18px;
+  align-content: start;
+}
+:is(.settings-form, .overlay-body, .overlay-body section) > * { grid-column: 1 / -1; }
+:is(.settings-form, .overlay-body, .overlay-body section) > :is(button, a, .badge) { justify-self: start; }
+/* A field takes one column... */
+:is(.settings-form, .overlay-body, .overlay-body section) > :where(
+  .field,
+  label:has(> input:not([type='checkbox']):not([type='radio']), > select, > textarea):not(.checkbox-label),
+  .settings-row:has(> :is(input, select, textarea, .inline-form))
+) { grid-column: auto; }
+/* ...two when it is a pair of boxes (a date and a time, a low and a high) or
+   free text that reads better long (a reason, notes, an address)... */
+:is(.settings-form, .overlay-body, .overlay-body section) > :is(.field, label, .settings-row):is(:has(> .inline-form), .span-2),
+.form-grid > .span-2 {
+  grid-column: span 2;
+}
+/* ...and the whole width when what it holds needs it: a text area, a list, a table. */
+:is(.settings-form, .overlay-body, .overlay-body section) > :is(.field, label, .settings-row):has(textarea, ul, table, .chips) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 640px) {
+  :is(.settings-form, .overlay-body, .overlay-body section) > :is(.field, label, .settings-row):is(:has(> .inline-form), .span-2),
+  .form-grid > .span-2 { grid-column: 1 / -1; }
+}
+.settings-row > .inline-form { flex-wrap: nowrap; }
+.settings-row > .inline-form > :is(input, select) { flex: 1 1 0; min-width: 0; max-width: none; }
+
+/* A caption <label> followed by its control: caption above, control full width. */
+.settings-row:has(> :is(input, select, textarea, .inline-form)) {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0;
+}
+.settings-row > label:first-child:not(:has(input, select, textarea)) {
+  font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); line-height: 1.2;
+}
+.settings-row > label:first-child:not(:has(input, select, textarea)) ~ :is(input:not([type='file']), select, textarea) { width: 100%; }
+
+/* Several fields in one row: on the same columns as the form around them when
+   there is one, on their own grid otherwise. Buttons in the row sit on the
+   fields' bottom edge, level with the boxes rather than with the captions. */
+.settings-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 14px 18px;
+  align-items: end;
+}
+:is(.settings-form, .overlay-body, .overlay-body section) > .settings-row:not(:has(> :is(input, select, textarea, .inline-form))) {
+  grid-template-columns: subgrid;
+}
+.settings-row > button { justify-self: start; }
+
+.settings-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.settings-form + .settings-actions, .form-grid + .settings-actions { margin-top: 16px; }
+
+/* A dialog's Save bar sits on the dialog's bottom edge, full width, and stays
+   there while a long form scrolls under it - Save is never off screen. */
+.overlay-body > .overlay-actions {
+  margin: 4px -16px -16px;
+  position: sticky;
+  bottom: -16px;
+  z-index: 2;
+}
+
+/* A search box with its own Search button keeps the two together. */
+.inline-form > form.inline-form { flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; }
+@media (min-width: 761px) { .inline-form > form.inline-form { flex: 0 1 auto; width: 400px; } }
+.inline-form > form.inline-form > input:first-child { flex: 1 1 auto; min-width: 0; max-width: none; }
+/* A screen's own toolbar, top right: search box and buttons on one line. The
+   box gets a set width, since a flexible one inside a toolbar sized to its
+   content shrinks to nothing and pushes the buttons onto a second line. */
+@media (min-width: 761px) {
+  .page-head > .inline-form { flex-wrap: nowrap; }
+  .page-head > .inline-form > :is(input:not([type]), input[type='search'], .search-wide) { flex: 0 1 auto; width: 300px; }
+}
 .checkbox-label {
   display: flex;
   flex-direction: row;
@@ -1641,14 +1737,14 @@ td.usage-clinic { min-width: 200px; }
 .ip-form { display: flex; flex-direction: column; gap: 14px; }
 .ip-form fieldset { border: 0; border-top: 1px solid var(--c-line); margin: 0; padding: 10px 0 0; min-width: 0; }
 .ip-form legend { padding: 0 8px 0 0; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-3); }
-.ip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px 14px; align-items: end; }
-.ip-grid > label, .ip-form > label, .ip-summary > label, .ip-add > label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 14px 18px; align-items: end; }
+.ip-grid > label, .ip-form > label, .ip-summary > label, .ip-add > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ip-grid .ip-span { grid-column: span 2; }
 .ip-grid .checkbox-label, .ip-add .checkbox-label { flex-direction: row; align-items: center; gap: 8px; }
 .ip-picked { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 
 /* One-line entry rows: type, Tab, type, Enter. */
-.ip-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; padding-bottom: 12px; border-bottom: 1px solid var(--c-line); margin-bottom: 4px; }
+.ip-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 12px; padding-bottom: 14px; border-bottom: 1px solid var(--c-line); margin: 10px 0 4px; }
 .ip-add > label { flex: 0 1 170px; }
 .ip-add .ip-add-name { flex: 2 1 240px; }
 .ip-add .ip-add-num { flex: 0 1 100px; }
@@ -1773,8 +1869,8 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 .package-matches { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
 /* Gynecology: label-above-field grid, the pregnancy summary, checklist states. */
-.gyn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 10px 14px; margin: 8px 0; }
-.gyn-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gyn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 14px 18px; margin: 8px 0; align-items: end; }
+.gyn-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .gyn-field.wide { grid-column: span 2; }
 .gyn-field input, .gyn-field select { width: 100%; }
 .gyn-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 10px; margin: 8px 0; }
@@ -1853,3 +1949,111 @@ tr.clickable:hover td { background: var(--c-surface-2); }
   .omnibox .kbd { display: none; }
   .topbar { gap: 8px; }
 }
+
+/* ── Forms: a label above every field ────────────────────────────────────
+   The one pattern for entry screens: a short label, the field full width under
+   it, an optional quiet note beside the label. Columns come from the grid
+   around the fields, never from the fields themselves. */
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field-label { font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); line-height: 1.2; }
+.field-note { font-weight: 400; color: var(--c-text-3); margin-left: 6px; }
+.field input, .field select, .field textarea { width: 100%; }
+.field textarea { min-height: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.form-grid .span-all { grid-column: 1 / -1; }
+@media (max-width: 760px) { .form-grid { grid-template-columns: 1fr; } }
+
+/* A number with its unit inside the box: "72 kg", never a bare 72. */
+.unit-input { position: relative; display: block; }
+.unit-input input { padding-right: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+.unit-input em {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  font-style: normal; font-size: var(--fs-sm); color: var(--c-text-3); pointer-events: none;
+}
+
+/* ── Consultation ────────────────────────────────────────────────────────── */
+.consult-main { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.consult-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 18px; }
+.consult-patient { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.consult-patient h1 { margin: 0; line-height: 1.2; }
+.consult-avatar {
+  width: 44px; height: 44px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--c-accent-weak); color: var(--c-accent); font-weight: 700; font-size: var(--fs-md);
+}
+.consult-meta { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 4px 0 0; font-size: var(--fs-sm); color: var(--c-text-3); }
+.consult-meta span + span::before { content: '·'; margin: 0 8px; color: var(--c-line-strong); }
+.consult-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.consult-actions-main, .consult-actions-more { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+.consult-actions-main button { min-width: 96px; }
+.consult-actions button kbd {
+  font: inherit; font-size: var(--fs-xs); font-weight: 600; line-height: 1;
+  padding: 2px 5px; border-radius: 4px; background: rgba(127, 127, 127, 0.16); opacity: 0.85;
+}
+@media (max-width: 760px) { .consult-actions { align-items: stretch; width: 100%; } .consult-actions-main, .consult-actions-more { justify-content: flex-start; } }
+
+.vitals-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px 14px; }
+@media (max-width: 1100px) { .vitals-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .vitals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The prescription entry: medicine across the top, then dose, the three times of
+   day, days, quantity and Add on one line, all the same height and lined up. */
+.rx-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.6fr) repeat(3, minmax(64px, 0.7fr)) minmax(64px, 0.7fr) minmax(64px, 0.7fr) auto;
+  gap: 12px 12px; align-items: end; margin-bottom: 12px;
+}
+.rx-grid .rx-medicine { grid-column: 1 / -1; }
+.rx-grid .rx-instructions { grid-column: 1 / -2; }
+.rx-grid .rx-add { display: flex; align-items: end; }
+.rx-grid .rx-add button { min-width: 84px; }
+.rx-grid .patient-picker { position: relative; }
+.rx-hints { margin: -4px 0 10px; display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 760px) {
+  .rx-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rx-grid .rx-instructions { grid-column: 1 / -1; }
+}
+.rx-table td { vertical-align: top; }
+.rx-table .freq { font-family: var(--font-num); font-size: var(--fs-sm); letter-spacing: 0.04em; }
+td.empty-row { color: var(--c-text-3); text-align: center; padding: 18px; }
+
+.inline-pick { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.inline-pick input { flex: 1; max-width: 520px; }
+.advice-grid { grid-template-columns: minmax(0, 3fr) minmax(160px, 1fr); }
+@media (max-width: 760px) { .advice-grid { grid-template-columns: 1fr; } }
+
+/* A quick-entry row - pick a medicine, set the quantity, add it; who is paying
+   and how, then save. Captioned fields like any form, but on one line with the
+   buttons beside them, sitting level with the boxes. The field that is typed in
+   most (.grow) takes the slack; a quantity or a mode is only as wide as it needs. */
+.entry-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 12px; }
+.entry-row > .field { flex: 0 1 auto; }
+.entry-row > .field.grow { flex: 1 1 200px; }
+.entry-row > .field.qty { flex: 0 0 96px; }
+.entry-row > .field.qty input { text-align: right; }
+.entry-row > .field.unit, .entry-row > .field.mode { flex: 0 0 130px; }
+.entry-row > .field.date { flex: 0 0 170px; }
+.entry-row > button { flex: none; }
+.entry-row > .push { margin-left: auto; }
+@media (max-width: 640px) {
+  .entry-row > .field, .entry-row > .field.grow { flex: 1 1 100%; }
+  .entry-row > .field.qty, .entry-row > .field.unit, .entry-row > .field.mode { flex: 1 1 calc(50% - 6px); }
+}
+:is(.settings-form, .overlay-body, .overlay-body section) > .span-all { grid-column: 1 / -1; }
+input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.sub-card > .entry-row + .entry-row, .sub-card > .entry-row + .hint { margin-top: 12px; }
+/* Numbered steps in a dialog (1 · Who, 2 · Doctor and time, 3 · What) read as
+   separate steps: a rule between them, the same as the cards on a screen. */
+.overlay-body > section + section { border-top: 1px solid var(--c-line); padding-top: 14px; }
+/* A switch in a form keeps its caption and its toggle within reach of each
+   other, rather than at the two ends of a wide card. */
+:is(.settings-form, .overlay-body .settings-form) > .checkbox-label { max-width: 560px; }
+.settings-row > input[type='file'] { width: auto; max-width: 100%; align-self: flex-start; }
+/* On a phone the screen's toolbar wraps under the title and may be no wider
+   than the screen; its search box gives up the width rather than the page. */
+@media (max-width: 760px) {
+  .page-head > .inline-form { min-width: 0; max-width: 100%; }
+}
+/* Every dialog's Close, top right, drawn the same quiet way. */
+.overlay-head > button:not(.primary, .danger) { background: transparent; border-color: transparent; box-shadow: none; color: var(--c-text-2); }
+.overlay-head > button:not(.primary, .danger):hover { background: var(--c-surface-3); color: var(--c-text); }

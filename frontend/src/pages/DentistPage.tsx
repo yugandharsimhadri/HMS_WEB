@@ -356,7 +356,7 @@ export function DentistPage() {
                 <label>Tooth</label>
                 <input value={tooth} onChange={(e) => setTooth(e.target.value)} placeholder="e.g. 36" />
               </div>
-              <div className="settings-row">
+              <div className="settings-row span-2">
                 <label>Notes</label>
                 <input value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>

@@ -155,7 +155,7 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
             />
           </div>
 
-          <div className="settings-row">
+          <div className="settings-row span-2">
             <label>Description</label>
             <input value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>

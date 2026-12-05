@@ -409,7 +409,10 @@ function NotesTab({ data, act }: { data: AdmissionDetail; act: Act }) {
     <section className="card">
       {a.status !== 'Cancelled' && (
         <form className="ip-note-form" onSubmit={save}>
-          <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Note" autoFocus />
+          <label className="field">
+            <span className="field-label">Progress note <span className="field-note">examination, findings, plan</span></span>
+            <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+          </label>
           <div className="ip-add">
             <label>By<input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
             <label className="ip-add-num">Temp °F<input type="number" step="0.1" value={temp} onChange={(e) => setTemp(e.target.value)} /></label>
@@ -536,7 +539,7 @@ function SummaryCard({ data, act, print }: { data: AdmissionDetail; act: Act; pr
       <label>Medicines on discharge<textarea rows={2} value={form.medicines ?? ''} onChange={set('medicines')} /></label>
       <label>Advice<textarea rows={2} value={form.advice ?? ''} onChange={set('advice')} /></label>
       <div className="inline-form">
-        <button type="submit">Save summary</button>
+        <button type="submit" className="primary">Save summary</button>
         {summary && <button type="button" className="ghost" onClick={() => print(`/api/print/ip/${a.id}/summary`)}>Print summary</button>}
         {summary?.followUpOn && (
           <button type="button" className="ghost" onClick={bookFollowUp}>
@@ -764,7 +767,7 @@ function DetailsTab({ data, act, onCancelled }: { data: AdmissionDetail; act: Ac
       </table>
 
       <div className="inline-form">
-        <button type="submit" disabled={a.status === 'Cancelled'}>Save details</button>
+        <button type="submit" className="primary" disabled={a.status === 'Cancelled'}>Save details</button>
         {canCancel && (
           <button type="button" className="danger" onClick={() => {
             const reason = window.prompt('Cancel this admission? Use this only for an admission entered by mistake.\n\nReason:');
