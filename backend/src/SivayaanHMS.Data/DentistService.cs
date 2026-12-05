@@ -85,6 +85,7 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.DentalCases.AsNoTracking()
+            .AsSplitQuery()
             .Include(c => c.Sittings)
             .Include(c => c.Replacements)
             .Include(c => c.Payments)
@@ -95,7 +96,7 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.DentalCases.AsNoTracking()
-            .Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
+            .AsSplitQuery().Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
             .Where(c => c.PatientId == patientId)
             .OrderByDescending(c => c.StartedOn)
             .ToListAsync();
@@ -107,7 +108,7 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.DentalCases.AsNoTracking()
-            .Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
+            .AsSplitQuery().Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
             .Where(c => !c.IsDeleted && (c.Status == DentalCaseStatus.Planned || c.Status == DentalCaseStatus.InProgress))
             .OrderBy(c => c.StartedOn)
             .ToListAsync();

@@ -319,6 +319,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
 
         return await db.Visits
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(v => v.Patient)
             .Include(v => v.Doctor)
             .Include(v => v.Prescription)
@@ -593,7 +594,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
 
         await using var db = await factory.CreateDbContextAsync();
 
-        var visit = await db.Visits.Include(v => v.Prescription).Include(v => v.DiagnosticRequests)
+        var visit = await db.Visits.AsSplitQuery().Include(v => v.Prescription).Include(v => v.DiagnosticRequests)
                                    .FirstOrDefaultAsync(v => v.Id == edited.Id)
                     ?? throw new InvalidOperationException("Visit not found.");
 

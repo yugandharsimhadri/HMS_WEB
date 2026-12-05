@@ -49,7 +49,7 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
         var patient = await db.Patients.AsNoTracking().Where(p => p.Id == patientId)
             .Select(p => new { p.Allergies, p.BloodGroup }).FirstAsync();
 
-        var visits = await db.Visits.AsNoTracking()
+        var visits = await db.Visits.AsNoTracking().AsSplitQuery()
             .Where(v => v.PatientId == patientId && v.Id != visitId && v.Status != VisitStatus.Cancelled)
             .OrderByDescending(v => v.ScheduledOn)
             .Take(MaxVisits)
@@ -66,7 +66,7 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
             .ToListAsync();
 
         // Lab results that have come back: reports with at least one value.
-        var orders = await db.LabOrders.AsNoTracking()
+        var orders = await db.LabOrders.AsNoTracking().AsSplitQuery()
             .Where(o => o.PatientId == patientId)
             .OrderByDescending(o => o.OrderDate)
             .Take(MaxLabOrders)

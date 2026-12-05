@@ -223,15 +223,15 @@ export function DiagnosticsPage() {
    * operator finding out only after Save fails. */
   const canEdit = billStatus !== 'Completed';
 
-  // F3 here means the test search, not the patient box: on this screen the
-  // tests are what gets typed over and over. The patient picker keeps its
-  // own arrows and Enter.
+  // F3 on the Test master tab is that tab's test search. Bound only there: the
+  // search box exists only on that tab, and bound everywhere it left F3 dead
+  // on Billing while also hiding the patient picker's own F3 (Find a patient).
   const G = 'Diagnostics';
   const testSearchRef = useRef<HTMLInputElement>(null);
   useHotkey('f3', 'Search tests', G, () => {
     testSearchRef.current?.focus();
     testSearchRef.current?.select();
-  }, { whileTyping: true });
+  }, { whileTyping: true, enabled: tab === 'master' });
 
   const newBill = () => {
     setLines([]);

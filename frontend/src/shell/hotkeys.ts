@@ -35,7 +35,26 @@ export interface Shortcut {
   when?: () => boolean;
 }
 
-const registry = new Map<string, Shortcut>();
+/**
+ * Every binding of a combo, oldest first; the last one is the one that fires.
+ *
+ * A stack, not a single slot. Two things on screen can bind the same key at
+ * once, such as the shell's Escape and a dialog's Escape, or a page's arrows
+ * and a patient picker inside a dialog opened over it. With one slot, the
+ * newer binding replaced the older one, and when the newer one unmounted it
+ * deleted the key outright, so the older binding stayed dead until its own
+ * screen remounted. After closing the bed-transfer dialog, for example,
+ * Escape no longer closed the shortcut sheet for the rest of the session.
+ * With a stack, closing the dialog hands the key back to the binding beneath.
+ */
+const registry = new Map<string, Shortcut[]>();
+
+/** The binding that currently answers a combo, if any. */
+function active(combo: string): Shortcut | undefined {
+  const stack = registry.get(combo);
+  return stack?.[stack.length - 1];
+}
+
 const listeners = new Set<() => void>();
 
 /** Registration order is the sheet's order, so it reads front-desk-first. */
@@ -58,7 +77,7 @@ let dirty = true;
 
 function getSnapshot(): Shortcut[] {
   if (dirty) {
-    snapshot = [...registry.values()].sort(
+    snapshot = [...registry.values()].map((stack) => stack[stack.length - 1]).sort(
       (a, b) => (order.get(a.combo) ?? 0) - (order.get(b.combo) ?? 0),
     );
     dirty = false;
@@ -140,7 +159,7 @@ function attach() {
     'keydown',
     (e) => {
       const combo = comboOf(e);
-      const hit = registry.get(combo);
+      const hit = active(combo);
       if (!hit) return;
 
       if (isTyping(e.target) && !hit.whileTyping) return;
@@ -223,18 +242,25 @@ export function useHotkey(
     // ones that work anywhere.
     order.set(key, seq++);
 
-    registry.set(key, { combo: key, label, group, handler: stableHandler, whileTyping, when: stableWhen });
+    const entry: Shortcut = { combo: key, label, group, handler: stableHandler, whileTyping, when: stableWhen };
+    const stack = registry.get(key);
+    if (stack) stack.push(entry);
+    else registry.set(key, [entry]);
     dirty = true;
     announce();
 
     return () => {
-      // Only clear it if we are still the owner. Two screens binding F2 in
-      // sequence during a route change must not leave the key dead.
-      if (registry.get(key)?.handler === stableHandler) {
-        registry.delete(key);
-        dirty = true;
-        announce();
-      }
+      // Remove only this binding, wherever it sits in the stack. Whatever was
+      // bound beneath it answers the key again; a newer binding above it
+      // (two screens binding F2 in sequence during a route change) stays put.
+      const current = registry.get(key);
+      if (!current) return;
+      const at = current.indexOf(entry);
+      if (at < 0) return;
+      current.splice(at, 1);
+      if (current.length === 0) registry.delete(key);
+      dirty = true;
+      announce();
     };
   }, [combo, label, group, whileTyping, enabled]);
 }

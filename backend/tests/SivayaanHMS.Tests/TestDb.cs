@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using SivayaanHMS.Data;
 
@@ -53,9 +54,17 @@ public sealed class TestDb : IDisposable
         new NpgsqlConnectionStringBuilder(_server) { Database = "postgres", Pooling = false }.ConnectionString;
 
     /// <summary>For code that builds its own tenant-scoped contexts from options,
-    /// the way the API's controllers do.</summary>
+    /// the way the API's controllers do.
+    ///
+    /// A query that loads two or more collections in one go without
+    /// AsSplitQuery() fails the test instead of only logging a warning: in one
+    /// SQL statement those collections multiply each other's rows, which is
+    /// slow on a real clinic's data and showed up as warnings in the API log.</summary>
     public DbContextOptions<AppDbContext> Options =>
-        new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).Options;
+        new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(ConnectionString)
+            .ConfigureWarnings(w => w.Throw(RelationalEventId.MultipleCollectionIncludeWarning))
+            .Options;
 
     public AppDbContext CreateContext(Guid tenantId) =>
         new(Options, currentTenant: new FixedTenantContext(tenantId));

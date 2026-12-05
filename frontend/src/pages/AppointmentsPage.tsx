@@ -391,9 +391,12 @@ export function AppointmentsPage() {
 
   // Registered after the actions they call, so no binding refers to a
   // function declared further down the file.
-  useHotkey('f2', 'Start a new booking', G, () => resetBooking());
-  useHotkey('f4', 'Book the appointment', G, () => { if (!busy) void book(false); });
-  useHotkey('f8', 'Book and print the slip', G, () => { if (!busy) void book(true); });
+  // F2 opens the Book tab as well: from Today or Reminders a cleared form on a
+  // tab nobody is looking at did nothing visible. F4 and F8 only act where
+  // the booking form is, so they cannot raise an error on a hidden tab.
+  useHotkey('f2', 'Start a new booking', G, () => { resetBooking(); setTab('book'); });
+  useHotkey('f4', 'Book the appointment', G, () => { if (!busy) void book(false); }, { enabled: tab === 'book' });
+  useHotkey('f8', 'Book and print the slip', G, () => { if (!busy) void book(true); }, { enabled: tab === 'book' });
 
   return (
     <div className="page">

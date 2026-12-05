@@ -325,7 +325,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
         var existing = order.Id == Guid.Empty
             ? null
-            : await db.LabOrders.Include(o => o.Reports).ThenInclude(r => r.Results).FirstOrDefaultAsync(o => o.Id == order.Id);
+            : await db.LabOrders.AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results).FirstOrDefaultAsync(o => o.Id == order.Id);
 
         LabOrder entity;
 
@@ -425,7 +425,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.LabOrders.AsNoTracking()
-            .Include(o => o.Reports).ThenInclude(r => r.Results)
+            .AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results)
             .FirstOrDefaultAsync(o => o.Id == orderId);
     }
 
@@ -433,7 +433,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.LabOrders.AsNoTracking()
-            .Include(o => o.Reports).ThenInclude(r => r.Results)
+            .AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results)
             .Where(o => o.PatientId == patientId)
             .OrderByDescending(o => o.OrderDate)
             .ToListAsync();
@@ -445,7 +445,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         var toExclusive = to.Date.AddDays(1);
 
         return await db.LabOrders.AsNoTracking()
-            .Include(o => o.Reports).ThenInclude(r => r.Results)
+            .AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results)
             .Where(o => o.OrderDate >= from.Date && o.OrderDate < toExclusive)
             .OrderByDescending(o => o.OrderDate)
             .ToListAsync();
@@ -555,7 +555,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         await using var db = await factory.CreateDbContextAsync();
 
-        var order = await db.LabOrders.Include(o => o.Reports).ThenInclude(r => r.Results)
+        var order = await db.LabOrders.AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results)
             .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null) return;
 

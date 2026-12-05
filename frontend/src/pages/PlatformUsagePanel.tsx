@@ -81,7 +81,9 @@ export function PlatformUsagePanel() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const clinics = usage?.clinics ?? [];
+  // Memoised so the empty fallback is the same array on every render; a new
+  // [] each time made the three summaries below recompute on every keystroke.
+  const clinics = useMemo(() => usage?.clinics ?? [], [usage]);
 
   const counts = useMemo(() => {
     const by: Record<UsageStatus, number> = { Active: 0, SigningInOnly: 0, Dormant: 0, NotStarted: 0 };
