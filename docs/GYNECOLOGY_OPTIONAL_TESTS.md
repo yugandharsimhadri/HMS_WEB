@@ -1,7 +1,14 @@
 # Optional antenatal tests — specification for Gynecology phase 2
 
-Written 5 December 2026, against `39b183e`, from a review of the Gynecology
-module shipped in `a401fae`–`39b183e`. For Yugandhar, who wrote the module.
+Written 5 December 2026, against `d29aa80`, from a review of the Gynecology
+module. For Yugandhar, who wrote it.
+
+> Drafted against `39b183e` and revised onto `d29aa80`, which changed who may
+> see this module: it is no longer behind `ClinicDoctorOrAdminPolicy` but open
+> to every clinic login, with the confidential details stripped for anyone who
+> is not a Doctor or Admin. §6.1 below places the new fields in that scheme,
+> and it is the first thing to check if the two commits have diverged further
+> by the time you read this.
 
 The request: the antenatal checklist needs tests that apply to **one patient
 only**, chosen by the doctor from that patient's history, and recorded even
@@ -134,7 +141,7 @@ public bool? Consanguineous { get; set; }
 
 ### 3.3 AppDbContext
 
-Alongside the existing Gynecology block (`AppDbContext.cs:424-449`):
+Alongside the existing Gynecology block (`AppDbContext.cs:454-479`):
 
 ```csharp
 b.Entity<AntenatalTest>(e =>
@@ -226,10 +233,11 @@ tick a milestone today.
 
 ## 6. API
 
-Four additions to `GynecologyController`, all following the existing
-`OnPregnancy` pattern — same `ClinicDoctorOrAdminPolicy`, same feature
-switch, each answering with the whole `GynecChart` as every other change
-does:
+Three additions to `GynecologyController`, all following the existing
+`OnPregnancy` pattern — plain `[Authorize]` as the controller now carries,
+the same feature switch, and each answering with the whole `GynecChart` as
+every other change does. Every one of them must take `Confidential` and pass
+it down, for the reason in §6.1:
 
 ```
 POST   api/gynecology/pregnancies/{id}/tests              add
@@ -260,6 +268,29 @@ Validation in the service, mirroring `SetMilestoneAsync`:
 - `Declined` requires a `DeclineReason`; `Other` requires `Reason` text;
 - weeks outside 0–45, or `ToWeek < FromWeek`, are refused;
 - `IndicativePrice` is taken from `DiagnosticTest.Price` when `TestId` is set and no price was sent.
+
+### 6.1 These fields are confidential
+
+`d29aa80` opened the module to every clinic login and made the sensitive
+fields doctor-only: `GynecologyService` takes a `confidential` flag, leaves
+those fields **out** of the answer rather than hiding them, and leaves them
+untouched on save. Everything this spec adds belongs on the confidential
+side of that line, and more clearly than most of what is already there:
+
+| field | why |
+|---|---|
+| `GynecProfile.FamilyHistory` | names a condition in a *third party* — a sibling, a parent — who is not the patient and never consented to anything |
+| `GynecProfile.Consanguineous` | sensitive in itself, and easily misused |
+| `AntenatalTest.Reason`, `.Notes` | carry the history that justified the test, in free text |
+| `AntenatalTest.DeclineReason` | **Cost** is a statement about the family's finances; see §2 |
+| the test list itself | that NIPT or amniocentesis was advised implies a genetic concern. The list is confidential as a whole, not field by field |
+
+So for a non-doctor `GetChartAsync` returns `Tests` and `Suggestions` as
+**empty lists**, `FamilyHistory` and `Consanguineous` as null, and the three
+write endpoints refuse outright rather than silently saving nothing — a
+receptionist has no reason to be recording a genetic test, and a quiet
+no-op would be worse than an error. `Restricted` on `GynecChart` already
+tells the screen to say so.
 
 ---
 
@@ -301,9 +332,15 @@ TESTS", columns ITEM / DUE / STATUS, printing declines in full ("Declined —
 cost"). The point of the card is that the patient carries the record; what
 was offered and turned down belongs on it as much as what was done.
 
-Do not print the family-history free text on the card — it can name a third
-party (a sibling, a parent) who is not the patient and did not consent to a
-document being handed around. It stays on screen.
+Two limits:
+
+- The card already redacts for a non-doctor printer. The new table follows
+  the same rule — §6.1 — which falls out for free if it is built from the
+  `GynecChart` the service returns, and breaks the moment anything reads the
+  entity directly. Build it from the view.
+- Do not print the family-history free text at all. It can name a sibling or
+  a parent who is not the patient and did not consent to a document being
+  carried around a waiting room. It stays on screen.
 
 ---
 
@@ -319,7 +356,8 @@ Matching the style of `ObstetricsTests` and `GynecologyTests`:
 - an unknown catalogue key is refused;
 - a free-text item with no label is refused;
 - **regression**: the routine eight and `CompletedMilestones` behave exactly as before when a pregnancy has optional tests;
-- nothing to add for authorisation: the reflection test at `GynecologyTests.cs:79` walks every declared action, so the three new endpoints are covered the moment they exist — but check it still passes, because it also asserts no action carries its own `[Authorize]`.
+- **confidentiality**, the set that matters most here: a non-doctor chart comes back with `Tests` and `Suggestions` empty and the two new profile fields null; each of the three write endpoints is refused for a non-doctor; and a non-doctor card print carries no additional-tests table. Put these beside the existing confidentiality tests rather than in a new file;
+- the reflection test at `GynecologyTests.cs:79` walks every declared action and asserts the controller carries no policy of its own (`Assert.Null(policy.Policy)`), so the new endpoints are covered the moment they exist — but it will fail if you reach for `[Authorize(Policy = ...)]` on them. Enforce the doctor check with `Confidential`, as the rest of the controller does.
 
 ---
 
