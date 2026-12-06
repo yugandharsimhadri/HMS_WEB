@@ -11,17 +11,24 @@ public enum MessagePurpose
     Welcome,
     PasswordResetCode,
 
-    /// <summary>An appointment, follow-up or vaccine reminder, sent from the Reminders screen.</summary>
+    /// <summary>A follow-up, revisit or vaccine-due reminder from the Reminders screen:
+    /// hms_followup_reminder (patient_name, hospital_name, followup_date, phone_number).</summary>
     Reminder,
 
     /// <summary>A general message typed by staff: the "common" template, name and message.</summary>
     Common,
 
-    /// <summary>A bill or receipt PDF, in the "bill" template's document header.</summary>
+    /// <summary>A bill or receipt PDF in the document header of hms_bill_generated
+    /// (patient_name, bill_number, bill_date, hospital_name, amount, phone_number).</summary>
     Bill,
 
-    /// <summary>A prescription PDF, in the "prescription" template's document header.</summary>
+    /// <summary>A prescription PDF in the document header of hms_prescription_ready
+    /// (patient_name, hospital_name, visit_date, doctor_name, phone_number).</summary>
     Prescription,
+
+    /// <summary>An appointment reminder from the Reminders screen: hms_appointment_reminder
+    /// (patient_name, hospital_name, doctor_name, appointment_date, appointment_time, phone_number).</summary>
+    AppointmentReminder,
 }
 
 /// <summary>A PDF for a template's document header.</summary>

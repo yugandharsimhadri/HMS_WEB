@@ -30,7 +30,7 @@ public sealed record WhatsAppSendResult(bool Sent, string Message);
 /// the clinic's own choice in Settings - bills and prescriptions separately.
 ///
 /// Templates (approved in WhatsApp Manager):
-///   bill / prescription - Document header (the PDF) and "Hello {{name}}, Thanks for visiting. Please find the bill." / "...the Prescription."
+///   hms_bill_generated / hms_prescription_ready - Document header (the PDF); see <see cref="Bill"/> and <see cref="Prescription"/>.
 ///   common              - "Hello {{1}}, {{2}} Thank you, Sivayaan Technologies." The welcome, worded
 ///                         here and never typed by staff: free text on a template is how a
 ///                         clinic's number gets reported and its quality rating dropped.
@@ -87,18 +87,55 @@ public sealed class WhatsAppMessages(
         if (string.IsNullOrWhiteSpace(patient.Phone))
             throw new InvalidOperationException($"{patient.Name} has no phone number on file.");
 
-        var purpose = prescription ? MessagePurpose.Prescription : MessagePurpose.Bill;
-        var name = Clean(patient.Name);
-        var text = prescription
-            ? $"Hello {name}, Thanks for visiting. Please find the Prescription. [{document.FileName}]"
-            : $"Hello {name}, Thanks for visiting. Please find the bill. [{document.FileName}]";
-        var message = new OutboundMessage(purpose, text, [name]) { Document = new MessageDocument(document.FileName, document.Pdf) };
+        var from = document.FromPharmacy
+            ? await ClinicContact.ForPharmacyAsync(settings, tenant!.ClinicName)
+            : await ClinicContact.ForClinicAsync(settings, tenant!.ClinicName);
+        var message = (prescription ? Prescription(patient.Name, from, document) : Bill(patient.Name, from, document))
+            with { Document = new MessageDocument(document.FileName, document.Pdf) };
 
         var result = await SendAsync(tenant!, $"{kind}|{id:N}", $"{kind} {document.FileName} ({document.Pdf.Length / 1024} KB)",
             patient.Phone, message, sentBy, ct);
         return result.Sent
             ? new(true, $"{(prescription ? "Prescription" : "Bill")} sent to {patient.Name} on WhatsApp.")
             : result;
+    }
+
+    /// <summary>
+    /// hms_prescription_ready, the PDF in its header: "Hello {{patient_name}}, your prescription
+    /// from your visit to {{hospital_name}} on {{visit_date}} with {{doctor_name}} is ready.
+    /// Please collect it at the pharmacy or call {{phone_number}} for help."
+    /// </summary>
+    public static OutboundMessage Prescription(string patientName, ClinicContact from, RenderedDocument document)
+    {
+        var name = TemplateValues.Text(patientName);
+        var hospital = TemplateValues.Hospital(from);
+        var date = TemplateValues.Date(document.Date ?? DateTime.Today);
+        var doctor = TemplateValues.Doctor(document.DoctorName);
+        var phone = TemplateValues.Phone(from);
+        return new OutboundMessage(MessagePurpose.Prescription,
+            $"Hello {name}, your prescription from your visit to {hospital} on {date} with {doctor} is ready. " +
+            $"Please collect it at the pharmacy or call {phone} for help. [{document.FileName}]",
+            [name, hospital, date, doctor, phone]);
+    }
+
+    /// <summary>
+    /// hms_bill_generated, the PDF in its header: "Hello {{patient_name}}, bill {{bill_number}}
+    /// dated {{bill_date}} has been generated at {{hospital_name}}. The amount is Rs. {{amount}}.
+    /// Please contact the billing desk on {{phone_number}} for any questions."
+    /// Every bill and receipt goes on this one template.
+    /// </summary>
+    public static OutboundMessage Bill(string patientName, ClinicContact from, RenderedDocument document)
+    {
+        var name = TemplateValues.Text(patientName);
+        var number = TemplateValues.Text(document.Number, Path.GetFileNameWithoutExtension(document.FileName));
+        var date = TemplateValues.Date(document.Date ?? DateTime.Today);
+        var hospital = TemplateValues.Hospital(from);
+        var amount = TemplateValues.Amount(document.Amount ?? 0m);
+        var phone = TemplateValues.Phone(from);
+        return new OutboundMessage(MessagePurpose.Bill,
+            $"Hello {name}, bill {number} dated {date} has been generated at {hospital}. The amount is Rs. {amount}. " +
+            $"Please contact the billing desk on {phone} for any questions. [{document.FileName}]",
+            [name, number, date, hospital, amount, phone]);
     }
 
     /// <summary>
@@ -167,7 +204,7 @@ public sealed class WhatsAppMessages(
     public static OutboundMessage Welcome(string patientName, string clinic, string? doctorName, DateTime scheduledOn)
     {
         var name = Cap(Clean(patientName));
-        var with = string.IsNullOrWhiteSpace(doctorName) ? "" : $" with {WhatsAppReminders.Doctor(Clean(doctorName))}";
+        var with = string.IsNullOrWhiteSpace(doctorName) ? "" : $" with {TemplateValues.Doctor(doctorName)}";
         var at = scheduledOn.ToString("ddd, d MMM yyyy 'at' h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
         var welcome = string.IsNullOrWhiteSpace(clinic) ? "Welcome." : $"Welcome to {Clean(clinic)}.";
         var body = Cap($"{welcome} Your appointment{with} is booked for {at}.");

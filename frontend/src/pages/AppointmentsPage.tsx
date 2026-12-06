@@ -8,9 +8,6 @@ import type {
   CheckInResult,
   Doctor,
   Patient,
-  ReminderItem,
-  ReminderSendSummary,
-  WhatsAppReminderStatus,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ShortcutHints } from '../shell/ShortcutHints';
@@ -33,17 +30,11 @@ const tomorrow = () => {
   return localDate(d);
 };
 
-/** The desktop's ReminderLeadDayOptions. Editable in the desktop, so the
- * field stays a number input with these as quick picks rather than a
- * closed dropdown. */
-const LEAD_DAY_OPTIONS = [1, 3, 7, 14, 30];
-
-type Tab = 'today' | 'book' | 'reminders';
+type Tab = 'today' | 'book';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'today', label: "Today's appointments" },
   { id: 'book', label: 'Book appointment' },
-  { id: 'reminders', label: 'Reminders' },
 ];
 
 const CONTEXT_LABELS: Record<AppointmentModuleContext, string> = {
@@ -91,32 +82,12 @@ export function AppointmentsPage() {
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // ── Reminders ──────────────────────────────────────────────────────────
-  const [leadDays, setLeadDays] = useState('3');
-  const [reminders, setReminders] = useState<ReminderItem[]>([]);
-  const [reminderError, setReminderError] = useState<string | null>(null);
-  // Ticked rows, by `${sourceKind}-${sourceId}` — the same key the table uses,
-  // so a reload that reorders the list keeps the right rows ticked.
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [waStatus, setWaStatus] = useState<WhatsAppReminderStatus | null>(null);
-  const [waBusy, setWaBusy] = useState(false);
-  const [waResult, setWaResult] = useState<ReminderSendSummary | null>(null);
-
   const loadDay = useCallback(async (forDate: string) => {
     try {
       setList(await api.get<Appointment[]>(`/api/appointments?date=${forDate}`));
       setDailyError(null);
     } catch (err) {
       setDailyError(err instanceof ApiError ? err.message : "Could not load the day's appointments.");
-    }
-  }, []);
-
-  const loadReminders = useCallback(async (days: string) => {
-    try {
-      setReminders(await api.get<ReminderItem[]>(`/api/appointments/reminders?leadDays=${Math.max(0, Number(days) || 0)}`));
-      setReminderError(null);
-    } catch (err) {
-      setReminderError(err instanceof ApiError ? err.message : 'Could not load reminders.');
     }
   }, []);
 
@@ -140,32 +111,12 @@ export function AppointmentsPage() {
     void loadDay(date);
   }, [date, loadDay]);
 
-  useEffect(() => {
-    void loadReminders(leadDays);
-  }, [leadDays, loadReminders]);
-
-  useEffect(() => {
-    void api
-      .get<WhatsAppReminderStatus>('/api/appointments/reminders/whatsapp')
-      .then(setWaStatus)
-      .catch(() => setWaStatus(null));
-  }, []);
-
-  // Only ticks on rows still on the list count: a row that has left it
-  // (window narrowed, appointment cancelled) must not stay ticked out of
-  // sight and be sent with the next press.
-  const picked = useMemo(() => {
-    const onScreen = new Set(reminders.map((r) => `${r.sourceKind}-${r.sourceId}`));
-    return new Set([...ticked].filter((k) => onScreen.has(k)));
-  }, [ticked, reminders]);
-
   // The desktop reloads on tab change for exactly one reason: a booking made
   // on the Book tab otherwise never appears on Today's list until you leave
   // the page and come back.
   const openTab = (next: Tab) => {
     setTab(next);
     if (next === 'today') void loadDay(date);
-    else if (next === 'reminders') void loadReminders(leadDays);
   };
 
   /** Only a module that is switched on is offered — booking against one that
@@ -324,65 +275,6 @@ export function AppointmentsPage() {
     }
   };
 
-  // ── Reminders ──────────────────────────────────────────────────────────
-
-  const toggleReminder = async (r: ReminderItem) => {
-    setReminderError(null);
-    try {
-      await api.post('/api/appointments/reminders/toggle', {
-        sourceKind: r.sourceKind,
-        sourceId: r.sourceId,
-        patientId: r.patientId,
-        dueOn: r.dueOn,
-        isReminded: r.isReminded,
-      });
-      await loadReminders(leadDays);
-    } catch (err) {
-      setReminderError(err instanceof ApiError ? err.message : 'Could not update the reminder.');
-    }
-  };
-
-  const reminderKey = (r: ReminderItem) => `${r.sourceKind}-${r.sourceId}`;
-  const sendable = reminders.filter((r) => !!r.patientPhone);
-  const allPicked = sendable.length > 0 && sendable.every((r) => picked.has(reminderKey(r)));
-
-  const togglePick = (r: ReminderItem) =>
-    setTicked((current) => {
-      const next = new Set(current);
-      const key = reminderKey(r);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
-  const pickAll = (on: boolean) => setTicked(on ? new Set(sendable.map(reminderKey)) : new Set());
-  const pickNotReminded = () => setTicked(new Set(sendable.filter((r) => !r.isReminded).map(reminderKey)));
-
-  const sendWhatsApp = async () => {
-    const chosen = reminders.filter((r) => picked.has(reminderKey(r)));
-    if (chosen.length === 0) return;
-    if (!window.confirm(`Send the WhatsApp reminder to ${chosen.length} patient(s)?`)) return;
-
-    setReminderError(null);
-    setWaResult(null);
-    setWaBusy(true);
-    try {
-      const summary = await api.post<ReminderSendSummary>('/api/appointments/reminders/whatsapp', {
-        items: chosen.map((r) => ({ sourceKind: r.sourceKind, sourceId: r.sourceId })),
-      });
-      setWaResult(summary);
-      // Sent rows are done; failed ones stay ticked so they can be tried again.
-      const sent = new Set(summary.results.filter((x) => x.outcome === 'sent' || x.outcome === 'alreadySent')
-        .map((x) => `${x.sourceKind}-${x.sourceId}`));
-      setTicked((current) => new Set([...current].filter((k) => !sent.has(k))));
-      await loadReminders(leadDays);
-    } catch (err) {
-      setReminderError(err instanceof ApiError ? err.message : 'Could not send the WhatsApp reminders.');
-    } finally {
-      setWaBusy(false);
-    }
-  };
-
   const subtitle =
     list.length === 0 ? 'Nothing booked for this day' : `${list.length} appointment(s)`;
 
@@ -391,7 +283,7 @@ export function AppointmentsPage() {
 
   // Registered after the actions they call, so no binding refers to a
   // function declared further down the file.
-  // F2 opens the Book tab as well: from Today or Reminders a cleared form on a
+  // F2 opens the Book tab as well: from Today a cleared form on a
   // tab nobody is looking at did nothing visible. F4 and F8 only act where
   // the booking form is, so they cannot raise an error on a hidden tab.
   useHotkey('f2', 'Start a new booking', G, () => { resetBooking(); setTab('book'); });
@@ -605,129 +497,6 @@ export function AppointmentsPage() {
               <button type="button" disabled={busy} onClick={() => void book(true)}>Book &amp; print</button>
               <button type="button" className="ghost" onClick={resetBooking}>Clear</button>
             </div>
-          </section>
-        </>
-      )}
-
-      {tab === 'reminders' && (
-        <>
-          <div className="inline-form">
-            <label>Due within</label>
-            <input
-              type="number"
-              min={0}
-              value={leadDays}
-              onChange={(e) => setLeadDays(e.target.value)}
-              style={{ width: '5rem' }}
-            />
-            <span className="hint">days</span>
-            <div className="chips">
-              {LEAD_DAY_OPTIONS.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={String(n) === leadDays ? 'tab active' : 'tab'}
-                  onClick={() => setLeadDays(String(n))}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="inline-form whatsapp-bar">
-            <button
-              type="button"
-              className="primary"
-              disabled={waBusy || picked.size === 0 || !waStatus?.available}
-              onClick={() => void sendWhatsApp()}
-              title={waStatus && !waStatus.available ? waStatus.reason ?? undefined : 'Sends the approved reminder template to every ticked patient'}
-            >
-              {waBusy ? 'Sending…' : `Send WhatsApp reminder${picked.size > 0 ? ` (${picked.size})` : ''}`}
-            </button>
-            <button type="button" className="ghost" disabled={waBusy || sendable.length === 0} onClick={pickNotReminded}>
-              Tick all not reminded
-            </button>
-            {picked.size > 0 && (
-              <button type="button" className="ghost" disabled={waBusy} onClick={() => pickAll(false)}>Clear ticks</button>
-            )}
-            {waStatus && !waStatus.available && <span className="hint">{waStatus.reason}</span>}
-            {waStatus?.available && waStatus.logOnly && (
-              <span className="hint">WhatsApp is not set up on the server yet: reminders are only written to its log.</span>
-            )}
-          </div>
-
-          {reminderError && <p className="auth-error">{reminderError}</p>}
-
-          {waResult && (
-            <section className="card whatsapp-result">
-              <strong>
-                WhatsApp reminders: {waResult.sent} sent
-                {waResult.skipped > 0 && ` · ${waResult.skipped} skipped`}
-                {waResult.failed > 0 && ` · ${waResult.failed} failed`}
-              </strong>
-              {waResult.results.some((x) => x.outcome !== 'sent') && (
-                <ul>
-                  {waResult.results.filter((x) => x.outcome !== 'sent').map((x) => (
-                    <li key={`${x.sourceKind}-${x.sourceId}`} className={x.outcome === 'failed' ? 'failed' : undefined}>
-                      {x.patientName || 'A reminder'}: {x.message}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button type="button" className="ghost" onClick={() => setWaResult(null)}>Done</button>
-            </section>
-          )}
-
-          <section className="card">
-            <table>
-              <thead>
-                <tr>
-                  <th>
-                    <input
-                      type="checkbox"
-                      checked={allPicked}
-                      disabled={sendable.length === 0}
-                      onChange={(e) => pickAll(e.target.checked)}
-                      aria-label="Tick every reminder with a phone number"
-                    />
-                  </th>
-                  <th>Due</th><th>Patient</th><th>Phone</th><th>What</th><th>Status</th><th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {reminders.map((r) => (
-                  <tr key={reminderKey(r)} className={picked.has(reminderKey(r)) ? 'selected-row' : undefined}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={picked.has(reminderKey(r))}
-                        disabled={!r.patientPhone}
-                        onChange={() => togglePick(r)}
-                        aria-label={`Tick ${r.patientName}`}
-                        title={r.patientPhone ? undefined : 'No phone number on file'}
-                      />
-                    </td>
-                    <td>{new Date(r.dueOn).toLocaleDateString()}</td>
-                    <td>{r.patientName}</td>
-                    <td>{r.patientPhone ?? '—'}</td>
-                    <td>{r.description}</td>
-                    <td>
-                      <span className={r.remindedVia === 'Whatsapp' && r.isReminded ? 'badge whatsapp' : 'badge'}>{r.statusLabel}</span>
-                      {r.isReminded && r.remindedOn && (
-                        <div className="hint">{new Date(r.remindedOn).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</div>
-                      )}
-                    </td>
-                    <td className="row-actions">
-                      <button type="button" onClick={() => void toggleReminder(r)}>
-                        {r.isReminded ? 'Mark not reminded' : 'Mark reminded'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {reminders.length === 0 && <tr><td colSpan={7}>Nothing due in this window.</td></tr>}
-              </tbody>
-            </table>
           </section>
         </>
       )}

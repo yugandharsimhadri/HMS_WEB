@@ -6,7 +6,7 @@ import { CommandPalette, type Destination, type PaletteAction } from '../shell/C
 import { ShortcutSheet } from '../shell/ShortcutSheet';
 import { ANYWHERE, describeCombo, useHotkey } from '../shell/hotkeys';
 import {
-  IconCalendar, IconDashboard, IconDensity, IconDentist, IconDiagnostics, IconHelp,
+  IconBell, IconCalendar, IconDashboard, IconDensity, IconDentist, IconDiagnostics, IconHelp,
   IconInventory, IconKey, IconLab, IconBed, IconMedicines, IconMoon, IconPatients, IconPediatrics, IconGynecology,
   IconMasters, IconPharmacy, IconQueue, IconReports, IconSearch, IconSettings, IconSignOut,
   IconSun,
@@ -86,7 +86,12 @@ export function AppShell() {
       { to: '/dashboard', label: 'Dashboard', group: 'Go to', icon: IconDashboard, show: true, end: false },
       { to: '/', label: 'OPD Queue', group: 'Go to', icon: IconQueue, show: general?.opdEnabled !== false, end: true, keywords: 'queue token visit' },
       { to: '/patients', label: 'Patients', group: 'Go to', icon: IconPatients, show: true, end: false, keywords: 'register uhid' },
-      { to: '/appointments', label: 'Appointments', group: 'Go to', icon: IconCalendar, show: on(general?.appointmentsEnabled), end: false, keywords: 'booking reminder' },
+      { to: '/appointments', label: 'Appointments', group: 'Go to', icon: IconCalendar, show: on(general?.appointmentsEnabled), end: false, keywords: 'booking' },
+      // Its own item: follow-ups and revisits come from OPD, vaccinations from
+      // Pediatrics, so it is there whenever any of those three is on.
+      { to: '/reminders', label: 'Reminders', group: 'Go to', icon: IconBell,
+        show: general?.opdEnabled !== false || on(general?.pediatricsEnabled) || on(general?.appointmentsEnabled),
+        end: false, keywords: 'follow-up revisit vaccination due whatsapp call' },
       { sep: true as const, show: true },
       { to: '/diagnostics', label: 'Diagnostics', group: 'Go to', icon: IconDiagnostics, show: on(general?.diagnosticsEnabled), end: false, keywords: 'test bill' },
       { to: '/pediatrics', label: 'Pediatrics', group: 'Go to', icon: IconPediatrics, show: on(general?.pediatricsEnabled), end: false, keywords: 'growth vaccination child' },

@@ -18,7 +18,18 @@ public enum ClinicDocumentKind
 }
 
 /// <param name="PatientId">Whose document it is; null for a walk-in pharmacy sale with no patient record.</param>
-public sealed record RenderedDocument(byte[] Pdf, string FileName, Guid? PatientId);
+public sealed record RenderedDocument(byte[] Pdf, string FileName, Guid? PatientId)
+{
+    /// <summary>The bill or receipt number, its date and the amount, for the WhatsApp
+    /// bill template. For a prescription: the visit's date and the doctor.</summary>
+    public string? Number { get; init; }
+    public DateTime? Date { get; init; }
+    public decimal? Amount { get; init; }
+    public string? DoctorName { get; init; }
+
+    /// <summary>A pharmacy bill: sent in the pharmacy's name and phone rather than the clinic's.</summary>
+    public bool FromPharmacy { get; init; }
+}
 
 /// <summary>
 /// Builds a bill, receipt or prescription PDF from what was saved. One place,
@@ -50,7 +61,8 @@ public sealed class ClinicDocuments(
                 if (visit.Prescription.Count == 0 && visit.DiagnosticRequests.Count == 0)
                     throw new InvalidOperationException($"Token {visit.TokenNo} has no prescription yet.");
                 return new(PrescriptionDocument.Generate(visit, await settings.GetClinicAsync(), theme),
-                    $"prescription-{visit.VisitNo}.pdf", visit.PatientId);
+                    $"prescription-{visit.VisitNo}.pdf", visit.PatientId)
+                    { Number = visit.VisitNo, Date = visit.ScheduledOn, DoctorName = visit.Doctor?.Name };
             }
 
             case ClinicDocumentKind.OpdReceipt:
@@ -78,7 +90,13 @@ public sealed class ClinicDocuments(
                         .FirstOrDefaultAsync();
                 }
                 return new(FeeReceiptDocument.Generate(visit, await settings.GetClinicAsync(), theme, reprint && visit.FeePaid, packageBill),
-                    visit.FeePaid ? $"receipt-{visit.FeeReceiptNo}.pdf" : $"visit-slip-{visit.VisitNo}.pdf", visit.PatientId);
+                    visit.FeePaid ? $"receipt-{visit.FeeReceiptNo}.pdf" : $"visit-slip-{visit.VisitNo}.pdf", visit.PatientId)
+                    {
+                        Number = visit.FeePaid ? visit.FeeReceiptNo : visit.VisitNo,
+                        Date = visit.FeePaidOn ?? visit.ScheduledOn,
+                        Amount = visit.FeePaid ? visit.FeeNet : 0m,
+                        DoctorName = visit.Doctor?.Name,
+                    };
             }
 
             case ClinicDocumentKind.PharmacyBill:
@@ -86,7 +104,8 @@ public sealed class ClinicDocuments(
                 var sale = await pharmacy.GetSaleAsync(id);
                 if (sale is null) return null;
                 return new(PharmacyInvoiceDocument.Generate(sale, await settings.GetPharmacyAsync(), theme, reprint),
-                    $"bill-{sale.BillNo}.pdf", sale.PatientId);
+                    $"bill-{sale.BillNo}.pdf", sale.PatientId)
+                    { Number = sale.BillNo, Date = sale.BillDate, Amount = sale.NetAmount, FromPharmacy = true };
             }
 
             case ClinicDocumentKind.DiagnosticBill:
@@ -94,7 +113,8 @@ public sealed class ClinicDocuments(
                 var bill = await diagnostics.GetBillAsync(id);
                 if (bill is null) return null;
                 return new(DiagnosticBillDocument.Generate(bill, await settings.GetClinicAsync(), theme, reprint),
-                    $"diagnostic-bill-{bill.BillNo}.pdf", bill.PatientId);
+                    $"diagnostic-bill-{bill.BillNo}.pdf", bill.PatientId)
+                    { Number = bill.BillNo, Date = bill.BillDate, Amount = bill.FinalAmount };
             }
 
             case ClinicDocumentKind.ProcedureBill:
@@ -102,7 +122,8 @@ public sealed class ClinicDocuments(
                 var bill = await procedureBills.GetBillAsync(id);
                 if (bill is null) return null;
                 return new(ProcedureBillDocument.Generate(bill, await settings.GetClinicAsync(), theme, reprint),
-                    $"procedure-bill-{bill.BillNo}.pdf", bill.PatientId);
+                    $"procedure-bill-{bill.BillNo}.pdf", bill.PatientId)
+                    { Number = bill.BillNo, Date = bill.BillDate, Amount = bill.FinalAmount };
             }
 
             case ClinicDocumentKind.DentalReceipt:
@@ -114,7 +135,8 @@ public sealed class ClinicDocuments(
                 var dentalCase = await dentist.GetCaseAsync(payment.DentalCaseId);
                 if (dentalCase is null) return null;
                 return new(DentalReceiptDocument.Generate(payment, dentalCase, await settings.GetClinicAsync(), theme, reprint),
-                    $"dental-receipt-{payment.ReceiptNo}.pdf", dentalCase.PatientId);
+                    $"dental-receipt-{payment.ReceiptNo}.pdf", dentalCase.PatientId)
+                    { Number = payment.ReceiptNo, Date = payment.PaidOn, Amount = payment.Amount };
             }
 
             case ClinicDocumentKind.IpBill:
@@ -124,7 +146,8 @@ public sealed class ClinicDocuments(
                 // The interim bill while there is no final bill, the final bill once there is.
                 var bill = await ip.GetBillAsync(id);
                 return new(IpDocuments.Bill(a, bill, a.Payments, await settings.GetClinicAsync(), theme),
-                    $"{(bill.IsFinal ? bill.BillNo : "interim-" + a.IpNo)}.pdf", a.PatientId);
+                    $"{(bill.IsFinal ? bill.BillNo : "interim-" + a.IpNo)}.pdf", a.PatientId)
+                    { Number = bill.IsFinal ? bill.BillNo : "interim " + a.IpNo, Date = bill.UpTo, Amount = bill.Money.Net };
             }
 
             case ClinicDocumentKind.IpReceipt:
@@ -147,6 +170,7 @@ public sealed class ClinicDocuments(
         var payment = a?.Payments.FirstOrDefault(p => p.Id == paymentId);
         if (a is null || payment is null) return null;
         return new(IpDocuments.Receipt(a, payment, await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync()),
-            $"{payment.ReceiptNo}.pdf", a.PatientId);
+            $"{payment.ReceiptNo}.pdf", a.PatientId)
+            { Number = payment.ReceiptNo, Date = payment.PaidOn, Amount = payment.Amount };
     }
 }

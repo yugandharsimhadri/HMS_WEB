@@ -1146,6 +1146,17 @@ button.kpi:hover { border-color: var(--c-accent); background: var(--c-surface); 
 .kpi-label { font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-text-3); }
 .kpi-value { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.028em; line-height: 1.15; color: var(--c-text); }
 .kpi-delta { font-size: var(--fs-sm); font-weight: 500; color: var(--c-text-3); overflow-wrap: anywhere; }
+/* Reminders: patients reminded each of the last seven days, as a small bar strip. */
+.reminder-kpis { margin-bottom: 14px; }
+.reminder-days { display: flex; align-items: flex-end; gap: 6px; height: 58px; width: 100%; }
+.reminder-day { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; }
+.reminder-day-bar { width: 100%; max-width: 18px; border-radius: 3px 3px 0 0; background: var(--c-accent); opacity: 0.85; }
+.reminder-day-count { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--c-text-2); }
+.reminder-day-label { font-size: var(--fs-xs); color: var(--c-text-3); }
+.kpi-value.reminder-last { font-size: var(--fs-lg); }
+td.nowrap { white-space: nowrap; }
+/* The reasons are the point of the row: they get the room, the dates do not. */
+td.reminder-what { min-width: 240px; width: 40%; }
 .kpi-delta.up { color: var(--c-ok); }
 .kpi-delta.down { color: var(--c-crit); }
 

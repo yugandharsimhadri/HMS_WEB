@@ -29,10 +29,14 @@ public record CancelAppointmentRequest(string Reason);
 /// is made where the original is on screen rather than here.</summary>
 public record RescheduleAppointmentRequest(DateTime ScheduledOn, int? DurationMinutes);
 
-public record SendWhatsAppRemindersRequest(IReadOnlyList<ReminderPick> Items);
+/// <param name="LeadDays">The screen's "due within" days, so each patient's row is the one shown.</param>
+public record SendWhatsAppRemindersRequest(IReadOnlyList<ReminderPick> Items, int? LeadDays = null, ReminderFilter Filter = ReminderFilter.All);
 
+/// <param name="LeadDays">The screen's "due within" days: marking a row marks every reminder it showed.</param>
+/// <param name="Filter">The screen's filter, for the same reason.</param>
 public record ToggleReminderRequest(
-    ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, bool IsReminded);
+    ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, bool IsReminded, int? LeadDays = null,
+    ReminderFilter Filter = ReminderFilter.All);
 
 /// <summary>What a check-in produced, so the desk can read the token back.</summary>
 public record CheckInResult(Guid VisitId, int TokenNo, string PatientName, bool IsReview = false, string? PackageName = null);
@@ -225,8 +229,15 @@ public class AppointmentsController(
     // ── Reminders ──────────────────────────────────────────────────────────
 
     [HttpGet("reminders")]
-    public async Task<ActionResult<List<ReminderItem>>> Reminders([FromQuery] int leadDays = 3)
-        => Ok(await appointments.GetDueRemindersAsync(Math.Max(0, leadDays)));
+    public async Task<ActionResult<List<ReminderItem>>> Reminders(
+        [FromQuery] int leadDays = 3, [FromQuery] ReminderFilter filter = ReminderFilter.All)
+        => Ok(await appointments.GetDueRemindersAsync(Math.Max(0, leadDays), filter));
+
+    /// <summary>Patients reminded today, this week and each of the last seven
+    /// days, and the last reminder sent — the Reminders screen's header.</summary>
+    [HttpGet("reminders/summary")]
+    public async Task<ActionResult<ReminderSummary>> ReminderSummary()
+        => Ok(await appointments.GetReminderSummaryAsync());
 
     /// <summary>
     /// Marks a reminder done, or undoes it. One endpoint rather than two
@@ -240,14 +251,13 @@ public class AppointmentsController(
     [HttpPost("reminders/toggle")]
     public async Task<IActionResult> ToggleReminder(ToggleReminderRequest request)
     {
-        if (request.IsReminded)
-            await appointments.UnmarkReminderActionedAsync(request.SourceKind, request.SourceId);
-        else
-            await appointments.MarkReminderActionedAsync(
-                request.SourceKind, request.SourceId, request.PatientId, request.DueOn,
-                // The desktop stamps the literal "front desk"; the web has a
-                // real authenticated user, which is strictly better.
-                User.Identity?.Name);
+        // One row per patient: the row's every reminder moves together.
+        await appointments.SetReminderRowAsync(
+            request.SourceKind, request.SourceId, request.PatientId, request.DueOn,
+            reminded: !request.IsReminded, leadDays: request.LeadDays ?? 3,
+            // The desktop stamps the literal "front desk"; the web has a
+            // real authenticated user, which is strictly better.
+            actionedBy: User.Identity?.Name, filter: request.Filter);
 
         return NoContent();
     }
@@ -271,7 +281,7 @@ public class AppointmentsController(
     {
         try
         {
-            return Ok(await reminders.SendAsync(request.Items ?? [], User.Identity?.Name, ct));
+            return Ok(await reminders.SendAsync(request.Items ?? [], User.Identity?.Name, ct, request.LeadDays, request.Filter));
         }
         catch (InvalidOperationException ex)
         {

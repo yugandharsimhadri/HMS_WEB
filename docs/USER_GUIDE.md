@@ -674,7 +674,7 @@ sends anything until platform support has switched WhatsApp on for the clinic
 |---|---|
 | **Bills on WhatsApp** | A **Send on WhatsApp** button beside every bill and receipt — the same PDF the print button opens |
 | **Prescriptions on WhatsApp** | The same beside the prescription print |
-| **Reminders on WhatsApp** | **Send WhatsApp reminder** on Appointments → Reminders |
+| **Reminders on WhatsApp** | **Send WhatsApp reminder** on the **Reminders** screen (menu) |
 | **Welcome on WhatsApp when an appointment is booked** | The welcome goes out by itself on every booking. Off, the desk can still send it with one click — [section 19](#19-appointments) |
 
 Every message goes to the phone number on the patient's record.
@@ -2012,8 +2012,9 @@ Vaccine Master and the Procedure Master both specialties draw from.
 # 19. Appointments
 
 Optional — off by default, same as Diagnostics. Switched on from **Settings
-→ Features**; the nav button appears immediately, no restart needed. Three
-tabs — **Today's appointments**, **Book appointment**, **Reminders**.
+→ Features**; the nav button appears immediately, no restart needed. Two
+tabs — **Today's appointments** and **Book appointment**. Reminders have their
+own item in the menu — see **Reminders** below.
 
 ## Book appointment
 
@@ -2057,18 +2058,34 @@ patient corrects them here too.
 
 ## Reminders
 
-![Appointments — Reminders, explained](images/appointments-reminders-annotated.png)
+**Reminders** is its own item in the menu (the bell), there whenever OPD,
+Pediatrics or Appointments is on.
+
+At the top: **Reminded today**, **This week** (from Monday), a bar for each of
+the **Last 7 days**, and the **Last reminder sent** — when, to whom, for what,
+and whether on WhatsApp or marked by hand. A patient counts once a day, however
+many things one message covered.
 
 | | Control | What it is for |
 |---|---|---|
 | 1 | **Due within (days)** | How many days out counts as due — editable, not limited to the presets |
-| 2 | **The list** | Follow-ups and next-dose dates due within that window, across every module |
+| 2 | **Show** | **All**, **Follow-ups** (the follow-up date the doctor gave on the prescription, or a revisit — see below), **Vaccinations** (doses due as per the schedule, with Pediatrics on) or **Appointments** |
+| 3 | **The list** | One row per patient. A child due three vaccines and an appointment is one row naming them all, with each due day on its own line |
+| 4 | **Last visit** | The last visit the patient came to, or *Not seen yet* |
+| 5 | **Last reminded** | When the patient was last reminded of anything, and how |
 
-**Mark reminded** records that the desk followed up by phone. With
-**Reminders on WhatsApp** on (**Settings → Features**), tick rows — or **Tick
-all not reminded** — and click **Send WhatsApp reminder** to send them all at
-once; each row is then marked *WhatsApp sent*. A row without a phone number
-cannot be ticked, and the same reminder is not sent twice in a day.
+**Revisits.** When the doctor gives no follow-up date, the patient is reminded
+3 months after their last visit — unless they have come back or booked again
+since. Change the months, or turn revisits off with 0, under **Settings →
+Features → Reminders**. A follow-up leaves the list once the patient has come
+back.
+
+**Mark reminded** records that the desk followed up by phone; on a combined row
+it covers everything the row shows. With **Reminders on WhatsApp** on
+(**Settings → Features**), tick rows — or **Tick all not reminded** — and click
+**Send WhatsApp reminder** to send them all at once: one message per patient,
+naming everything due. Each row is then marked *WhatsApp sent*. A row without a
+phone number cannot be ticked, and the same reminder is not sent twice in a day.
 
 ---
 

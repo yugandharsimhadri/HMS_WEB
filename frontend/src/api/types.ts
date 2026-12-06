@@ -383,6 +383,8 @@ export interface GeneralSettings {
   whatsAppReminders: boolean;
   /** The WhatsApp welcome goes out by itself when an appointment is booked. */
   whatsAppWelcome: boolean;
+  /** Months after the last visit that a revisit reminder falls due when the doctor gave no follow-up date. 0 = off. */
+  revisitReminderMonths: number;
   /** Most concession each bill type may carry without an Admin, as % of the bill. 0 = Admin only. */
   concessionMaxOpdPercent: number;
   concessionMaxPharmacyPercent: number;
@@ -618,7 +620,11 @@ export type AppointmentModuleContext =
   | 'General' | 'Pediatrics' | 'Dentist' | 'PathologyLab';
 
 export type ReminderSourceKind =
-  | 'FollowUp' | 'Appointment' | 'VaccineDue' | 'DentalSitting';
+  | 'FollowUp' | 'Appointment' | 'VaccineDue' | 'DentalSitting' | 'Revisit';
+
+/** Which reminders the Reminders screen shows. FollowUp is the doctor's
+ * follow-up date and the routine revisit after the last visit. */
+export type ReminderFilter = 'All' | 'FollowUp' | 'Vaccination' | 'Appointment';
 
 export interface Appointment {
   id: string;
@@ -664,6 +670,34 @@ export interface ReminderItem {
   vaccineName: string | null;
   remindedVia: 'OnScreen' | 'Whatsapp' | 'Email' | null;
   remindedOn: string | null;
+  /** One row per patient: when several things are due (three vaccines, a
+   * follow-up and a vaccine) these are the reminders the row combines,
+   * earliest first. Empty for a row with only one. */
+  parts: ReminderItem[];
+  /** The patient's last visit they came to, or null if never seen. */
+  lastVisitOn: string | null;
+  /** The last time the patient was reminded of anything, and how; null if never. */
+  lastRemindedOn: string | null;
+  lastRemindedVia: 'OnScreen' | 'Whatsapp' | 'Email' | null;
+}
+
+/** GET /api/appointments/reminders/summary — the Reminders screen's header.
+ * Counts are patients reminded (once a patient a day, however many things one
+ * message covered). */
+export interface ReminderSummary {
+  today: number;
+  todayWhatsApp: number;
+  thisWeek: number;
+  thisWeekWhatsApp: number;
+  weekStartsOn: string;
+  lastSevenDays: { date: string; count: number; whatsApp: number }[];
+  lastSent: {
+    on: string;
+    patientName: string;
+    kind: ReminderSourceKind;
+    channel: 'OnScreen' | 'Whatsapp' | 'Email';
+    by: string | null;
+  } | null;
 }
 
 /** GET /api/appointments/reminders/whatsapp — can the WhatsApp button send for this clinic? */

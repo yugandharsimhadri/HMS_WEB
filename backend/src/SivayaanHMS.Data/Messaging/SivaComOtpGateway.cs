@@ -150,9 +150,12 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
     /// <summary>SivaCom's limit per request on <c>/api/v1/messages/reminders</c>.</summary>
     public const int ReminderBatchSize = 100;
 
+    /// <summary>Reminders go in batches; the purpose picks SivaCom's template for the batch.</summary>
+    private static bool IsReminder(MessagePurpose p) => p is MessagePurpose.Reminder or MessagePurpose.AppointmentReminder;
+
     public async Task<bool> SendAsync(string phone, OutboundMessage message, CancellationToken ct = default)
     {
-        if (message.Purpose == MessagePurpose.Reminder)
+        if (IsReminder(message.Purpose))
         {
             var reminderRef = "reminder-" + Convert.ToHexStringLower(
                 SHA256.HashData(Encoding.UTF8.GetBytes(phone + "\n" + string.Join("\n", message.Parameters))))[..32];
@@ -220,13 +223,18 @@ public sealed class SivaComMessageSender(SivaComClient client, ILogger<SivaComMe
     {
         var results = new List<BatchMessageResult>(messages.Count);
 
-        foreach (var other in messages.Where(m => m.Message.Purpose != MessagePurpose.Reminder))
+        foreach (var other in messages.Where(m => !IsReminder(m.Message.Purpose)))
             results.Add(await SendOneAsync(other, ct));
 
-        foreach (var chunk in messages.Where(m => m.Message.Purpose == MessagePurpose.Reminder).Chunk(ReminderBatchSize))
+        // Follow-up reminders and appointment reminders are different templates
+        // at SivaCom, so each batch is one purpose.
+        foreach (var chunk in messages.Where(m => IsReminder(m.Message.Purpose))
+                     .GroupBy(m => m.Message.Purpose)
+                     .SelectMany(g => g.Chunk(ReminderBatchSize)))
         {
             var r = await client.PostAsync("/api/v1/messages/reminders", new
             {
+                purpose = chunk[0].Message.Purpose.ToString(),
                 items = chunk.Select(m => new { clientReference = m.Reference, phone = m.Phone, parameters = m.Message.Parameters }).ToArray(),
             }, ct);
 

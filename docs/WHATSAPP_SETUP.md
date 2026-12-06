@@ -90,37 +90,41 @@ category, or about a template that looks promotional.
 > already sends the Authentication shape (code as body parameter and button
 > parameter).
 
-### The reminder template
+### The reminder templates
 
-The **Send WhatsApp reminder** button on Appointments → Reminders uses a
-third template, Utility, with **named** placeholders. Name `reminder`, body:
+The **Send WhatsApp reminder** button on the Reminders screen sends one message
+per patient on one of two Utility templates with **named** placeholders:
 
-```
-Hello {{name}},
-This is regarding your {{msg1}} for {{msg2}}
-Thank you, Sivayaan Technologies.
-```
+| Template | When | Body |
+|---|---|---|
+| `hms_appointment_reminder` | the patient has an appointment coming up | `Hello {{patient_name}}, this is a reminder of your appointment at {{hospital_name}} with {{doctor_name}} on {{appointment_date}} at {{appointment_time}}. Please arrive 30 minutes early. To reschedule, call {{phone_number}} during working hours.` |
+| `hms_followup_reminder` | anything else: the doctor's follow-up date, a revisit, vaccines due | `Hello {{patient_name}}, your follow-up visit at {{hospital_name}} is due on {{followup_date}}. Please call {{phone_number}} to book an appointment. Thank you.` |
 
-| Placeholder | Appointment | Follow-up | Vaccine due (Pediatrics on) |
-|---|---|---|---|
-| `{{name}}` | patient name | patient name | child's name |
-| `{{msg1}}` | `appointment with Dr. Priya Nair at Sunrise Clinic` | `follow-up visit with Dr. Priya Nair at Sunrise Clinic` | `Pentavalent vaccination at Sunrise Clinic` |
-| `{{msg2}}` | `Mon, 30 Nov 2026 at 10:30 AM.` | `Mon, 30 Nov 2026.` | `Mon, 30 Nov 2026.` |
+Values HMS fills in: the patient's name; the clinic name and phone from
+**Settings → Clinic** (the registered name until that is filled in; *our clinic
+number* if no phone is set); the doctor as `Dr. Priya Nair`; dates as
+`Mon, 30 Nov 2026` and times as `10:30 AM`.
+
+The list has one row per patient, so a patient with several things due gets
+**one** message: the appointment template when an appointment is coming up,
+otherwise the follow-up template dated by the first thing due from today
+(something overdue is due today). Vaccine names are not in the message - the
+follow-up template has no place for them.
 
 Vaccine doses appear on the Reminders list when Pediatrics is on, for
 children with a date of birth on file, from the clinic's Vaccine Master; a
 dose leaves the list once it is recorded as given.
 
 Named placeholders must be sent with their names, so the configuration lists
-them (`ReminderParameterNames`, below; with SivaCom, `Templates.Reminder` in
-SivaCom's file). The clinic name is the one in Settings → Clinic, or the
-registered name until that is filled in.
+them (`ReminderParameterNames` and `AppointmentReminderParameterNames`, below;
+with SivaCom, `Templates.Reminder` and `Templates.AppointmentReminder` in
+SivaCom's file).
 
 How the button behaves:
 
 - Tick rows (or **Tick all not reminded**) and press it once: every ticked
   patient is sent the template in one go. Through SivaCom that is one request
-  per 100 patients.
+  per 100 patients for each template.
 - Each row gets its own answer — sent, no phone number, already sent today,
   or failed with the reason — and every row sent is marked **WhatsApp sent**
   with the time.
@@ -134,11 +138,18 @@ How the button behaves:
 
 Three more Utility templates:
 
-| Name | Header | Body | Placeholders |
-|---|---|---|---|
-| `bill` | **Document** (PDF) | `Hello {{name}}, Thanks for visiting. Please find the bill.` | named: `name` |
-| `prescription` | **Document** (PDF) | `Hello {{name}}, Thanks for visiting. Please find the Prescription.` | named: `name` |
-| `common` | none | `Hello {{1}}, {{2}} Thank you, Sivayaan Technologies.` | numbered: patient name, the welcome |
+| Name | Header | Body |
+|---|---|---|
+| `hms_bill_generated` | **Document** (PDF) | `Hello {{patient_name}}, bill {{bill_number}} dated {{bill_date}} has been generated at {{hospital_name}}. The amount is Rs. {{amount}}. Please contact the billing desk on {{phone_number}} for any questions.` |
+| `hms_prescription_ready` | **Document** (PDF) | `Hello {{patient_name}}, your prescription from your visit to {{hospital_name}} on {{visit_date}} with {{doctor_name}} is ready. Please collect it at the pharmacy or call {{phone_number}} for help.` |
+| `common` | none | `Hello {{1}}, {{2}} Thank you, Sivayaan Technologies.` - numbered: patient name, the welcome |
+
+Every bill and receipt (OPD receipt, pharmacy, diagnostic, procedure, dental,
+IP bill and IP receipt) uses `hms_bill_generated`: its number, its date
+(`6 Dec 2026`), and the amount after any concession as `1,250.00`. A
+pharmacy bill is sent in the pharmacy's name and phone (Settings → Pharmacy),
+everything else in the clinic's. A prescription names the visit date and the
+doctor.
 
 The bill or prescription goes as the PDF the print button opens - the same
 document, built from what was saved. It is uploaded to WhatsApp's own media
@@ -186,13 +197,15 @@ messages as your business:
     "PhoneNumberId": "123456789012345",
     "WelcomeTemplate": "hms_welcome",
     "ResetCodeTemplate": "hms_password_reset",
-    "ReminderTemplate": "reminder",
-    "ReminderParameterNames": "name,msg1,msg2",
+    "ReminderTemplate": "hms_followup_reminder",
+    "ReminderParameterNames": "patient_name,hospital_name,followup_date,phone_number",
+    "AppointmentReminderTemplate": "hms_appointment_reminder",
+    "AppointmentReminderParameterNames": "patient_name,hospital_name,doctor_name,appointment_date,appointment_time,phone_number",
     "CommonTemplate": "common",
-    "BillTemplate": "bill",
-    "BillParameterNames": "name",
-    "PrescriptionTemplate": "prescription",
-    "PrescriptionParameterNames": "name",
+    "BillTemplate": "hms_bill_generated",
+    "BillParameterNames": "patient_name,bill_number,bill_date,hospital_name,amount,phone_number",
+    "PrescriptionTemplate": "hms_prescription_ready",
+    "PrescriptionParameterNames": "patient_name,hospital_name,visit_date,doctor_name,phone_number",
     "LanguageCode": "en",
     "DefaultCountryCode": "91"
   }

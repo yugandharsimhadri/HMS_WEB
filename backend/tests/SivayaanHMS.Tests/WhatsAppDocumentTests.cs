@@ -40,7 +40,7 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
         db.Tenants.Add(_tenant);
         db.Patients.Add(new Patient { Id = _patient, PatientNo = "P00001", Name = "Ravi Kumar", Phone = "98765 43210", Age = 40 });
         db.Patients.Add(new Patient { Id = _noPhone, PatientNo = "P00002", Name = "Sita Devi", Phone = "", Age = 35 });
-        db.DiagnosticBills.Add(new DiagnosticBill { Id = _bill, BillNo = "DB0001", PatientId = _patient, PatientName = "Ravi Kumar", PatientNo = "P00001", TotalAmount = 500, FinalAmount = 500 });
+        db.DiagnosticBills.Add(new DiagnosticBill { Id = _bill, BillNo = "DB0001", PatientId = _patient, PatientName = "Ravi Kumar", PatientNo = "P00001", TotalAmount = 1500, FinalAmount = 1250, BillDate = new DateTime(2026, 12, 1, 9, 15, 0) });
         db.DiagnosticBills.Add(new DiagnosticBill { Id = _billNoPhone, BillNo = "DB0002", PatientId = _noPhone, PatientName = "Sita Devi", PatientNo = "P00002", TotalAmount = 300, FinalAmount = 300 });
         var doctor = new Doctor { Name = "Priya Nair", ConsultationFee = 300m };
         db.Doctors.Add(doctor);
@@ -86,6 +86,7 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
     public async Task A_bill_goes_as_the_printed_pdf_to_the_patient_once_the_clinic_has_chosen_bills()
     {
         await Opt(bills: true);
+        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveClinicAsync(new ClinicProfile { Name = "Sunrise Clinic", Phone = "0866 2412345" });
         var status = await Service().StatusAsync();
         Assert.True(status.Bills);
         Assert.False(status.Prescriptions);
@@ -96,9 +97,28 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
         Assert.Contains("Ravi Kumar", r.Message);
         var sent = Assert.Single(_sender.Messages);
         Assert.Equal(MessagePurpose.Bill, sent.Purpose);
-        Assert.Equal(["Ravi Kumar"], sent.Parameters);
+        // hms_bill_generated: patient_name, bill_number, bill_date, hospital_name, amount, phone_number.
+        Assert.Equal(["Ravi Kumar", "DB0001", "1 Dec 2026", "Sunrise Clinic", "1,250.00", "0866 2412345"], sent.Parameters);
+        Assert.StartsWith("Hello Ravi Kumar, bill DB0001 dated 1 Dec 2026 has been generated at Sunrise Clinic. The amount is Rs. 1,250.00.", sent.Text);
         Assert.Equal("diagnostic-bill-DB0001.pdf", sent.Document!.FileName);
         Assert.StartsWith("%PDF", Encoding.ASCII.GetString(sent.Document.Content, 0, 4));
+    }
+
+    [Fact]
+    public void A_prescription_names_the_visit_and_the_doctor_and_blank_settings_still_read()
+    {
+        var doc = new RenderedDocument([], "prescription-V00012.pdf", Guid.NewGuid())
+            { Number = "V00012", Date = new DateTime(2026, 12, 6, 11, 0, 0), DoctorName = "A. Kumar" };
+
+        var m = WhatsAppMessages.Prescription("Baby  Diya", new ClinicContact("Twinkle Children Hospital", "83410 00069"), doc);
+        Assert.Equal(MessagePurpose.Prescription, m.Purpose);
+        // hms_prescription_ready: patient_name, hospital_name, visit_date, doctor_name, phone_number.
+        Assert.Equal(["Baby Diya", "Twinkle Children Hospital", "6 Dec 2026", "Dr. A. Kumar", "83410 00069"], m.Parameters);
+
+        // No phone in Settings: still a sentence, never a blank value WhatsApp would refuse.
+        var bare = WhatsAppMessages.Prescription("Baby Diya", new ClinicContact("", ""), doc with { DoctorName = null });
+        Assert.Equal(["Baby Diya", "our clinic", "6 Dec 2026", "the doctor", "our clinic number"], bare.Parameters);
+        Assert.All(bare.Parameters, p => Assert.False(string.IsNullOrWhiteSpace(p)));
     }
 
     [Fact]
@@ -191,17 +211,19 @@ public sealed class WhatsAppDocumentTests : IAsyncLifetime
             Options.Create(new WhatsAppOptions { AccessToken = "t", PhoneNumberId = "123", DefaultCountryCode = "91" }),
             NullLogger<WhatsAppCloudMessageSender>.Instance);
 
-        var message = new OutboundMessage(MessagePurpose.Bill, "", ["Ravi"]) { Document = new MessageDocument("bill-1.pdf", "%PDF-1.7"u8.ToArray()) };
+        var message = new OutboundMessage(MessagePurpose.Bill, "", ["Ravi", "INV00001", "1 Dec 2026", "Sunrise Clinic", "120.00", "0866 2412345"])
+            { Document = new MessageDocument("bill-1.pdf", "%PDF-1.7"u8.ToArray()) };
         Assert.True(sender.SendAsync("98765 43210", message).GetAwaiter().GetResult());
 
         Assert.EndsWith("/123/media", http.Seen[0].Request.RequestUri!.AbsolutePath);
         var template = JsonDocument.Parse(http.Seen[1].Body).RootElement.GetProperty("template");
-        Assert.Equal("bill", template.GetProperty("name").GetString());
+        Assert.Equal("hms_bill_generated", template.GetProperty("name").GetString());
         var components = template.GetProperty("components");
         var document = components[0].GetProperty("parameters")[0].GetProperty("document");
         Assert.Equal("media-1", document.GetProperty("id").GetString());
         Assert.Equal("bill-1.pdf", document.GetProperty("filename").GetString());
-        Assert.Equal("name", components[1].GetProperty("parameters")[0].GetProperty("parameter_name").GetString());
+        Assert.Equal(["patient_name", "bill_number", "bill_date", "hospital_name", "amount", "phone_number"],
+            components[1].GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("parameter_name").GetString()));
     }
 
     [Fact]

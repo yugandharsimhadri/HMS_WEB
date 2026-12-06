@@ -917,6 +917,21 @@ function ModulesTab() {
         </fieldset>
       )}
 
+      {general.opdEnabled && (
+        <fieldset className="ip-rules">
+          <legend>Reminders</legend>
+          <label>Revisit reminder after (months)
+            <input type="number" min="0" max="24" className="num" value={general.revisitReminderMonths}
+                   onChange={(e) => setGeneral({ ...general, revisitReminderMonths: Math.min(24, Math.max(0, Number(e.target.value) || 0)) })} />
+          </label>
+          <p className="hint">
+            When the doctor gives a follow-up date on the prescription, the patient is reminded on that date. Otherwise
+            they are reminded this many months after their last visit, unless they have come back or booked since.
+            0 turns revisit reminders off. See Reminders in the menu.
+          </p>
+        </fieldset>
+      )}
+
       <fieldset className="ip-rules">
         <legend>WhatsApp</legend>
         {whatsApp && !whatsApp.available && <p className="hint">{whatsApp.reason} These choices are kept and take effect once it is on.</p>}
@@ -933,7 +948,7 @@ function ModulesTab() {
         <label className="checkbox-label">
           <input type="checkbox" checked={general.whatsAppReminders}
                  onChange={() => setGeneral({ ...general, whatsAppReminders: !general.whatsAppReminders })} />
-          <span>Reminders on WhatsApp <span className="hint">(appointments, follow-ups and vaccines due, from Appointments &gt; Reminders)</span></span>
+          <span>Reminders on WhatsApp <span className="hint">(appointments, follow-ups, revisits and vaccines due, from Reminders in the menu)</span></span>
         </label>
         <label className="checkbox-label">
           <input type="checkbox" checked={general.whatsAppWelcome}

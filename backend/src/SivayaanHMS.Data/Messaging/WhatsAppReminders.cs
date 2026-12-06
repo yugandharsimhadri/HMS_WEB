@@ -1,7 +1,5 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,12 +22,8 @@ public sealed record WhatsAppReminderStatus(bool Available, string? Reason, stri
 
 /// <summary>
 /// WhatsApp reminders from the Reminders screen: the front desk ticks rows and
-/// presses one button, and every ticked patient is sent the approved
-/// <c>reminder</c> template —
-///
-/// <code>Hello {{name}},
-/// This is regarding your {{msg1}} for {{msg2}}
-/// Thank you, Sivayaan Technologies.</code>
+/// presses one button, and every ticked patient is sent one approved template -
+/// hms_appointment_reminder or hms_followup_reminder (see <see cref="Build"/>).
 ///
 /// The rows are looked up again here rather than taken from the browser, so
 /// the name, phone and time sent are the ones on file for this clinic, and a
@@ -60,13 +54,19 @@ public sealed class WhatsAppReminders(
     public async Task<WhatsAppReminderStatus> StatusAsync()
     {
         var tenant = await TenantAsync();
-        var template = sivaComOptions.Value.Enabled ? "reminder (set in SivaCom)" : whatsAppOptions.Value.ReminderTemplate;
+        var template = sivaComOptions.Value.Enabled
+            ? "set in SivaCom"
+            : $"{whatsAppOptions.Value.ReminderTemplate}, {whatsAppOptions.Value.AppointmentReminderTemplate}";
         var logOnly = !sivaComOptions.Value.Enabled && !whatsAppOptions.Value.IsConfigured;
         var reason = await ClinicReasonAsync(tenant);
         return new(reason is null, reason, template, logOnly);
     }
 
-    public async Task<ReminderSendSummary> SendAsync(IReadOnlyList<ReminderPick> picks, string? sentBy, CancellationToken ct = default)
+    /// <param name="leadDays">The screen's "due within" days, so a combined row
+    /// is looked up with the same reminders it showed; wider when not given.</param>
+    public async Task<ReminderSendSummary> SendAsync(
+        IReadOnlyList<ReminderPick> picks, string? sentBy, CancellationToken ct = default, int? leadDays = null,
+        ReminderFilter filter = ReminderFilter.All)
     {
         var tenant = await TenantAsync();
         if (await ClinicReasonAsync(tenant) is { } why)
@@ -76,14 +76,23 @@ public sealed class WhatsAppReminders(
         if (picks.Count > MaxPerRequest)
             throw new InvalidOperationException($"Send at most {MaxPerRequest} reminders at a time.");
 
-        var due = (await appointments.GetDueRemindersAsync(LookAheadDays))
-            .ToDictionary(r => (r.SourceKind, r.SourceId));
-        var clinic = await ClinicNameAsync(tenant!);
+        // One row per patient; found by its own key or by any reminder it combines.
+        // The same filter as the screen, so the message names what the row showed.
+        var rows = await appointments.GetDueRemindersAsync(Math.Max(0, leadDays ?? LookAheadDays), filter);
+        var due = new Dictionary<(ReminderSourceKind, Guid), ReminderItem>();
+        foreach (var row in rows)
+        {
+            due.TryAdd((row.SourceKind, row.SourceId), row);
+            foreach (var part in row.Parts) due.TryAdd((part.SourceKind, part.SourceId), row);
+        }
+        var clinic = await ClinicContactAsync(tenant!);
         var today = clock.Now.Date;
 
         var results = new List<ReminderSendResult>(picks.Count);
-        var outgoing = new List<(ReminderItem Item, BatchMessage Message)>();
+        var outgoing = new List<(ReminderPick Pick, ReminderItem Item, BatchMessage Message)>();
+        var patients = new HashSet<Guid>();
 
+        // Results carry the key that was ticked, so the screen can clear that tick.
         foreach (var pick in picks.Distinct())
         {
             if (!due.TryGetValue((pick.SourceKind, pick.SourceId), out var item))
@@ -91,38 +100,43 @@ public sealed class WhatsAppReminders(
                 results.Add(new(pick.SourceKind, pick.SourceId, "", "notFound", "No longer on the reminders list."));
                 continue;
             }
+            if (!patients.Add(item.PatientId))
+            {
+                results.Add(new(pick.SourceKind, pick.SourceId, item.PatientName, "alreadySent", "Already in this message to the patient."));
+                continue;
+            }
             if (string.IsNullOrWhiteSpace(item.PatientPhone))
             {
-                results.Add(new(item.SourceKind, item.SourceId, item.PatientName, "noPhone", "No phone number on file."));
+                results.Add(new(pick.SourceKind, pick.SourceId, item.PatientName, "noPhone", "No phone number on file."));
                 continue;
             }
             // Pressing the button twice must not message a patient twice in a day.
             if (item.RemindedVia == ReminderChannel.Whatsapp && item.RemindedOn?.Date == today)
             {
-                results.Add(new(item.SourceKind, item.SourceId, item.PatientName, "alreadySent", "Already sent on WhatsApp today."));
+                results.Add(new(pick.SourceKind, pick.SourceId, item.PatientName, "alreadySent", "Already sent on WhatsApp today."));
                 continue;
             }
 
-            outgoing.Add((item, new BatchMessage(Reference(tenant!.Id, item, today), item.PatientPhone!, Build(item, clinic))));
+            outgoing.Add((pick, item, new BatchMessage(Reference(tenant!.Id, item, today), item.PatientPhone!, Build(item, clinic, today))));
         }
 
         var answers = outgoing.Count == 0 ? []
             : (await sender.SendBatchAsync(outgoing.Select(o => o.Message).ToList(), ct)).ToDictionary(r => r.Reference);
 
         var sent = new List<ReminderItem>();
-        foreach (var (item, message) in outgoing)
+        foreach (var (pick, item, message) in outgoing)
         {
             var answer = answers.GetValueOrDefault(message.Reference);
             if (answer is { Sent: true })
             {
                 sent.Add(item);
-                results.Add(new(item.SourceKind, item.SourceId, item.PatientName, "sent"));
+                results.Add(new(pick.SourceKind, pick.SourceId, item.PatientName, "sent"));
                 logger.LogInformation("WhatsApp reminder ({Kind}, due {Due:yyyy-MM-dd}) to {Phone:l}: {Outcome:l} [{Reference:l}]",
                     item.SourceKind, item.DueOn, ResetLogText.Mask(item.PatientPhone), Transport(answer), message.Reference);
             }
             else
             {
-                results.Add(new(item.SourceKind, item.SourceId, item.PatientName, "failed", answer?.Error ?? "Not sent."));
+                results.Add(new(pick.SourceKind, pick.SourceId, item.PatientName, "failed", answer?.Error ?? "Not sent."));
                 logger.LogWarning("WhatsApp reminder ({Kind}, due {Due:yyyy-MM-dd}) to {Phone:l}: NOT SENT - {Reason:l} [{Reference:l}]",
                     item.SourceKind, item.DueOn, ResetLogText.Mask(item.PatientPhone), answer?.Error ?? "no answer", message.Reference);
             }
@@ -143,39 +157,42 @@ public sealed class WhatsAppReminders(
     }
 
     /// <summary>
-    /// The three values of the reminder template, and the same sentence whole
-    /// for the log. Public and static so the wording is pinned by a test.
+    /// One reminder message per patient, on one of two templates:
+    /// <list type="bullet">
+    /// <item>an appointment still to come → <c>hms_appointment_reminder</c>
+    /// (patient_name, hospital_name, doctor_name, appointment_date, appointment_time, phone_number);</item>
+    /// <item>anything else - a follow-up, a revisit, vaccines due → <c>hms_followup_reminder</c>
+    /// (patient_name, hospital_name, followup_date, phone_number).</item>
+    /// </list>
+    /// The follow-up date is the first thing due from today; something overdue is due today.
+    /// Public and static so the wording is pinned by a test.
     /// </summary>
-    public static OutboundMessage Build(ReminderItem item, string clinic)
+    public static OutboundMessage Build(ReminderItem item, ClinicContact clinic, DateTime today)
     {
-        var name = Clean(item.PatientName);
-        var doctor = string.IsNullOrWhiteSpace(item.DoctorName) ? null : Doctor(Clean(item.DoctorName));
-        var at = string.IsNullOrWhiteSpace(clinic) ? "" : $" at {Clean(clinic)}";
+        var parts = item.Parts.Count > 0 ? item.Parts : [item];
+        var name = TemplateValues.Text(item.PatientName);
+        var hospital = TemplateValues.Hospital(clinic);
+        var phone = TemplateValues.Phone(clinic);
 
-        var day = item.DueOn.ToString("ddd, d MMM yyyy", CultureInfo.InvariantCulture) + ".";
-        var (msg1, msg2) = item.SourceKind switch
+        var appointment = parts.Where(p => p.SourceKind == ReminderSourceKind.Appointment && p.DueOn >= today)
+            .OrderBy(p => p.DueOn).FirstOrDefault();
+        if (appointment is not null)
         {
-            ReminderSourceKind.Appointment => ($"appointment{(doctor is null ? "" : $" with {doctor}")}{at}",
-                item.DueOn.ToString("ddd, d MMM yyyy 'at' h:mm tt", CultureInfo.InvariantCulture) + "."),
-            ReminderSourceKind.VaccineDue => ($"{Clean(item.VaccineName ?? "")} vaccination{at}".TrimStart(), day),
-            _ => ($"follow-up visit{(doctor is null ? "" : $" with {doctor}")}{at}", day),
-        };
+            var doctor = TemplateValues.Doctor(appointment.DoctorName);
+            var date = TemplateValues.Day(appointment.DueOn);
+            var time = TemplateValues.Time(appointment.DueOn);
+            return new OutboundMessage(MessagePurpose.AppointmentReminder,
+                $"Hello {name}, this is a reminder of your appointment at {hospital} with {doctor} on {date} at {time}. " +
+                $"Please arrive 30 minutes early. To reschedule, call {phone} during working hours.",
+                [name, hospital, doctor, date, time, phone]);
+        }
 
-        string[] parameters = [Cap(name), Cap(msg1), Cap(msg2)];
-        var text = $"Hello {parameters[0]}, This is regarding your {parameters[1]} for {parameters[2]} Thank you, Sivayaan Technologies.";
-        return new OutboundMessage(MessagePurpose.Reminder, text, parameters);
+        var due = parts.Where(p => p.DueOn.Date >= today).Select(p => p.DueOn.Date).DefaultIfEmpty(today).Min();
+        var followUp = TemplateValues.Day(due);
+        return new OutboundMessage(MessagePurpose.Reminder,
+            $"Hello {name}, your follow-up visit at {hospital} is due on {followUp}. Please call {phone} to book an appointment. Thank you.",
+            [name, hospital, followUp, phone]);
     }
-
-    /// <summary>Doctor names are kept as typed — most already read "Dr Priya
-    /// Nair" — and only a bare name gets the title.</summary>
-    public static string Doctor(string name) =>
-        Regex.IsMatch(name, @"^dr\b", RegexOptions.IgnoreCase) ? name : "Dr. " + name;
-
-    /// <summary>WhatsApp refuses a parameter with a newline, a tab or more than
-    /// four spaces in a row.</summary>
-    private static string Clean(string? s) => Regex.Replace(s ?? "", @"\s+", " ").Trim();
-
-    private static string Cap(string s) => s.Length <= 200 ? s : s[..199] + "…";
 
     /// <summary>Same reminder, same day: the same reference, which SivaCom treats
     /// as one message however many times it is sent.</summary>
@@ -204,13 +221,5 @@ public sealed class WhatsAppReminders(
         return await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantContext.TenantId);
     }
 
-    /// <summary>The name on the clinic's printed documents (Settings), or the
-    /// name it registered with while Settings still has the default.</summary>
-    private async Task<string> ClinicNameAsync(Tenant tenant)
-    {
-        var profile = await settings.GetClinicAsync();
-        return string.IsNullOrWhiteSpace(profile.Name) || profile.Name == new ClinicProfile().Name
-            ? tenant.ClinicName
-            : profile.Name;
-    }
+    private Task<ClinicContact> ClinicContactAsync(Tenant tenant) => ClinicContact.ForClinicAsync(settings, tenant.ClinicName);
 }

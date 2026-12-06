@@ -46,7 +46,47 @@ public class ReminderItem
     public string StatusLabel => !IsReminded ? "Not reminded"
         : RemindedVia == ReminderChannel.Whatsapp ? "WhatsApp sent"
         : "Reminded";
+
+    /// <summary>
+    /// When the patient has more than one thing due — three vaccines, or a
+    /// follow-up and a vaccine — the row is one per patient and these are the
+    /// individual reminders it stands for, earliest first. Empty for a row
+    /// with only one. <see cref="SourceKind"/> and <see cref="SourceId"/> are
+    /// then those of the earliest part still to remind, and marking the row
+    /// (or sending it on WhatsApp) marks every part.
+    /// </summary>
+    public IReadOnlyList<ReminderItem> Parts { get; init; } = [];
+
+    /// <summary>The patient's last OPD visit (not cancelled, not in the
+    /// future), or null for a patient never seen — the desk asks "when did
+    /// they last come?" before calling.</summary>
+    public DateTime? LastVisitOn { get; set; }
+
+    /// <summary>The last time this patient was reminded of anything — on
+    /// WhatsApp or marked by hand — and how; null if never.</summary>
+    public DateTime? LastRemindedOn { get; set; }
+    public ReminderChannel? LastRemindedVia { get; set; }
+
+    /// <summary>Whether a reminder of this kind belongs under a filter on the Reminders screen.</summary>
+    public static bool Matches(ReminderSourceKind kind, ReminderFilter filter) => filter switch
+    {
+        ReminderFilter.FollowUp => kind is ReminderSourceKind.FollowUp or ReminderSourceKind.Revisit,
+        ReminderFilter.Vaccination => kind is ReminderSourceKind.VaccineDue,
+        ReminderFilter.Appointment => kind is ReminderSourceKind.Appointment,
+        _ => true,
+    };
 }
+
+/// <summary>Patients reminded on one day: all, and those by WhatsApp.</summary>
+public sealed record ReminderDayCount(DateTime Date, int Count, int WhatsApp);
+
+/// <summary>The most recent reminder recorded, whoever sent it.</summary>
+public sealed record LastReminderSent(DateTime On, string PatientName, ReminderSourceKind Kind, ReminderChannel Channel, string? By);
+
+/// <summary>The counts at the top of the Reminders screen.</summary>
+public sealed record ReminderSummary(
+    int Today, int TodayWhatsApp, int ThisWeek, int ThisWeekWhatsApp, DateTime WeekStartsOn,
+    IReadOnlyList<ReminderDayCount> LastSevenDays, LastReminderSent? LastSent);
 
 /// <summary>
 /// Generic booking infrastructure every clinical module can use. Deliberately
@@ -262,7 +302,174 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
     /// </summary>
     private const int GraceDays = 42;
 
-    public async Task<List<ReminderItem>> GetDueRemindersAsync(int leadDays)
+    /// <summary>
+    /// The call list: one row per patient. A child due three vaccines used to
+    /// be three rows — three calls to the same mother, three WhatsApp messages
+    /// — so the reminders for one patient are combined into one row whose
+    /// description names them all (see <see cref="ReminderItem.Parts"/>).
+    /// </summary>
+    /// <param name="filter">Only the reminders of one kind — the doctor's
+    /// follow-ups and revisits, vaccinations, or appointments — before they
+    /// are combined, so a row shows only what the filter asked for.</param>
+    public async Task<List<ReminderItem>> GetDueRemindersAsync(int leadDays, ReminderFilter filter = ReminderFilter.All)
+        => CombinePerPatient((await GetDueReminderPartsAsync(leadDays)).Where(p => ReminderItem.Matches(p.SourceKind, filter)));
+
+    /// <summary>One row per patient from the individual reminders. A patient
+    /// with a single reminder keeps that reminder's row exactly as it was.</summary>
+    public static List<ReminderItem> CombinePerPatient(IEnumerable<ReminderItem> parts) =>
+        parts.GroupBy(p => p.PatientId)
+            .Select(g =>
+            {
+                var ordered = g.OrderBy(p => p.DueOn).ThenBy(p => p.SourceKind).ThenBy(p => p.Description).ToList();
+                if (ordered.Count == 1) return ordered[0];
+
+                var lead = ordered.FirstOrDefault(p => !p.IsReminded) ?? ordered[0];
+                var allReminded = ordered.All(p => p.IsReminded);
+                var last = allReminded ? ordered.MaxBy(p => p.RemindedOn) : null;
+                var vaccines = ordered.Where(p => p.SourceKind == ReminderSourceKind.VaccineDue).ToList();
+
+                return new ReminderItem
+                {
+                    SourceKind = lead.SourceKind,
+                    SourceId = lead.SourceId,
+                    PatientId = lead.PatientId,
+                    PatientName = lead.PatientName,
+                    PatientPhone = ordered.Select(p => p.PatientPhone).FirstOrDefault(ph => !string.IsNullOrWhiteSpace(ph)) ?? lead.PatientPhone,
+                    DueOn = lead.DueOn,
+                    Description = DescribeCombined(ordered, lead.DueOn),
+                    DoctorName = ordered.FirstOrDefault(p => p.SourceKind != ReminderSourceKind.VaccineDue)?.DoctorName ?? lead.DoctorName,
+                    VaccineName = vaccines.Count == 0 ? null : JoinAnd(vaccines.Select(VaccineLabel).ToList()),
+                    IsReminded = allReminded,
+                    RemindedVia = last?.RemindedVia,
+                    RemindedOn = last?.RemindedOn,
+                    Parts = ordered,
+                    LastVisitOn = ordered.Max(p => p.LastVisitOn),
+                    LastRemindedOn = ordered.Max(p => p.LastRemindedOn),
+                    LastRemindedVia = ordered.MaxBy(p => p.LastRemindedOn)?.LastRemindedVia,
+                };
+            })
+            .OrderBy(i => i.IsReminded).ThenBy(i => i.DueOn).ThenBy(i => i.PatientName)
+            .ToList();
+
+    /// <summary>"Pentavalent (dose 2)" from "Pentavalent (dose 2) vaccine due".</summary>
+    public static string VaccineLabel(ReminderItem part) =>
+        part.Description.EndsWith(" vaccine due", StringComparison.Ordinal)
+            ? part.Description[..^" vaccine due".Length]
+            : part.VaccineName ?? part.Description;
+
+    /// <summary>"a, b and c".</summary>
+    public static string JoinAnd(IReadOnlyList<string> items) =>
+        items.Count <= 1 ? string.Concat(items) : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
+
+    /// <summary>
+    /// What a combined row reads, one phrase per line on screen: appointments,
+    /// follow-ups, then the vaccines grouped by the day they fall due —
+    /// "Follow-up with Dr. Rao · Vaccines due: BCG, OPV · Vaccines due 6 Dec:
+    /// Pentavalent, Rotavirus". The row's own day (the Due column) is not
+    /// repeated; any other day is named once for its group.
+    /// </summary>
+    private static string DescribeCombined(List<ReminderItem> parts, DateTime rowDue)
+    {
+        string On(DateTime d) => d.Date == rowDue.Date ? "" : $" on {d:d MMM}";
+        var phrases = new List<string>();
+
+        phrases.AddRange(parts.Where(p => p.SourceKind == ReminderSourceKind.Appointment)
+            .Select(p => (p.DoctorName is { Length: > 0 } d ? $"Appointment with {d}" : "Appointment") + On(p.DueOn) + $" at {p.DueOn:HH:mm}"));
+        phrases.AddRange(parts.Where(p => p.SourceKind == ReminderSourceKind.FollowUp)
+            .Select(p => (p.DoctorName is { Length: > 0 } d ? $"Follow-up with {d}" : "Follow-up") + On(p.DueOn)));
+        phrases.AddRange(parts.Where(p => p.SourceKind is not (ReminderSourceKind.Appointment or ReminderSourceKind.FollowUp or ReminderSourceKind.VaccineDue))
+            .Select(p => p.Description + On(p.DueOn)));
+
+        foreach (var day in parts.Where(p => p.SourceKind == ReminderSourceKind.VaccineDue).GroupBy(p => p.DueOn.Date).OrderBy(g => g.Key))
+        {
+            var names = day.Select(VaccineLabel).ToList();
+            var when = day.Key == rowDue.Date ? "" : $" {day.Key:d MMM}";
+            phrases.Add(names.Count == 1 ? $"{names[0]} vaccine due{when}" : $"Vaccines due{when}: {string.Join(", ", names)}");
+        }
+
+        return string.Join(" · ", phrases);
+    }
+
+    /// <summary>
+    /// Marks a row reminded, or not, as the screen shows it: every reminder it
+    /// combines. The row is found again by any of its parts within the same
+    /// "due within" window the screen used, so the reminders marked are the
+    /// ones that were on screen. A part no longer on the list is still marked
+    /// on its own.
+    /// </summary>
+    public async Task SetReminderRowAsync(
+        ReminderSourceKind sourceKind, Guid sourceId, Guid patientId, DateTime dueOn, bool reminded, int leadDays, string? actionedBy,
+        ReminderFilter filter = ReminderFilter.All)
+    {
+        var row = (await GetDueRemindersAsync(Math.Max(0, leadDays), filter)).FirstOrDefault(r =>
+            r.PatientId == patientId &&
+            ((r.SourceKind == sourceKind && r.SourceId == sourceId) || r.Parts.Any(p => p.SourceKind == sourceKind && p.SourceId == sourceId)));
+
+        var parts = row is null
+            ? [new ReminderItem { SourceKind = sourceKind, SourceId = sourceId, PatientId = patientId, DueOn = dueOn }]
+            : row.Parts.Count > 0 ? row.Parts : [row];
+
+        foreach (var part in parts)
+        {
+            if (reminded && !part.IsReminded)
+                await MarkReminderActionedAsync(part.SourceKind, part.SourceId, part.PatientId, part.DueOn, actionedBy);
+            else if (!reminded)
+                await UnmarkReminderActionedAsync(part.SourceKind, part.SourceId);
+        }
+    }
+
+    /// <summary>
+    /// How many patients were reminded today, this week (from Monday) and on
+    /// each of the last seven days, and the last reminder sent. A patient
+    /// counts once a day however many things one message or mark covered —
+    /// a combined row writes a log per vaccine, but it was one call.
+    /// </summary>
+    public async Task<ReminderSummary> GetReminderSummaryAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var today = clock.Now.Date;
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var since = weekStart < today.AddDays(-6) ? weekStart : today.AddDays(-6);
+
+        var logs = await db.ReminderLogs.AsNoTracking()
+            .Where(r => r.ActionedOn != null && r.ActionedOn >= since)
+            .Select(r => new { r.PatientId, On = r.ActionedOn!.Value, r.Channel })
+            .ToListAsync();
+
+        // One per patient per day; WhatsApp if any of that day's marks went by WhatsApp.
+        var perDay = logs
+            .GroupBy(l => (l.PatientId, Day: l.On.Date))
+            .Select(g => (g.Key.Day, WhatsApp: g.Any(l => l.Channel == ReminderChannel.Whatsapp)))
+            .ToList();
+
+        int Count(DateTime from, DateTime to, bool whatsAppOnly = false) =>
+            perDay.Count(d => d.Day >= from && d.Day < to && (!whatsAppOnly || d.WhatsApp));
+
+        var days = Enumerable.Range(0, 7)
+            .Select(i => today.AddDays(i - 6))
+            .Select(d => new ReminderDayCount(d, Count(d, d.AddDays(1)), Count(d, d.AddDays(1), true)))
+            .ToList();
+
+        var lastLog = await db.ReminderLogs.AsNoTracking()
+            .Where(r => r.ActionedOn != null)
+            .OrderByDescending(r => r.ActionedOn)
+            .Select(r => new { r.PatientId, r.SourceKind, On = r.ActionedOn!.Value, r.Channel, r.ActionedBy })
+            .FirstOrDefaultAsync();
+        LastReminderSent? lastSent = null;
+        if (lastLog is not null)
+        {
+            var name = await db.Patients.AsNoTracking().Where(p => p.Id == lastLog.PatientId).Select(p => p.Name).FirstOrDefaultAsync();
+            lastSent = new LastReminderSent(lastLog.On, name ?? "", lastLog.SourceKind, lastLog.Channel, lastLog.ActionedBy);
+        }
+
+        return new ReminderSummary(
+            Today: Count(today, today.AddDays(1)), TodayWhatsApp: Count(today, today.AddDays(1), true),
+            ThisWeek: Count(weekStart, today.AddDays(1)), ThisWeekWhatsApp: Count(weekStart, today.AddDays(1), true),
+            WeekStartsOn: weekStart, LastSevenDays: days, LastSent: lastSent);
+    }
+
+    /// <summary>Every individual reminder due, before they are combined per patient.</summary>
+    public async Task<List<ReminderItem>> GetDueReminderPartsAsync(int leadDays)
     {
         await using var db = await factory.CreateDbContextAsync();
         var today = clock.Now.Date;
@@ -287,13 +494,22 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
         var isActioned = log.Keys.ToHashSet();
 
         var items = new List<ReminderItem>();
+        var general = await settings.GetGeneralAsync();
+        var now = clock.Now;
 
         // Projected, not materialised as entities: this list is read, never
         // written, and pulling whole Visit and Patient graphs to build six
         // display fields was most of the cost and most of the payload.
+        //
+        // A follow-up the patient has already come back for is done: a later
+        // visit they actually attended (not cancelled, not a booking they
+        // never turned up to) takes it off the list.
         var followUps = await db.Visits.AsNoTracking()
             .Where(v => !v.IsDeleted && v.FollowUpOn != null
-                     && v.FollowUpOn < cutoff && v.FollowUpOn >= floor)
+                     && v.FollowUpOn < cutoff && v.FollowUpOn >= floor
+                     && !db.Visits.Any(w => w.PatientId == v.PatientId && !w.IsDeleted && w.ScheduledOn > v.ScheduledOn
+                                         && w.ScheduledOn <= now
+                                         && (w.Status == VisitStatus.Waiting || w.Status == VisitStatus.InConsultation || w.Status == VisitStatus.Completed)))
             .Select(v => new
             {
                 v.Id,
@@ -314,7 +530,8 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 PatientName = v.PatientName,
                 PatientPhone = v.PatientPhone,
                 DueOn = v.FollowUpOn,
-                Description = $"Follow-up for {v.PatientName}",
+                // The patient is in its own column; what the desk needs is who asked for it.
+                Description = string.IsNullOrWhiteSpace(v.DoctorName) ? "Follow-up (doctor's advice)" : $"Follow-up with {v.DoctorName}",
                 DoctorName = v.DoctorName,
                 IsReminded = isActioned.Contains((ReminderSourceKind.FollowUp, v.Id)),
                 RemindedVia = log.GetValueOrDefault((ReminderSourceKind.FollowUp, v.Id))?.Channel,
@@ -350,10 +567,58 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 RemindedOn = log.GetValueOrDefault((ReminderSourceKind.Appointment, a.Id))?.ActionedOn,
             }));
 
+        // Routine revisits: the doctor gave no follow-up date, so the patient is
+        // reminded a set number of months (Settings, 3 by default) after their
+        // last visit. Only from the last visit they actually came to, and not
+        // when they have already booked another visit or an appointment.
+        var months = general.RevisitReminderMonths;
+        if (months > 0)
+        {
+            var from = floor.AddMonths(-months);
+            var to = cutoff.AddMonths(-months).AddDays(1);
+            var lastVisits = await db.Visits.AsNoTracking()
+                .Where(v => !v.IsDeleted && v.FollowUpOn == null
+                         && v.ScheduledOn >= from && v.ScheduledOn < to && v.ScheduledOn <= now
+                         && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.InConsultation || v.Status == VisitStatus.Completed)
+                         // Nothing later: no visit since, and none booked ahead.
+                         && !db.Visits.Any(w => w.PatientId == v.PatientId && !w.IsDeleted && w.Id != v.Id
+                                             && (w.ScheduledOn > v.ScheduledOn || (w.ScheduledOn == v.ScheduledOn && w.CreatedAt > v.CreatedAt))
+                                             && w.Status != VisitStatus.Cancelled
+                                             && (w.Status != VisitStatus.Booked || w.ScheduledOn >= today))
+                         && !db.Appointments.Any(a => a.PatientId == v.PatientId && !a.IsDeleted
+                                                   && a.Status == AppointmentStatus.Scheduled && a.ScheduledOn >= today))
+                .Select(v => new
+                {
+                    v.Id, v.PatientId, PatientName = v.Patient.Name, PatientPhone = v.Patient.Phone,
+                    DoctorName = v.Doctor.Name, v.ScheduledOn
+                })
+                .ToListAsync();
+
+            var monthsText = months == 1 ? "1 month" : $"{months} months";
+            items.AddRange(lastVisits
+                .Select(v => (Visit: v, DueOn: v.ScheduledOn.Date.AddMonths(months)))
+                .Where(x => x.DueOn >= floor && x.DueOn < cutoff)
+                .Select(x => new ReminderItem
+                {
+                    SourceKind = ReminderSourceKind.Revisit,
+                    SourceId = x.Visit.Id,
+                    PatientId = x.Visit.PatientId,
+                    PatientName = x.Visit.PatientName,
+                    PatientPhone = x.Visit.PatientPhone,
+                    DueOn = x.DueOn,
+                    Description = (string.IsNullOrWhiteSpace(x.Visit.DoctorName) ? "Revisit" : $"Revisit with {x.Visit.DoctorName}")
+                                  + $" ({monthsText} since last visit)",
+                    DoctorName = x.Visit.DoctorName,
+                    IsReminded = isActioned.Contains((ReminderSourceKind.Revisit, x.Visit.Id)),
+                    RemindedVia = log.GetValueOrDefault((ReminderSourceKind.Revisit, x.Visit.Id))?.Channel,
+                    RemindedOn = log.GetValueOrDefault((ReminderSourceKind.Revisit, x.Visit.Id))?.ActionedOn,
+                }));
+        }
+
         // Vaccine doses due, when Pediatrics is on. Same window and floor; a
         // dose is "due" until a vaccination record for it exists, so it leaves
         // the list on its own once given. Only children with a date of birth.
-        if ((await settings.GetGeneralAsync()).PediatricsEnabled)
+        if (general.PediatricsEnabled)
         {
             var doses = (await new PediatricsService(factory, clock, NullLogger<PediatricsService>.Instance).GetDueVaccinesAsync(leadDays))
                 .Where(d => d.DueOn >= floor)
@@ -380,6 +645,34 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                     RemindedOn = log.GetValueOrDefault((ReminderSourceKind.VaccineDue, id))?.ActionedOn,
                 };
             }));
+        }
+
+        // When each patient last came, for the desk to see before it calls.
+        var patientIds = items.Select(i => i.PatientId).Distinct().ToList();
+        if (patientIds.Count > 0)
+        {
+            var lastSeen = await db.Visits.AsNoTracking()
+                .Where(v => !v.IsDeleted && patientIds.Contains(v.PatientId) && v.ScheduledOn <= now
+                         && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.InConsultation || v.Status == VisitStatus.Completed))
+                .GroupBy(v => v.PatientId)
+                .Select(g => new { PatientId = g.Key, Last = g.Max(v => v.ScheduledOn) })
+                .ToDictionaryAsync(x => x.PatientId, x => x.Last);
+            // And when they were last reminded of anything, by whichever channel.
+            var reminded = await db.ReminderLogs.AsNoTracking()
+                .Where(r => r.ActionedOn != null && patientIds.Contains(r.PatientId))
+                .Select(r => new { r.PatientId, On = r.ActionedOn!.Value, r.Channel })
+                .ToListAsync();
+            var lastReminded = reminded.GroupBy(r => r.PatientId).ToDictionary(g => g.Key, g => g.MaxBy(r => r.On)!);
+
+            foreach (var item in items)
+            {
+                item.LastVisitOn = lastSeen.TryGetValue(item.PatientId, out var last) ? last : null;
+                if (lastReminded.TryGetValue(item.PatientId, out var r))
+                {
+                    item.LastRemindedOn = r.On;
+                    item.LastRemindedVia = r.Channel;
+                }
+            }
         }
 
         return items.OrderBy(i => i.IsReminded).ThenBy(i => i.DueOn).ToList();
@@ -433,10 +726,12 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
         if (sent.Count == 0) return;
         await using var db = await factory.CreateDbContextAsync();
 
-        var ids = sent.Select(s => s.SourceId).ToList();
+        // A combined row was one message for all of its reminders, so every part is marked sent.
+        var parts = sent.SelectMany(s => s.Parts.Count > 0 ? s.Parts : [s]).ToList();
+        var ids = parts.Select(s => s.SourceId).ToList();
         var existing = await db.ReminderLogs.Where(r => ids.Contains(r.SourceId)).ToListAsync();
 
-        foreach (var item in sent)
+        foreach (var item in parts)
         {
             var row = existing.FirstOrDefault(r => r.SourceKind == item.SourceKind && r.SourceId == item.SourceId);
             if (row is null)

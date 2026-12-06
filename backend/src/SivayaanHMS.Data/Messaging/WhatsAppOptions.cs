@@ -32,9 +32,12 @@ public class WhatsAppOptions
     public string WelcomeTemplate { get; set; } = "hms_welcome";
     public string ResetCodeTemplate { get; set; } = "hms_password_reset";
 
-    /// <summary>The appointment-reminder template: "Hello {{name}}, This is regarding
-    /// your {{msg1}} for {{msg2}} Thank you, Sivayaan Technologies."</summary>
-    public string ReminderTemplate { get; set; } = "reminder";
+    /// <summary>
+    /// Follow-up, revisit and vaccine-due reminders: "Hello {{patient_name}}, your
+    /// follow-up visit at {{hospital_name}} is due on {{followup_date}}. Please call
+    /// {{phone_number}} to book an appointment. Thank you."
+    /// </summary>
+    public string ReminderTemplate { get; set; } = "hms_followup_reminder";
 
     /// <summary>
     /// Comma-separated, for a template approved with named placeholders
@@ -42,27 +45,39 @@ public class WhatsAppOptions
     /// template whose values arrive without their names. In the order the
     /// values are sent. Empty means numbered.
     /// </summary>
-    public string ReminderParameterNames { get; set; } = "name,msg1,msg2";
+    public string ReminderParameterNames { get; set; } = "patient_name,hospital_name,followup_date,phone_number";
 
-    public IReadOnlyList<string> ReminderNames() => Split(ReminderParameterNames);
+    /// <summary>
+    /// Appointment reminders: "Hello {{patient_name}}, this is a reminder of your
+    /// appointment at {{hospital_name}} with {{doctor_name}} on {{appointment_date}}
+    /// at {{appointment_time}}. Please arrive 30 minutes early. To reschedule, call
+    /// {{phone_number}} during working hours."
+    /// </summary>
+    public string AppointmentReminderTemplate { get; set; } = "hms_appointment_reminder";
+    public string AppointmentReminderParameterNames { get; set; } =
+        "patient_name,hospital_name,doctor_name,appointment_date,appointment_time,phone_number";
 
     /// <summary>The general template: "Hello {{1}}, {{2}} Thank you, Sivayaan Technologies." Numbered.</summary>
     public string CommonTemplate { get; set; } = "common";
 
-    /// <summary>The bill template: a Document (PDF) header and "Hello {{name}}, Thanks for
-    /// visiting. Please find the bill."</summary>
-    public string BillTemplate { get; set; } = "bill";
-    public string BillParameterNames { get; set; } = "name";
+    /// <summary>Bills and receipts: a Document (PDF) header and "Hello {{patient_name}}, bill
+    /// {{bill_number}} dated {{bill_date}} has been generated at {{hospital_name}}. The amount
+    /// is Rs. {{amount}}. Please contact the billing desk on {{phone_number}} for any questions."</summary>
+    public string BillTemplate { get; set; } = "hms_bill_generated";
+    public string BillParameterNames { get; set; } = "patient_name,bill_number,bill_date,hospital_name,amount,phone_number";
 
-    /// <summary>The prescription template: a Document (PDF) header and "Hello {{name}},
-    /// Thanks for visiting. Please find the Prescription."</summary>
-    public string PrescriptionTemplate { get; set; } = "prescription";
-    public string PrescriptionParameterNames { get; set; } = "name";
+    /// <summary>Prescriptions: a Document (PDF) header and "Hello {{patient_name}}, your
+    /// prescription from your visit to {{hospital_name}} on {{visit_date}} with
+    /// {{doctor_name}} is ready. Please collect it at the pharmacy or call
+    /// {{phone_number}} for help."</summary>
+    public string PrescriptionTemplate { get; set; } = "hms_prescription_ready";
+    public string PrescriptionParameterNames { get; set; } = "patient_name,hospital_name,visit_date,doctor_name,phone_number";
 
     public string TemplateFor(MessagePurpose purpose) => purpose switch
     {
         MessagePurpose.Welcome => WelcomeTemplate,
         MessagePurpose.Reminder => ReminderTemplate,
+        MessagePurpose.AppointmentReminder => AppointmentReminderTemplate,
         MessagePurpose.Common => CommonTemplate,
         MessagePurpose.Bill => BillTemplate,
         MessagePurpose.Prescription => PrescriptionTemplate,
@@ -73,6 +88,7 @@ public class WhatsAppOptions
     public IReadOnlyList<string> NamesFor(MessagePurpose purpose) => purpose switch
     {
         MessagePurpose.Reminder => Split(ReminderParameterNames),
+        MessagePurpose.AppointmentReminder => Split(AppointmentReminderParameterNames),
         MessagePurpose.Bill => Split(BillParameterNames),
         MessagePurpose.Prescription => Split(PrescriptionParameterNames),
         _ => [],
