@@ -1,5 +1,5 @@
 import { useGeneralSettings } from '../settings/SettingsContext';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type { CatalogueEntry, ClinicalHistory, HistoryVisit, Visit } from '../api/types';
@@ -443,7 +443,7 @@ export function ConsultationPage() {
   const vital = (label: string, value: string, set: (v: string) => void, unit?: string, opts: { step?: string; placeholder?: string; text?: boolean } = {}) => (
     <label className="field">
       <span className="field-label">{label}</span>
-      <span className={unit ? 'unit-input' : undefined}>
+      <span className={unit ? 'unit-input' : undefined} style={unit ? ({ '--unit-ch': unit.length } as CSSProperties) : undefined}>
         <input
           type={opts.text ? 'text' : 'number'}
           inputMode={opts.text ? 'text' : 'decimal'}

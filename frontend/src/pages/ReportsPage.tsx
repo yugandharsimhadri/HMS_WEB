@@ -7,7 +7,7 @@ import { todayInput, type Range } from '../shell/dates';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import type {
-  DayBookSummary,
+  CollectionsSummary, DayBookSummary,
   DiagnosticsReport,
   ReportFormat,
   ReportKind,
@@ -160,6 +160,7 @@ export function ReportsPage() {
 
   const [table, setTable] = useState<ReportTable | null>(null);
   const [summary, setSummary] = useState<DayBookSummary | null>(null);
+  const [takings, setTakings] = useState<CollectionsSummary | null>(null);
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
 
@@ -229,13 +230,18 @@ export function ReportsPage() {
 
   // The cards above the tabs belong to the From/To range, not to whichever report is open - the
   // desktop shows them on every tab.
+  // The Collections tab has cards of its own: the clinic's whole takings by mode, from every
+  // module. The pharmacy cards above the other tabs are pharmacy bills only, and read as the
+  // clinic's cash beside a Collections table they did not agree with.
+  const isCollections = tab.kind === 'Collections';
   const loadSummary = useCallback(async () => {
     try {
-      setSummary(await api.get<DayBookSummary>(`/api/reports/day-book/summary?from=${from}&to=${to}`));
+      if (isCollections) setTakings(await api.get<CollectionsSummary>(`/api/reports/collections/summary?from=${from}&to=${to}`));
+      else setSummary(await api.get<DayBookSummary>(`/api/reports/day-book/summary?from=${from}&to=${to}`));
     } catch {
-      setSummary(null);
+      if (isCollections) setTakings(null); else setSummary(null);
     }
-  }, [from, to]);
+  }, [from, to, isCollections]);
 
   useEffect(() => { void load(tab); }, [tab, load]);
   useEffect(() => { void loadSummary(); }, [loadSummary]);
@@ -443,19 +449,59 @@ export function ReportsPage() {
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
 
-      {summary && (
+      {/* Collections: every rupee the clinic took, split by mode. Never narrowed by the Paid by
+          filter, so the split stays in view; a card is also that filter - click Cash to list
+          the cash receipts, Total for all of them. */}
+      {isCollections && takings && (
+        <div className="kpi-row">
+          {([
+            ['Total collected', takings.total, undefined],
+            ['Cash', takings.cash, 'Cash'],
+            ['UPI', takings.upi, 'Upi'],
+            ['Card', takings.card, 'Card'],
+          ] as [string, number, PaymentMode | undefined][]).map(([label, amount, mode]) => (
+            <button
+              key={label}
+              type="button"
+              className={`kpi${paymentMode === mode ? ' kpi-selected' : ''}`}
+              title={mode ? `Show only ${label} receipts` : 'Show every receipt'}
+              onClick={() => setPaymentMode(mode)}
+            >
+              <span className="kpi-label">{label}</span>
+              <span className="kpi-value">{formatCell(amount, 'Money')}</span>
+            </button>
+          ))}
+          {takings.insurance !== 0 && (
+            <div className="kpi">
+              <span className="kpi-label">Insurance</span>
+              <span className="kpi-value">{formatCell(takings.insurance, 'Money')}</span>
+            </div>
+          )}
+          <div className="kpi">
+            <span className="kpi-label">Receipts</span>
+            <span className="kpi-value">{takings.receipts}</span>
+          </div>
+        </div>
+      )}
+
+      {!isCollections && summary && (
         <div className="kpi-row">
           <div className="kpi">
             <span className="kpi-label">Pharmacy sales</span>
             <span className="kpi-value">{formatCell(summary.totalCollected, 'Money')}</span>
           </div>
+          {/* Pharmacy bills only - the clinic's whole takings by mode are on the Collections tab. */}
           <div className="kpi">
-            <span className="kpi-label">Cash</span>
+            <span className="kpi-label">Pharmacy cash</span>
             <span className="kpi-value">{formatCell(summary.cashTotal, 'Money')}</span>
           </div>
           <div className="kpi">
-            <span className="kpi-label">UPI</span>
+            <span className="kpi-label">Pharmacy UPI</span>
             <span className="kpi-value">{formatCell(summary.upiTotal, 'Money')}</span>
+          </div>
+          <div className="kpi">
+            <span className="kpi-label">Pharmacy card</span>
+            <span className="kpi-value">{formatCell(summary.cardTotal, 'Money')}</span>
           </div>
           {/* Beside pharmacy sales, never inside them - a consultation fee is not a taxable
               supply of goods. */}

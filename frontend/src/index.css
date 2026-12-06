@@ -1932,14 +1932,27 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 /* Consultation: the patient's previous visits beside the form. */
 .consult-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 14px; align-items: start; }
 .consult-main { min-width: 0; }
-.history-panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.history-panel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overflow-x: hidden; }
 .history-banner { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .history-visit { border-top: 1px solid var(--c-line); }
-.history-visit-head { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; width: 100%; text-align: left; background: none; border: 0; padding: 8px 2px; cursor: pointer; color: inherit; font: inherit; }
+/* A visit's heading is a button, so it has to undo the global button: that one is a single
+   fixed-height line, which made the two-line heading spill over the visit below it. */
+.history-visit-head {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; justify-items: start;
+  gap: 2px 10px; width: 100%; height: auto; min-height: 0; padding: 8px 6px;
+  white-space: normal; text-align: left; overflow-wrap: anywhere;
+  background: none; border: 0; border-radius: var(--r-sm); box-shadow: none;
+  cursor: pointer; color: inherit; font: inherit;
+}
+.history-visit-head:hover { background: var(--c-surface-2); border: 0; }
+.history-visit-head .hint { justify-self: end; text-align: right; }
 .history-visit-summary { grid-column: 1 / -1; color: var(--c-text-2, inherit); }
-.history-visit-body { padding: 0 2px 10px; }
+/* Open, the body below says the complaint and diagnosis in full - no need to say it twice. */
+.history-visit.open .history-visit-summary { display: none; }
+.history-visit-body { padding: 0 6px 10px; overflow-wrap: anywhere; }
 .history-visit-body p { margin: 4px 0; }
-.history-subhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; font-weight: 600; }
+.history-subhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; margin-top: 8px; font-weight: 600; }
+.history-subhead button { height: auto; min-height: 26px; padding: 2px 8px; font-size: var(--fs-sm); white-space: normal; }
 .history-list { margin: 4px 0; padding-left: 18px; }
 .history-lab table { margin: 4px 0 8px; font-size: 0.92em; }
 .history-flagged td:nth-child(2) { color: var(--c-crit); }
@@ -2013,7 +2026,9 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 
 /* A number with its unit inside the box: "72 kg", never a bare 72. */
 .unit-input { position: relative; display: block; }
-.unit-input input { padding-right: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+/* Room for the unit and no more: "%" leaves the reading most of the box, "mmHg" takes what it
+   needs, so "120/80" is not cut short in a narrow column. --unit-ch is the unit's length. */
+.unit-input input { padding-right: calc(var(--unit-ch, 4) * 1ch + 20px); text-align: right; font-variant-numeric: tabular-nums; }
 .unit-input em {
   position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
   font-style: normal; font-size: var(--fs-sm); color: var(--c-text-3); pointer-events: none;

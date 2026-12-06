@@ -18,7 +18,7 @@ public class ReportParityTests
     private static Sale Sale(string no, int hour, string mode, decimal net) => new()
     {
         BillNo = no, BillDate = Today.AddHours(hour), CustomerName = "Baby Anika", DoctorName = "Dr. A. Kumar",
-        PaymentMode = mode == "UPI" ? PaymentMode.Upi : PaymentMode.Cash, Status = SaleStatus.Completed,
+        PaymentMode = mode switch { "UPI" => PaymentMode.Upi, "Card" => PaymentMode.Card, _ => PaymentMode.Cash }, Status = SaleStatus.Completed,
         TaxableAmount = net - 120m, CgstAmount = 60m, SgstAmount = 60m, NetAmount = net,
         Items = { new SaleItem(), new SaleItem() }
     };
@@ -51,6 +51,19 @@ public class ReportParityTests
         Assert.Equal(["Taxable", "CGST", "SGST", "Net Sales", "Cash", "UPI"], t.Totals.Select(x => x.Label));
         Assert.Equal(["Taxable", "CGST", "SGST", "Net sales", "Cash", "UPI"], t.ForPdf.Totals.Select(x => x.Label));
         Assert.Equal(["Cash total", "UPI total"], t.ForExcel.Totals.Select(x => x.Label));
+    }
+
+    [Fact]
+    public void Card_sales_get_their_own_total_and_UPI_is_spelled_as_written()
+    {
+        var t = ReportBuilders.DayBook(
+            [Sale("INV1", 11, "Cash", 3000m), Sale("INV2", 10, "UPI", 1000m), Sale("INV3", 9, "Card", 1000m)], "Day Book", "x");
+
+        // Cash + UPI + Card add up to the net; before, the card sales were simply missing.
+        Assert.Equal(["Taxable", "CGST", "SGST", "Net Sales", "Cash", "UPI", "Card"], t.Totals.Select(x => x.Label));
+        Assert.Equal([5000m, 3000m, 1000m, 1000m], t.Totals.Skip(3).Select(x => (decimal)x.Value));
+        Assert.Equal(["Cash total", "UPI total", "Card total"], t.ForExcel.Totals.Select(x => x.Label));
+        Assert.Equal(["Cash", "UPI", "Card"], t.Rows.Select(r => (string)r.Cells[^1]!));
     }
 
     [Fact]

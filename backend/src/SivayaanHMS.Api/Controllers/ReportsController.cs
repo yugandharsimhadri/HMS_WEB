@@ -13,7 +13,13 @@ namespace SivayaanHMS.Api.Controllers;
 public record DayBookSummary(
     decimal TotalCollected, decimal CashTotal, decimal UpiTotal,
     decimal TaxableTotal, decimal CgstTotal, decimal SgstTotal, decimal NetTotal,
-    decimal ConsultationTotal, int VisitCount, decimal OnIpBills = 0);
+    decimal ConsultationTotal, int VisitCount, decimal OnIpBills = 0, decimal CardTotal = 0);
+
+/// <summary>The cards above the Collections report: every rupee the clinic took in the range,
+/// from every module, split by how it was paid. Never narrowed by the report's mode filter, so
+/// the split stays in view while the table below shows one mode.</summary>
+public record CollectionsSummary(
+    int Receipts, decimal Total, decimal Cash, decimal Upi, decimal Card, decimal Insurance);
 
 /// <summary>
 /// The clinic's own working reports: a day book, a GST summary, an OPD
@@ -80,7 +86,20 @@ public class ReportsController(
             collected,
             visits.Where(v => v.FeePaid).Sum(v => v.FeeNet),
             visits.Count(v => v.Status != VisitStatus.Cancelled),
-            sales.Where(s => s.AdmissionId is not null).Sum(s => s.NetAmount)));
+            sales.Where(s => s.AdmissionId is not null).Sum(s => s.NetAmount),
+            completed.Where(s => s.PaymentMode == PaymentMode.Card).Sum(s => s.NetAmount)));
+    }
+
+    /// <summary>The cards above the Collections report - the clinic's whole takings by mode.</summary>
+    [HttpGet("collections/summary")]
+    public async Task<ActionResult<CollectionsSummary>> CollectionsSummaryFor([FromQuery] DateTime? date, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    {
+        var (start, end) = Ordered(from ?? date ?? DateTime.Today, to ?? date ?? DateTime.Today);
+        var taken = await GatherCollectionsAsync(start, end);
+        decimal By(PaymentMode? m) => taken.Where(t => t.Mode == m).Sum(t => t.Amount);
+        return Ok(new CollectionsSummary(
+            taken.Count, taken.Sum(t => t.Amount),
+            By(PaymentMode.Cash), By(PaymentMode.Upi), By(PaymentMode.Card), By(null)));
     }
 
     /// <summary>
@@ -465,48 +484,7 @@ public class ReportsController(
     private async Task<ReportTable> CollectionsAsync(
         DateTime from, DateTime to, PaymentMode? mode, string title, string label)
     {
-        var taken = new List<Collection>();
-
-        foreach (var v in await opd.GetFeeCollectionsAsync(from, to))
-            taken.Add(new Collection(
-                v.FeePaidOn!.Value, v.FeePaymentMode ?? PaymentMode.Cash, "Consultation",
-                v.FeeReceiptNo ?? "", v.Patient?.Name ?? "", v.FeeNet, v.FeeTransactionNo, v.Id));
-
-        // Cancelled and returned bills took no money, so they are not takings - and nor
-        // did a bill put on an IP bill: its money arrives later as an IP payment, below.
-        foreach (var s in (await pharmacy.GetSalesAsync(from, to)).Where(s => s.Status == SaleStatus.Completed && s.AdmissionId is null))
-            taken.Add(new Collection(
-                s.BillDate, s.PaymentMode, "Pharmacy", s.BillNo,
-                s.CustomerName, s.NetAmount, s.TransactionNo, s.Id));
-
-        foreach (var b in (await diagnostics.SearchBillsAsync(from, to)).Where(b => b.AdmissionId is null))
-            taken.Add(new Collection(
-                b.BillDate, b.PaymentMode, "Diagnostics", b.BillNo,
-                b.PatientName, b.FinalAmount, b.TransactionNo, b.Id));
-
-        foreach (var b in (await procedures.SearchBillsAsync(from, to)).Where(b => b.AdmissionId is null))
-            taken.Add(new Collection(
-                b.BillDate, b.PaymentMode, "Procedures", b.BillNo,
-                b.PatientName, b.FinalAmount, b.TransactionNo, b.Id));
-
-        foreach (var o in (await lab.SearchOrdersAsync(from, to)).Where(o => o.AdmissionId is null))
-            taken.Add(new Collection(
-                o.OrderDate, o.PaymentMode, "Pathology Lab", o.OrderNo,
-                o.PatientName, o.FinalAmount, o.TransactionNo, o.Id));
-
-        foreach (var p in await dentist.SearchPaymentsAsync(from, to))
-            taken.Add(new Collection(
-                p.PaidOn, p.PaymentMode, "Dentist", p.ReceiptNo,
-                p.DentalCase?.PatientName ?? "", p.Amount, p.TransactionNo, p.Id));
-
-        // In-patient money: advances and settlements as they arrive, a refund as money
-        // going back out, and an insurer's payment with no counter mode of its own.
-        foreach (var p in await inpatient.GetPaymentsAsync(from, to))
-            taken.Add(new Collection(
-                p.Payment.PaidOn, p.Payment.Mode, "In-patient", p.Payment.ReceiptNo,
-                p.PatientName,
-                p.Payment.Kind == IpPaymentKind.Refund ? -p.Payment.Amount : p.Payment.Amount,
-                p.Payment.Reference, p.Payment.Id));
+        var taken = await GatherCollectionsAsync(from, to);
 
         // Totals are computed before the filter, so a report narrowed to UPI
         // still says what share of the whole that was. A UPI figure with
@@ -552,6 +530,56 @@ public class ReportsController(
                 Id: t.DocumentId))
                 .ToList(),
             totals));
+    }
+
+    /// <summary>Every receipt in [from, to] from every module that takes money - the rows of
+    /// the Collections report and the figures on its cards, gathered once so the two agree.</summary>
+    private async Task<List<Collection>> GatherCollectionsAsync(DateTime from, DateTime to)
+    {
+        var taken = new List<Collection>();
+
+        foreach (var v in await opd.GetFeeCollectionsAsync(from, to))
+            taken.Add(new Collection(
+                v.FeePaidOn!.Value, v.FeePaymentMode ?? PaymentMode.Cash, "Consultation",
+                v.FeeReceiptNo ?? "", v.Patient?.Name ?? "", v.FeeNet, v.FeeTransactionNo, v.Id));
+
+        // Cancelled and returned bills took no money, so they are not takings - and nor
+        // did a bill put on an IP bill: its money arrives later as an IP payment, below.
+        foreach (var s in (await pharmacy.GetSalesAsync(from, to)).Where(s => s.Status == SaleStatus.Completed && s.AdmissionId is null))
+            taken.Add(new Collection(
+                s.BillDate, s.PaymentMode, "Pharmacy", s.BillNo,
+                s.CustomerName, s.NetAmount, s.TransactionNo, s.Id));
+
+        foreach (var b in (await diagnostics.SearchBillsAsync(from, to)).Where(b => b.AdmissionId is null))
+            taken.Add(new Collection(
+                b.BillDate, b.PaymentMode, "Diagnostics", b.BillNo,
+                b.PatientName, b.FinalAmount, b.TransactionNo, b.Id));
+
+        foreach (var b in (await procedures.SearchBillsAsync(from, to)).Where(b => b.AdmissionId is null))
+            taken.Add(new Collection(
+                b.BillDate, b.PaymentMode, "Procedures", b.BillNo,
+                b.PatientName, b.FinalAmount, b.TransactionNo, b.Id));
+
+        foreach (var o in (await lab.SearchOrdersAsync(from, to)).Where(o => o.AdmissionId is null))
+            taken.Add(new Collection(
+                o.OrderDate, o.PaymentMode, "Pathology Lab", o.OrderNo,
+                o.PatientName, o.FinalAmount, o.TransactionNo, o.Id));
+
+        foreach (var p in await dentist.SearchPaymentsAsync(from, to))
+            taken.Add(new Collection(
+                p.PaidOn, p.PaymentMode, "Dentist", p.ReceiptNo,
+                p.DentalCase?.PatientName ?? "", p.Amount, p.TransactionNo, p.Id));
+
+        // In-patient money: advances and settlements as they arrive, a refund as money
+        // going back out, and an insurer's payment with no counter mode of its own.
+        foreach (var p in await inpatient.GetPaymentsAsync(from, to))
+            taken.Add(new Collection(
+                p.Payment.PaidOn, p.Payment.Mode, "In-patient", p.Payment.ReceiptNo,
+                p.PatientName,
+                p.Payment.Kind == IpPaymentKind.Refund ? -p.Payment.Amount : p.Payment.Amount,
+                p.Payment.Reference, p.Payment.Id));
+
+        return taken;
     }
 
     // ── The two tabs with no export of their own ──────────────────────────

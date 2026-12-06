@@ -66,8 +66,9 @@ public static class ReportBuilders
         Id: s.Id);
 
     /// <summary>How the bill was paid - or "IP" when it went on an admitted patient's IP bill and
-    /// took no money at the counter.</summary>
-    public static string ModeOf(Sale s) => s.AdmissionId is null ? s.PaymentMode.ToString() : "IP";
+    /// took no money at the counter. "UPI" as it is written, not the enum's "Upi".</summary>
+    public static string ModeOf(Sale s) => s.AdmissionId is not null ? "IP"
+        : s.PaymentMode == PaymentMode.Upi ? "UPI" : s.PaymentMode.ToString();
 
     /// <summary>
     /// The day book shows **completed bills only**. A cancelled or returned
@@ -88,16 +89,20 @@ public static class ReportBuilders
         var paidHere = completed.Where(s => s.AdmissionId is null).ToList();
         var cash = paidHere.Where(s => s.PaymentMode == PaymentMode.Cash).Sum(s => s.NetAmount);
         var upi = paidHere.Where(s => s.PaymentMode == PaymentMode.Upi).Sum(s => s.NetAmount);
+        var card = paidHere.Where(s => s.PaymentMode == PaymentMode.Card).Sum(s => s.NetAmount);
         var onIp = completed.Where(s => s.AdmissionId is not null).Sum(s => s.NetAmount);
 
         var rows = completed.Select(s => DayBookRow(s, multiDay)).ToList();
 
-        // Only when there is any, so a clinic without in-patients sees the book it always did.
+        // Only when there is any, so a clinic without card sales or in-patients sees the book it
+        // always did - and one that takes cards sees them, rather than a Cash + UPI that falls
+        // short of the net by exactly the card sales.
+        List<ReportTotal> CardTotal(string name) => card != 0 ? [new(name, card)] : [];
         List<ReportTotal> IpTotal(string name) => onIp > 0 ? [new(name, onIp)] : [];
 
         var pdf = new ReportTable(ReportKind.DayBook, title, label, DayBookPdfColumns(), rows,
             [new("Taxable", taxable), new("CGST", cgst), new("SGST", sgst), new("Net sales", net),
-             new("Cash", cash), new("UPI", upi), ..IpTotal("On IP bills")]);
+             new("Cash", cash), new("UPI", upi), ..CardTotal("Card"), ..IpTotal("On IP bills")]);
 
         var excel = new ReportTable(ReportKind.DayBook, title, label,
             [
@@ -112,11 +117,11 @@ public static class ReportBuilders
             completed.Select(s => new ReportRow(
                 [s.BillNo, s.BillDate, s.CustomerName, s.DoctorName ?? "", s.Items.Count,
                  s.TaxableAmount, s.CgstAmount, s.SgstAmount, s.NetAmount, ModeOf(s)])).ToList(),
-            [new("Cash total", cash), new("UPI total", upi), ..IpTotal("On IP bills total")]);
+            [new("Cash total", cash), new("UPI total", upi), ..CardTotal("Card total"), ..IpTotal("On IP bills total")]);
 
         return new ReportTable(ReportKind.DayBook, title, label, DayBookScreenColumns(), rows,
             [new("Taxable", taxable), new("CGST", cgst), new("SGST", sgst), new("Net Sales", net),
-             new("Cash", cash), new("UPI", upi), ..IpTotal("On IP bills")],
+             new("Cash", cash), new("UPI", upi), ..CardTotal("Card"), ..IpTotal("On IP bills")],
             Pdf: pdf, Excel: excel);
     }
 

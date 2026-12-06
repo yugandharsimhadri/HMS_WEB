@@ -1292,6 +1292,18 @@ export interface DayBookSummary {
   visitCount: number;
   /** Pharmacy bills put on IP bills - sold, but no money taken at the counter. */
   onIpBills: number;
+  cardTotal: number;
+}
+
+/** The cards above the Collections report: every receipt in the range, from every module, by mode. */
+export interface CollectionsSummary {
+  receipts: number;
+  total: number;
+  cash: number;
+  upi: number;
+  card: number;
+  /** An insurer's IP payment, which has no counter mode. */
+  insurance: number;
 }
 
 /** A catalogue row for a picker — enough to choose and price a medicine,
