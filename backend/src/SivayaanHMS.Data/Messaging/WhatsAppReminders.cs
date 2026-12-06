@@ -161,7 +161,7 @@ public sealed class WhatsAppReminders(
     /// <list type="bullet">
     /// <item>an appointment still to come → <c>hms_appointment_reminder</c>
     /// (patient_name, hospital_name, doctor_name, appointment_date, appointment_time, phone_number);</item>
-    /// <item>anything else - a follow-up, a revisit, vaccines due → <c>hms_followup_reminder</c>
+    /// <item>anything else - the doctor's follow-up date, vaccines due → <c>hms_followup_reminder</c>
     /// (patient_name, hospital_name, followup_date, phone_number).</item>
     /// </list>
     /// The follow-up date is the first thing due from today; something overdue is due today.

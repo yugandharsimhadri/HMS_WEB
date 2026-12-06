@@ -383,8 +383,6 @@ export interface GeneralSettings {
   whatsAppReminders: boolean;
   /** The WhatsApp welcome goes out by itself when an appointment is booked. */
   whatsAppWelcome: boolean;
-  /** Months after the last visit that a revisit reminder falls due when the doctor gave no follow-up date. 0 = off. */
-  revisitReminderMonths: number;
   /** Most concession each bill type may carry without an Admin, as % of the bill. 0 = Admin only. */
   concessionMaxOpdPercent: number;
   concessionMaxPharmacyPercent: number;
@@ -620,10 +618,11 @@ export type AppointmentModuleContext =
   | 'General' | 'Pediatrics' | 'Dentist' | 'PathologyLab';
 
 export type ReminderSourceKind =
-  | 'FollowUp' | 'Appointment' | 'VaccineDue' | 'DentalSitting' | 'Revisit';
+  | 'FollowUp' | 'Appointment' | 'VaccineDue' | 'DentalSitting';
 
-/** Which reminders the Reminders screen shows. FollowUp is the doctor's
- * follow-up date and the routine revisit after the last visit. */
+/** Which reminders the Reminders screen shows. FollowUp is the follow-up
+ * date the doctor set on the prescription; Vaccination is doses due by the
+ * child's age and the schedule. */
 export type ReminderFilter = 'All' | 'FollowUp' | 'Vaccination' | 'Appointment';
 
 export interface Appointment {
@@ -676,6 +675,8 @@ export interface ReminderItem {
   parts: ReminderItem[];
   /** The patient's last visit they came to, or null if never seen. */
   lastVisitOn: string | null;
+  /** Today's age: "6 weeks", "1Y 6M", "32Y". */
+  patientAge: string | null;
   /** The last time the patient was reminded of anything, and how; null if never. */
   lastRemindedOn: string | null;
   lastRemindedVia: 'OnScreen' | 'Whatsapp' | 'Email' | null;

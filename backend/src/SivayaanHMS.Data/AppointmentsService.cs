@@ -62,6 +62,9 @@ public class ReminderItem
     /// they last come?" before calling.</summary>
     public DateTime? LastVisitOn { get; set; }
 
+    /// <summary>"6 weeks", "1Y 6M", "32Y" - today's age; for a child, why a vaccine is due.</summary>
+    public string? PatientAge { get; set; }
+
     /// <summary>The last time this patient was reminded of anything — on
     /// WhatsApp or marked by hand — and how; null if never.</summary>
     public DateTime? LastRemindedOn { get; set; }
@@ -70,7 +73,7 @@ public class ReminderItem
     /// <summary>Whether a reminder of this kind belongs under a filter on the Reminders screen.</summary>
     public static bool Matches(ReminderSourceKind kind, ReminderFilter filter) => filter switch
     {
-        ReminderFilter.FollowUp => kind is ReminderSourceKind.FollowUp or ReminderSourceKind.Revisit,
+        ReminderFilter.FollowUp => kind is ReminderSourceKind.FollowUp,
         ReminderFilter.Vaccination => kind is ReminderSourceKind.VaccineDue,
         ReminderFilter.Appointment => kind is ReminderSourceKind.Appointment,
         _ => true,
@@ -309,7 +312,7 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
     /// description names them all (see <see cref="ReminderItem.Parts"/>).
     /// </summary>
     /// <param name="filter">Only the reminders of one kind — the doctor's
-    /// follow-ups and revisits, vaccinations, or appointments — before they
+    /// follow-ups, vaccinations, or appointments — before they
     /// are combined, so a row shows only what the filter asked for.</param>
     public async Task<List<ReminderItem>> GetDueRemindersAsync(int leadDays, ReminderFilter filter = ReminderFilter.All)
         => CombinePerPatient((await GetDueReminderPartsAsync(leadDays)).Where(p => ReminderItem.Matches(p.SourceKind, filter)));
@@ -344,6 +347,7 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                     RemindedOn = last?.RemindedOn,
                     Parts = ordered,
                     LastVisitOn = ordered.Max(p => p.LastVisitOn),
+                    PatientAge = lead.PatientAge,
                     LastRemindedOn = ordered.Max(p => p.LastRemindedOn),
                     LastRemindedVia = ordered.MaxBy(p => p.LastRemindedOn)?.LastRemindedVia,
                 };
@@ -468,6 +472,22 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
             WeekStartsOn: weekStart, LastSevenDays: days, LastSent: lastSent);
     }
 
+    /// <summary>
+    /// The age as the desk says it, from the date of birth when there is one:
+    /// "5 days", "6 weeks" under three months (the vaccination schedule counts in
+    /// weeks), then "4M", "1Y 6M", "32Y". Without a date of birth, the age on file.
+    /// </summary>
+    public static string AgeToday(DateTime? dob, int age, int ageMonths, DateTime today)
+    {
+        if (dob is not { } d) return Patient.FormatAge(age, ageMonths);
+        var days = (today.Date - d.Date).Days;
+        if (days < 0) return "0 days";
+        if (days < 14) return days == 1 ? "1 day" : $"{days} days";
+        if (days < 91) return $"{days / 7} weeks";
+        var months = (today.Year - d.Year) * 12 + today.Month - d.Month - (today.Day < d.Day ? 1 : 0);
+        return Patient.FormatAge(months / 12, months % 12);
+    }
+
     /// <summary>Every individual reminder due, before they are combined per patient.</summary>
     public async Task<List<ReminderItem>> GetDueReminderPartsAsync(int leadDays)
     {
@@ -567,54 +587,6 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 RemindedOn = log.GetValueOrDefault((ReminderSourceKind.Appointment, a.Id))?.ActionedOn,
             }));
 
-        // Routine revisits: the doctor gave no follow-up date, so the patient is
-        // reminded a set number of months (Settings, 3 by default) after their
-        // last visit. Only from the last visit they actually came to, and not
-        // when they have already booked another visit or an appointment.
-        var months = general.RevisitReminderMonths;
-        if (months > 0)
-        {
-            var from = floor.AddMonths(-months);
-            var to = cutoff.AddMonths(-months).AddDays(1);
-            var lastVisits = await db.Visits.AsNoTracking()
-                .Where(v => !v.IsDeleted && v.FollowUpOn == null
-                         && v.ScheduledOn >= from && v.ScheduledOn < to && v.ScheduledOn <= now
-                         && (v.Status == VisitStatus.Waiting || v.Status == VisitStatus.InConsultation || v.Status == VisitStatus.Completed)
-                         // Nothing later: no visit since, and none booked ahead.
-                         && !db.Visits.Any(w => w.PatientId == v.PatientId && !w.IsDeleted && w.Id != v.Id
-                                             && (w.ScheduledOn > v.ScheduledOn || (w.ScheduledOn == v.ScheduledOn && w.CreatedAt > v.CreatedAt))
-                                             && w.Status != VisitStatus.Cancelled
-                                             && (w.Status != VisitStatus.Booked || w.ScheduledOn >= today))
-                         && !db.Appointments.Any(a => a.PatientId == v.PatientId && !a.IsDeleted
-                                                   && a.Status == AppointmentStatus.Scheduled && a.ScheduledOn >= today))
-                .Select(v => new
-                {
-                    v.Id, v.PatientId, PatientName = v.Patient.Name, PatientPhone = v.Patient.Phone,
-                    DoctorName = v.Doctor.Name, v.ScheduledOn
-                })
-                .ToListAsync();
-
-            var monthsText = months == 1 ? "1 month" : $"{months} months";
-            items.AddRange(lastVisits
-                .Select(v => (Visit: v, DueOn: v.ScheduledOn.Date.AddMonths(months)))
-                .Where(x => x.DueOn >= floor && x.DueOn < cutoff)
-                .Select(x => new ReminderItem
-                {
-                    SourceKind = ReminderSourceKind.Revisit,
-                    SourceId = x.Visit.Id,
-                    PatientId = x.Visit.PatientId,
-                    PatientName = x.Visit.PatientName,
-                    PatientPhone = x.Visit.PatientPhone,
-                    DueOn = x.DueOn,
-                    Description = (string.IsNullOrWhiteSpace(x.Visit.DoctorName) ? "Revisit" : $"Revisit with {x.Visit.DoctorName}")
-                                  + $" ({monthsText} since last visit)",
-                    DoctorName = x.Visit.DoctorName,
-                    IsReminded = isActioned.Contains((ReminderSourceKind.Revisit, x.Visit.Id)),
-                    RemindedVia = log.GetValueOrDefault((ReminderSourceKind.Revisit, x.Visit.Id))?.Channel,
-                    RemindedOn = log.GetValueOrDefault((ReminderSourceKind.Revisit, x.Visit.Id))?.ActionedOn,
-                }));
-        }
-
         // Vaccine doses due, when Pediatrics is on. Same window and floor; a
         // dose is "due" until a vaccination record for it exists, so it leaves
         // the list on its own once given. Only children with a date of birth.
@@ -664,8 +636,14 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                 .ToListAsync();
             var lastReminded = reminded.GroupBy(r => r.PatientId).ToDictionary(g => g.Key, g => g.MaxBy(r => r.On)!);
 
+            // How old each patient is today - for a child, the reason a vaccine is due.
+            var ages = await db.Patients.AsNoTracking().Where(p => patientIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.Age, p.AgeMonths, p.DateOfBirth })
+                .ToDictionaryAsync(p => p.Id, p => AgeToday(p.DateOfBirth, p.Age, p.AgeMonths, today));
+
             foreach (var item in items)
             {
+                item.PatientAge = ages.GetValueOrDefault(item.PatientId);
                 item.LastVisitOn = lastSeen.TryGetValue(item.PatientId, out var last) ? last : null;
                 if (lastReminded.TryGetValue(item.PatientId, out var r))
                 {

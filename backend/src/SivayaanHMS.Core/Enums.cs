@@ -171,18 +171,14 @@ public enum ReminderSourceKind
     FollowUp = 1,
     Appointment,
     VaccineDue,
-    DentalSitting,
-
-    /// <summary>No follow-up date was given: a routine revisit, a set number of
-    /// months (Settings) after the patient's last visit. The source is that visit.</summary>
-    Revisit
+    DentalSitting
 }
 
 /// <summary>Which reminders the Reminders screen shows.</summary>
 public enum ReminderFilter
 {
     All = 0,
-    /// <summary>The doctor's follow-up date from the prescription, and routine revisits.</summary>
+    /// <summary>The follow-up date the doctor set on the prescription.</summary>
     FollowUp,
     /// <summary>Vaccine doses due as per the schedule.</summary>
     Vaccination,

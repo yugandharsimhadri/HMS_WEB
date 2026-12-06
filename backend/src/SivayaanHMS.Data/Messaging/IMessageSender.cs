@@ -11,7 +11,7 @@ public enum MessagePurpose
     Welcome,
     PasswordResetCode,
 
-    /// <summary>A follow-up, revisit or vaccine-due reminder from the Reminders screen:
+    /// <summary>A follow-up or vaccine-due reminder from the Reminders screen:
     /// hms_followup_reminder (patient_name, hospital_name, followup_date, phone_number).</summary>
     Reminder,
 

@@ -98,7 +98,7 @@ per patient on one of two Utility templates with **named** placeholders:
 | Template | When | Body |
 |---|---|---|
 | `hms_appointment_reminder` | the patient has an appointment coming up | `Hello {{patient_name}}, this is a reminder of your appointment at {{hospital_name}} with {{doctor_name}} on {{appointment_date}} at {{appointment_time}}. Please arrive 30 minutes early. To reschedule, call {{phone_number}} during working hours.` |
-| `hms_followup_reminder` | anything else: the doctor's follow-up date, a revisit, vaccines due | `Hello {{patient_name}}, your follow-up visit at {{hospital_name}} is due on {{followup_date}}. Please call {{phone_number}} to book an appointment. Thank you.` |
+| `hms_followup_reminder` | anything else: the doctor's follow-up date, vaccines due | `Hello {{patient_name}}, your follow-up visit at {{hospital_name}} is due on {{followup_date}}. Please call {{phone_number}} to book an appointment. Thank you.` |
 
 Values HMS fills in: the patient's name; the clinic name and phone from
 **Settings → Clinic** (the registered name until that is filled in; *our clinic

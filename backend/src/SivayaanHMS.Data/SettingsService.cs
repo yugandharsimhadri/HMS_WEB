@@ -331,13 +331,6 @@ public class GeneralSettings
     public bool WhatsAppWelcome { get; set; }
 
     /// <summary>
-    /// Months after a patient's last visit that a revisit reminder falls due,
-    /// when the doctor gave no follow-up date. 3 by default; 0 turns revisit
-    /// reminders off. A follow-up date on the prescription always wins.
-    /// </summary>
-    public int RevisitReminderMonths { get; set; } = 3;
-
-    /// <summary>
     /// Whether at least one clinical module — OPD, Pharmacy, or any of the
     /// newer ones — is switched on. All seven off at once would leave an
     /// empty nav bar and an unusable application, so
@@ -449,7 +442,6 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyWhatsAppBills = "whatsapp.bills";
     private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
     private const string KeyWhatsAppReminders = "whatsapp.reminders";
-    private const string KeyRevisitReminderMonths = "reminders.revisitmonths";
     private const string KeyWhatsAppWelcome = "whatsapp.welcome";
 
     public async Task<ClinicProfile> GetClinicAsync()
@@ -634,8 +626,6 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             WhatsAppPrescriptions = Bool(map, KeyWhatsAppPrescriptions),
             WhatsAppReminders = Bool(map, KeyWhatsAppReminders),
             WhatsAppWelcome = Bool(map, KeyWhatsAppWelcome),
-            RevisitReminderMonths = int.TryParse(Get(map, KeyRevisitReminderMonths, ""), out var months)
-                ? Math.Clamp(months, 0, 24) : fallback.RevisitReminderMonths,
         };
     }
 
@@ -679,7 +669,6 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyWhatsAppPrescriptions, settings.WhatsAppPrescriptions.ToString());
         await SetAsync(db, KeyWhatsAppReminders, settings.WhatsAppReminders.ToString());
         await SetAsync(db, KeyWhatsAppWelcome, settings.WhatsAppWelcome.ToString());
-        await SetAsync(db, KeyRevisitReminderMonths, Math.Clamp(settings.RevisitReminderMonths, 0, 24).ToString());
 
         await db.SaveChangesAsync();
     }

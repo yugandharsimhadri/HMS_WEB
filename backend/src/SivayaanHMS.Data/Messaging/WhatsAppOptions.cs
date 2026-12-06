@@ -33,7 +33,7 @@ public class WhatsAppOptions
     public string ResetCodeTemplate { get; set; } = "hms_password_reset";
 
     /// <summary>
-    /// Follow-up, revisit and vaccine-due reminders: "Hello {{patient_name}}, your
+    /// Follow-up and vaccine-due reminders: "Hello {{patient_name}}, your
     /// follow-up visit at {{hospital_name}} is due on {{followup_date}}. Please call
     /// {{phone_number}} to book an appointment. Thank you."
     /// </summary>

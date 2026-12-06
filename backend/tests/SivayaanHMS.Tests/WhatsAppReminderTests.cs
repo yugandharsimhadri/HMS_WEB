@@ -269,6 +269,7 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
         Assert.Equal(_clock.Now.Date.AddDays(1), row.DueOn);
         Assert.Equal("Follow-up with Priya Nair · Vaccines due: OPV, Pentavalent · Rotavirus vaccine due 1 Dec", row.Description);
         Assert.Equal("98765 40004", row.PatientPhone);
+        Assert.Equal("5 weeks", row.PatientAge);
         Assert.False(row.IsReminded);
 
         // One message for the patient, naming everything.
@@ -301,36 +302,32 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_a_follow_up_date_a_revisit_falls_due_three_months_after_the_last_visit()
+    public async Task Only_the_doctors_follow_up_date_makes_a_follow_up_reminder()
     {
-        // Seen 30 Aug: due 30 Nov, tomorrow.
-        var seen = new DateTime(2026, 8, 30, 10, 0, 0);
-        var due = await PatientSeenAsync("Anil Rao", seen);
-        // Seen the same day but came back since: nothing to remind.
-        var returned = await PatientSeenAsync("Meena Shah", seen);
-        // Seen the same day, and the doctor gave a follow-up date long past: no revisit on top.
-        var advised = await PatientSeenAsync("Kiran Das", seen, followUpOn: seen.AddDays(7));
-        await using (var db = _db.CreateContext(_tenant.Id))
-        {
-            db.Visits.Add(new Visit { VisitNo = "V99001", PatientId = returned, DoctorId = _doctor, ScheduledOn = new DateTime(2026, 10, 1, 10, 0, 0), Status = VisitStatus.Completed });
-            await db.SaveChangesAsync();
-        }
+        // Seen three months ago less a day, no follow-up date: nothing on the list.
+        var noDate = await PatientSeenAsync("Anil Rao", new DateTime(2026, 8, 30, 10, 0, 0));
+        // The doctor set a follow-up date for tomorrow: on the list, with the last visit.
+        var seen = new DateTime(2026, 11, 20, 10, 0, 0);
+        var withDate = await PatientSeenAsync("Kiran Das", seen, followUpOn: new DateTime(2026, 11, 30));
 
         var rows = await Appointments().GetDueRemindersAsync(3);
-        var row = Assert.Single(rows, r => r.PatientId == due);
-        Assert.Equal(ReminderSourceKind.Revisit, row.SourceKind);
+        Assert.DoesNotContain(rows, r => r.PatientId == noDate);
+        var row = Assert.Single(rows, r => r.PatientId == withDate);
+        Assert.Equal(ReminderSourceKind.FollowUp, row.SourceKind);
         Assert.Equal(new DateTime(2026, 11, 30), row.DueOn);
-        Assert.Equal("Revisit with Priya Nair (3 months since last visit)", row.Description);
         Assert.Equal(seen, row.LastVisitOn);
-        Assert.DoesNotContain(rows, r => r.PatientId == returned || r.PatientId == advised);
+        Assert.Equal("30Y", row.PatientAge);
+    }
 
-        // On WhatsApp it goes on the follow-up template.
-        Assert.Equal(["Anil Rao", "Sunrise Clinic", "Mon, 30 Nov 2026", "0866 2412345"],
-            WhatsAppReminders.Build(row, new ClinicContact("Sunrise Clinic", "0866 2412345"), _clock.Now.Date).Parameters);
-
-        // Set to 0 in Settings, revisits are off.
-        await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppReminders = true, RevisitReminderMonths = 0 });
-        Assert.DoesNotContain(await Appointments().GetDueRemindersAsync(3), r => r.PatientId == due);
+    [Fact]
+    public void A_childs_age_is_said_the_way_the_vaccination_schedule_counts_it()
+    {
+        var today = new DateTime(2026, 12, 6);
+        Assert.Equal("5 days", AppointmentsService.AgeToday(today.AddDays(-5), 0, 0, today));
+        Assert.Equal("6 weeks", AppointmentsService.AgeToday(today.AddDays(-42), 0, 0, today));
+        Assert.Equal("4M", AppointmentsService.AgeToday(new DateTime(2026, 8, 1), 0, 0, today));
+        Assert.Equal("1Y 6M", AppointmentsService.AgeToday(new DateTime(2025, 6, 6), 0, 0, today));
+        Assert.Equal("32Y", AppointmentsService.AgeToday(null, 32, 0, today));
     }
 
     [Fact]

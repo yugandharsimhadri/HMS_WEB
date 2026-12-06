@@ -2069,16 +2069,15 @@ many things one message covered.
 | | Control | What it is for |
 |---|---|---|
 | 1 | **Due within (days)** | How many days out counts as due — editable, not limited to the presets |
-| 2 | **Show** | **All**, **Follow-ups** (the follow-up date the doctor gave on the prescription, or a revisit — see below), **Vaccinations** (doses due as per the schedule, with Pediatrics on) or **Appointments** |
-| 3 | **The list** | One row per patient. A child due three vaccines and an appointment is one row naming them all, with each due day on its own line |
-| 4 | **Last visit** | The last visit the patient came to, or *Not seen yet* |
+| 2 | **Show** | **All**, **Follow-ups** (the follow-up date the doctor set on the prescription), **Vaccinations** (doses due by the child's age and the vaccination schedule, with Pediatrics on) or **Appointments** |
+| 3 | **The list** | One row per patient, with the patient's age today (*6 weeks*, *1Y 6M*) under the name. A child due three vaccines and an appointment is one row naming them all, with each due day on its own line |
+| 4 | **Last visit** | The last visit the patient came to, or *Not seen yet*. Click **Due** or **Last visit** to sort by it; click again to reverse |
 | 5 | **Last reminded** | When the patient was last reminded of anything, and how |
 
-**Revisits.** When the doctor gives no follow-up date, the patient is reminded
-3 months after their last visit — unless they have come back or booked again
-since. Change the months, or turn revisits off with 0, under **Settings →
-Features → Reminders**. A follow-up leaves the list once the patient has come
-back.
+**Follow-ups** come only from the follow-up date the doctor sets on the
+prescription — a visit without one makes no reminder. A follow-up leaves the
+list once the patient has come back. **Vaccinations** fall due from the child's
+date of birth and the Vaccine Master, and leave the list once given.
 
 **Mark reminded** records that the desk followed up by phone; on a combined row
 it covers everything the row shows. With **Reminders on WhatsApp** on

@@ -15,19 +15,18 @@ import { useGeneralSettings } from '../settings/SettingsContext';
  * closed dropdown. */
 const LEAD_DAY_OPTIONS = [1, 3, 7, 14, 30];
 
-/** Follow-ups are the doctor's follow-up date on the prescription and the
- * routine revisit after the last visit; vaccinations are doses due as per the
- * schedule (shown only with Pediatrics on). */
+/** Follow-ups are the follow-up date the doctor set on the prescription;
+ * vaccinations are doses due by the child's age and the schedule (shown only
+ * with Pediatrics on). */
 const REMINDER_FILTERS: { value: ReminderFilter; label: string; title: string }[] = [
   { value: 'All', label: 'All', title: 'Everything due' },
-  { value: 'FollowUp', label: 'Follow-ups', title: "The doctor's follow-up date from the prescription, and revisits after the last visit" },
-  { value: 'Vaccination', label: 'Vaccinations', title: 'Vaccine doses due as per the schedule' },
+  { value: 'FollowUp', label: 'Follow-ups', title: 'The follow-up date the doctor set on the prescription' },
+  { value: 'Vaccination', label: 'Vaccinations', title: "Vaccine doses due by the child's age and the schedule" },
   { value: 'Appointment', label: 'Appointments', title: 'Appointments booked' },
 ];
 
 const KIND_LABEL: Record<ReminderSourceKind, string> = {
   FollowUp: 'follow-up',
-  Revisit: 'revisit',
   VaccineDue: 'vaccination',
   Appointment: 'appointment',
   DentalSitting: 'dental sitting',
@@ -36,6 +35,21 @@ const KIND_LABEL: Record<ReminderSourceKind, string> = {
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const dateTime = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const viaLabel = (via: ReminderItem['remindedVia']) => (via === 'Whatsapp' ? 'WhatsApp' : 'marked');
+
+type SortKey = 'due' | 'lastVisit';
+type Sort = { key: SortKey; desc: boolean } | null;
+
+/** Sorted by the chosen column; a patient never seen goes last either way. */
+function sortRows(rows: ReminderItem[], sort: Sort): ReminderItem[] {
+  if (!sort) return rows;
+  const value = (r: ReminderItem) => (sort.key === 'due' ? r.dueOn : r.lastVisitOn);
+  return [...rows].sort((a, b) => {
+    const x = value(a), y = value(b);
+    if (!x || !y) return x ? -1 : y ? 1 : 0;
+    const c = new Date(x).getTime() - new Date(y).getTime();
+    return sort.desc ? -c : c;
+  });
+}
 
 /**
  * The reminder call list, on its own in the menu: one row per patient, with
@@ -56,6 +70,11 @@ export function RemindersPage() {
   const [waStatus, setWaStatus] = useState<WhatsAppReminderStatus | null>(null);
   const [waBusy, setWaBusy] = useState(false);
   const [waResult, setWaResult] = useState<ReminderSendSummary | null>(null);
+  // Null: the list's own order (still to remind first, earliest due first).
+  const [sort, setSort] = useState<Sort>(null);
+  const sortBy = (key: SortKey) =>
+    setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: key === 'lastVisit' }));
+  const arrow = (key: SortKey) => (sort?.key === key ? (sort.desc ? ' ↓' : ' ↑') : '');
 
   const days = Math.max(0, Number(leadDays) || 0);
 
@@ -154,7 +173,6 @@ export function RemindersPage() {
   };
 
   const peak = Math.max(1, ...(summary?.lastSevenDays.map((d) => d.count) ?? [0]));
-  const months = general?.revisitReminderMonths ?? 3;
 
   return (
     <div className="page">
@@ -162,7 +180,7 @@ export function RemindersPage() {
         <div>
           <h1>Reminders</h1>
           <p className="hint">
-            One row per patient: the doctor&apos;s follow-ups and revisits, vaccinations due and appointments
+            One row per patient: the doctor&apos;s follow-ups, vaccinations due and appointments
             {reminders.length > 0 && ` · ${outstanding} of ${reminders.length} still to remind`}
           </p>
         </div>
@@ -242,10 +260,8 @@ export function RemindersPage() {
         </div>
         <span className="hint">
           {filter === 'FollowUp'
-            ? months > 0
-              ? `Follow-up date from the doctor's prescription; otherwise ${months} month(s) after the last visit`
-              : "Follow-up date from the doctor's prescription (revisit reminders are off in Settings)"
-            : filter === 'Vaccination' ? 'Doses due as per the vaccination schedule' : ''}
+            ? "The follow-up date the doctor set on the prescription"
+            : filter === 'Vaccination' ? "Doses due by the child's age and the vaccination schedule" : ''}
         </span>
       </div>
 
@@ -306,11 +322,18 @@ export function RemindersPage() {
                   aria-label="Tick every reminder with a phone number"
                 />
               </th>
-              <th>Due</th><th>Patient</th><th>Last visit</th><th>What</th><th>Reminded</th><th></th>
+              <th aria-sort={sort?.key === 'due' ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+                <button type="button" className="th-sort" onClick={() => sortBy('due')} title="Sort by due date">Due{arrow('due')}</button>
+              </th>
+              <th>Patient</th>
+              <th aria-sort={sort?.key === 'lastVisit' ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+                <button type="button" className="th-sort" onClick={() => sortBy('lastVisit')} title="Sort by last visit">Last visit{arrow('lastVisit')}</button>
+              </th>
+              <th>What</th><th>Reminded</th><th></th>
             </tr>
           </thead>
           <tbody>
-            {reminders.map((r) => (
+            {sortRows(reminders, sort).map((r) => (
               <tr key={reminderKey(r)} className={picked.has(reminderKey(r)) ? 'selected-row' : undefined}>
                 <td>
                   <input
@@ -325,7 +348,7 @@ export function RemindersPage() {
                 <td className="nowrap">{shortDate(r.dueOn)}</td>
                 <td>
                   <strong>{r.patientName}</strong>
-                  <div className="hint">{r.patientPhone || 'No phone'}</div>
+                  <div className="hint">{[r.patientAge, r.patientPhone || 'No phone'].filter(Boolean).join(' · ')}</div>
                 </td>
                 <td className="nowrap">{r.lastVisitOn ? shortDate(r.lastVisitOn) : <span className="hint">Not seen yet</span>}</td>
                 <td className="reminder-what">
