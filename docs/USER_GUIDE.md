@@ -401,6 +401,25 @@ is refused, and you are offered the existing one instead.
 4. Tick checklist items as they are done. **Print antenatal card** gives the
    patient a copy.
 
+## U. Put Sivayaan HMS on the desktop as an app
+
+Once per computer. It then opens from its own icon, in its own window, with no
+browser tabs or address bar, and can be pinned to the taskbar.
+
+- **Chrome:** open the HMS site, then click the **Install** icon at the right of
+  the address bar (a small monitor with a down arrow) → **Install**. Or click
+  **⋮** → **Cast, save and share** → **Install page as app**.
+- **Edge:** open the HMS site, then click the **App available** icon in the
+  address bar → **Install**. Or click **…** → **Apps** → **Install Sivayaan HMS**.
+- **Android phone (Chrome):** **⋮** → **Add to Home screen** → **Install**.
+- **iPhone (Safari):** **Share** → **Add to Home Screen**.
+
+Every update to HMS appears in the installed app as soon as it is opened —
+there is nothing to reinstall. To remove it, open the app, click **⋮** at the
+top → **Uninstall Sivayaan HMS**. The app needs the internet: without it you
+see a *You're offline* page with **Try again**, never an old copy of a bill or a
+queue.
+
 ---
 
 # 1. The window

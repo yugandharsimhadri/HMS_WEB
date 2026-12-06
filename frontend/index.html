@@ -6,6 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
 
+    <!-- Installable from Chrome and Edge (and "Add to Home screen" on phones): the manifest
+         names the app and its icons; public/sw.js is the service worker that makes it
+         installable. The title bar follows the app's own light and dark surfaces. -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131924" media="(prefers-color-scheme: dark)" />
+    <meta name="application-name" content="Sivayaan HMS" />
+    <meta name="apple-mobile-web-app-title" content="Sivayaan HMS" />
+
     <!-- The typefaces are self-hosted from /fonts and declared in index.css;
          see the note at the top of that file for why they stopped coming from
          Google. Preloaded here because a browser only discovers a @font-face
