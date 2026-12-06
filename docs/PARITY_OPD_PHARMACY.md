@@ -121,7 +121,7 @@ surfaced are listed at the end.
 | 6.11 | **Expiry warning** when soonest batch ≤ 30 days | Handing over a fortnight of shelf life without saying so | ☑ |
 | 6.12 | Multi-batch / multi-price notice | ☑ |
 | 6.13 | **Schedule H1 → prescriber required** before saving | Statutory register kept 3 years | ☑ |
-| 6.14 | **Load prescription** from today's OPD visits | ☑ |
+| 6.14 | **Load prescription** from today's OPD visits — web: one Patient box (today's OPD with Rx count and *Billed*, register search by phone/name/no., walk-in name); choosing a waiting patient loads it | ☑ |
 | 6.15 | Load reports missing / short items separately from status | Empty bill reads as "nothing happened" | ☑ |
 | 6.16 | **Quick stock** from the counter (provisional) | Don't send the operator away mid-queue | ☑ |
 | 6.17 | Customer name, doctor name, payment mode, transaction no. | ☑ |

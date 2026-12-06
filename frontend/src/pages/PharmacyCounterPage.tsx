@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
-import type { AdmissionRow, Batch, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
+import type { AdmissionRow, Batch, CounterVisit, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
+import { CounterPatientBox } from '../pharmacy/CounterPatientBox';
+import { awaitingPharmacy, type CounterCustomer } from '../pharmacy/counterCustomer';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { useGeneralSettings } from '../settings/SettingsContext';
@@ -71,16 +73,21 @@ export function PharmacyCounterPage() {
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
 
-  const [prescribedVisits, setPrescribedVisits] = useState<Visit[]>([]);
-  const [selectedVisitId, setSelectedVisitId] = useState('');
+  // Who the bill is for, from the patient box: one of today's OPD visits, anyone on the
+  // register, an admitted patient, or a walk-in name. Null until chosen (a "Guest" bill).
+  const [counterVisits, setCounterVisits] = useState<CounterVisit[]>([]);
+  const [customer, setCustomer] = useState<CounterCustomer | null>(null);
+  const patientRef = useRef<HTMLInputElement>(null);
 
-  // An admitted patient's medicines can go on their IP bill. The list only appears when the
-  // clinic has switched that on; picking from it is itself the choice, so it ticks the box.
+  // An admitted patient's medicines can go on their IP bill. They appear in the patient box
+  // only when the clinic has switched that on; picking one is itself the choice, so it ticks the box.
   const general = useGeneralSettings();
   const linkedBilling = Boolean(general?.inpatientEnabled && general?.ipLinkedBilling);
   const [admitted, setAdmitted] = useState<AdmissionRow[]>([]);
-  const [ipPatientId, setIpPatientId] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
+
+  const linkedVisit = customer?.kind === 'visit' ? customer.visit : customer?.kind === 'patient' ? customer.visit : null;
+  const selectedVisitId = linkedVisit?.visitId ?? '';
   const [concession, setConcession] = useState('0');
   const [concessionReason, setConcessionReason] = useState('');
 
@@ -118,13 +125,15 @@ export function PharmacyCounterPage() {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
-    void api.get<Visit[]>('/api/visits')
-      .then((vs) => setPrescribedVisits(vs.filter((v) => v.status === 'Completed' || v.status === 'InConsultation')))
-      .catch(() => {
-      // Optional enrichment: an empty list here costs a little typing, not
-      // correctness, and no screen states anything about it being empty.
-    });
+    reloadVisits();
   }, []);
+
+  /** Today's OPD for the patient box - again whenever it is opened, as the doctor finishes more. */
+  const reloadVisits = () => {
+    void api.get<CounterVisit[]>('/api/pharmacy/counter-visits').then(setCounterVisits).catch(() => {
+      // Optional enrichment: the register search and walk-in names still work without it.
+    });
+  };
 
   // Filters as the operator types — no button to press.
   useEffect(() => {
@@ -333,13 +342,13 @@ export function PharmacyCounterPage() {
     }
   };
 
-  const loadPrescription = async () => {
+  const loadPrescription = async (visitId = selectedVisitId) => {
     setError(null);
     setLoadWarning('');
-    if (!selectedVisitId) { setWarning("Choose a patient from today's OPD list first."); return; }
+    if (!visitId) { setWarning("Choose one of today's OPD patients in the Patient box first."); return; }
 
     try {
-      const visit = await api.get<Visit>(`/api/visits/${selectedVisitId}`);
+      const visit = await api.get<Visit>(`/api/visits/${visitId}`);
 
       // A prescription is a handful of lines, so it asks about a handful of
       // medicines. Fetching the entire catalogue with every batch to match
@@ -420,7 +429,34 @@ export function PharmacyCounterPage() {
     }
   };
 
-  const billPatientId = prescribedVisits.find((v) => v.id === selectedVisitId)?.patientId ?? (ipPatientId || null);
+  const billPatientId = customer?.kind === 'visit' ? customer.visit.patientId
+    : customer?.kind === 'patient' ? customer.patient.id
+    : customer?.kind === 'admitted' ? customer.admission.patientId
+    : null;
+
+  /**
+   * The patient box's choice. A visit waiting for its medicines loads the prescription
+   * straight away; one already billed says so instead, so the same prescription is not
+   * billed twice by accident (F6 still loads it on purpose).
+   */
+  const chooseCustomer = (c: CounterCustomer | null) => {
+    setCustomer(c);
+    setWarning('');
+    setLoadWarning('');
+    setChargeToIp(c?.kind === 'admitted');
+    if (!c) { setCustomerName('Guest'); setDoctorName(''); return; }
+
+    if (c.kind === 'visit') { setCustomerName(c.visit.patientName); setDoctorName(c.visit.doctorName); }
+    else if (c.kind === 'patient') { setCustomerName(c.patient.name); if (c.visit) setDoctorName(c.visit.doctorName); }
+    else if (c.kind === 'admitted') { setCustomerName(c.admission.patientName); setDoctorName(c.admission.doctorName); }
+    else setCustomerName(c.name);
+
+    const visit = c.kind === 'visit' ? c.visit : c.kind === 'patient' ? c.visit : null;
+    if (visit && awaitingPharmacy(visit)) void loadPrescription(visit.visitId);
+    else if (visit?.billedNo) setStatus(`Token ${visit.tokenNo} was already billed on ${visit.billedNo}. Load the prescription (F6) only to bill it again.`);
+    else if (visit) setStatus(`Token ${visit.tokenNo} has no prescription yet. Add the medicines below.`);
+    setTimeout(focusSearch, 0);
+  };
   const admission = useActiveAdmission(billPatientId);
   const onIpBill = chargeToIp && admission !== null && !admission.hasFinalBill;
 
@@ -443,9 +479,8 @@ export function PharmacyCounterPage() {
     setDoctorName('');
     setTransactionNo('');
     setSelected(null);
-    setSelectedVisitId('');
+    setCustomer(null);
     setLoadWarning('');
-    setIpPatientId('');
     setChargeToIp(false);
     setConcession('0');
     setConcessionReason('');
@@ -472,12 +507,11 @@ export function PharmacyCounterPage() {
 
     setSaving(true);
     try {
-      const visit = prescribedVisits.find((v) => v.id === selectedVisitId);
       const sale = await api.post<Sale>('/api/pharmacy/sales', {
         sale: {
           billDate: new Date().toISOString().slice(0, 19),
           patientId: billPatientId,
-          visitId: visit?.id ?? null,
+          visitId: selectedVisitId || null,
           customerName: customerName.trim() || 'Guest',
           doctorName: doctorName.trim() || null,
           paymentMode,
@@ -498,6 +532,8 @@ export function PharmacyCounterPage() {
       setSavedSale(sale);
       setStatus(`Bill ${sale.billNo} saved · ₹${sale.netAmount.toFixed(2)}${sale.admissionId ? ' · on the IP bill' : ''}`);
       newBill();
+      reloadVisits();
+      focusPatient();
 
       if (print) {
         try {
@@ -531,24 +567,37 @@ export function PharmacyCounterPage() {
     searchRef.current?.select();
   };
 
+  /** To the patient box - once the chip, if one was showing, has given way to it (an effect,
+   * so it runs after React has put the box back on the screen). */
+  const [patientFocus, setPatientFocus] = useState(1);
+  const focusPatient = () => setPatientFocus((n) => n + 1);
+  useEffect(() => { patientRef.current?.focus(); }, [patientFocus]);
+
   // Same keys as the OPD queue wherever the meaning is the same: F2 starts a
   // new one, F4 takes the money, F8 finishes. A pharmacist who has learnt
   // the queue already knows three of these.
   const G = 'Pharmacy counter';
-  useHotkey('f2', 'Start a new bill', G, () => { newBill(); focusSearch(); });
+  useHotkey('f2', 'Start a new bill', G, () => { newBill(); focusPatient(); });
+  useHotkey('f9', 'Find or change the patient', G, () => {
+    if (customer) chooseCustomer(null);
+    focusPatient();
+  }, { whileTyping: true });
   useHotkey('f3', 'Find a medicine', G, focusSearch, { whileTyping: true });
+  // Load, save and print work from inside the boxes too: choosing a patient leaves the
+  // cursor in the medicine box with the prescription already on the bill, and these keys
+  // type nothing there.
   useHotkey('f6', 'Load an OPD prescription', G, () => {
     if (selectedVisitId) void loadPrescription();
-  });
+  }, { whileTyping: true });
   useHotkey('f7', 'Quick stock for this medicine', G, () => {
     if (selected) setQuickStockFor(selected);
   });
   useHotkey('f4', 'Save the bill', G, () => {
     if (!saving && lines.length > 0) void completeSale(false);
-  });
+  }, { whileTyping: true });
   useHotkey('f8', 'Save and print', G, () => {
     if (!saving && lines.length > 0) void completeSale(true);
-  });
+  }, { whileTyping: true });
 
   // Arrowing the result list. Live only while the search box has focus and
   // there is a list to walk, so the quantity box beside it keeps its own
@@ -582,33 +631,31 @@ export function PharmacyCounterPage() {
           </p>
         </div>
         <div className="inline-form">
-          <select value={selectedVisitId} onChange={(e) => setSelectedVisitId(e.target.value)}>
-            <option value="">Today's OPD…</option>
-            {prescribedVisits.map((v) => (
-              <option key={v.id} value={v.id}>Token {v.tokenNo} · {v.patient.name}</option>
-            ))}
-          </select>
-          <button type="button" className="ghost" onClick={loadPrescription}>Load prescription</button>
-          {linkedBilling && admitted.length > 0 && (
-            <select
-              value={ipPatientId}
-              onChange={(e) => {
-                const row = admitted.find((a) => a.patientId === e.target.value);
-                setIpPatientId(e.target.value);
-                setSelectedVisitId('');
-                setChargeToIp(Boolean(row));
-                if (row) setCustomerName(row.patientName);
-              }}
-            >
-              <option value="">Admitted patient…</option>
-              {admitted.map((a) => (
-                <option key={a.id} value={a.patientId}>{a.ipNo} · {a.patientName} · {a.bedNo}</option>
-              ))}
-            </select>
-          )}
-          <button type="button" className="ghost" onClick={newBill}>New bill</button>
+          <button type="button" className="ghost" onClick={() => { newBill(); focusPatient(); }}>New bill</button>
         </div>
       </div>
+
+      <section className="card counter-patient-card">
+        <div className="entry-row">
+          <CounterPatientBox
+            visits={counterVisits}
+            admitted={linkedBilling ? admitted : []}
+            chosen={customer}
+            onChoose={(c) => { chooseCustomer(c); if (!c) focusPatient(); }}
+            onOpen={reloadVisits}
+            inputRef={patientRef}
+          />
+          <button
+            type="button"
+            className="ghost"
+            disabled={!selectedVisitId}
+            title={selectedVisitId ? 'Add the medicines the doctor wrote on this visit' : "Choose one of today's OPD patients first"}
+            onClick={() => void loadPrescription()}
+          >
+            Load prescription <span className="kbd">{describeCombo('f6')}</span>
+          </button>
+        </div>
+      </section>
 
       {savedSale && (
         <section className="card success">
@@ -781,7 +828,16 @@ export function PharmacyCounterPage() {
         <div className="entry-row">
           <label className="field grow">
             <span className="field-label">Customer</span>
-            <input placeholder="Customer name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+            <input
+              placeholder="Customer name"
+              value={customerName}
+              readOnly={Boolean(customer && customer.kind !== 'walkIn')}
+              title={customer && customer.kind !== 'walkIn' ? 'From the patient chosen above - F9 to change' : undefined}
+              onChange={(e) => {
+                setCustomerName(e.target.value);
+                if (customer?.kind === 'walkIn') setCustomer({ kind: 'walkIn', name: e.target.value });
+              }}
+            />
           </label>
           <label className="field grow">
             <span className="field-label">Prescribing doctor</span>
@@ -812,7 +868,7 @@ export function PharmacyCounterPage() {
         </div>
       </section>
 
-      <ShortcutHints keys={[['f2', 'new bill'], ['f3', 'find medicine'], ['arrowup arrowdown enter', 'choose'], ['f6', 'load prescription'], ['f7', 'quick stock'], ['f4', 'save'], ['f8', 'save & print']]} />
+      <ShortcutHints keys={[['f2', 'new bill'], ['f9', 'patient'], ['f3', 'find medicine'], ['arrowup arrowdown enter', 'choose'], ['f6', 'load prescription'], ['f7', 'quick stock'], ['f4', 'save'], ['f8', 'save & print']]} />
 
       {quickStockFor && (
         <QuickStockDialog

@@ -1428,6 +1428,36 @@ td.reminder-what { min-width: 240px; width: 40%; }
 }
 .picker-results li button:hover { background: var(--c-accent-weak); color: var(--c-accent); border: 0; }
 
+/* Pharmacy counter: one patient box - today's OPD, the register, walk-in. */
+.counter-patient { min-width: min(100%, 420px); }
+/* No table in this card, and narrow screens give every card a scroller that would clip the list. */
+.card.counter-patient-card { overflow: visible; }
+.counter-patient-list { max-height: 360px; }
+.picker-results .picker-group {
+  padding: 8px 9px 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-text-3);
+}
+.counter-option { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
+.counter-option .badge { margin-left: 6px; }
+.counter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--c-accent);
+  border-radius: var(--r-md);
+  background: var(--c-accent-weak);
+  color: var(--c-accent);
+  font-weight: 600;
+}
+.counter-chip button { min-height: 28px; padding: 0 10px; }
+
 
 .pick-list {
   list-style: none;

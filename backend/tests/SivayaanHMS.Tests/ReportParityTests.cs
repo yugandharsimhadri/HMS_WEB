@@ -26,7 +26,7 @@ public class ReportParityTests
     private static Visit Visit(bool paid) => new()
     {
         VisitNo = "V00001", TokenNo = 1, ScheduledOn = Today.AddHours(10), Fee = 350m, FeePaid = paid,
-        Patient = new Patient { Name = "Baby Anika", Age = 4, Gender = Gender.Female },
+        Patient = new Patient { Name = "Baby Anika", Phone = "98765 43210", Age = 4, Gender = Gender.Female },
         Doctor = new Doctor { Name = "Dr. A. Kumar" }
     };
 
@@ -58,12 +58,16 @@ public class ReportParityTests
     {
         var t = ReportBuilders.OpdRegister([Visit(true)], "OPD Register", "x");
 
-        Assert.Equal(["VISIT NO", "TIME", "PATIENT", "AGE", "GENDER", "DOCTOR", "STATUS", "FEE", "PAID"], Headers(t));
-        Assert.Equal(["VISIT NO", "TIME", "PATIENT", "AGE/GENDER", "DOCTOR", "FEE", "PAID"], Headers(t.ForPdf));
-        Assert.Equal(["Visit No", "Date", "Time", "Patient", "Age", "Gender", "Doctor", "Fee", "Paid"], Headers(t.ForExcel));
+        Assert.Equal(["VISIT NO", "TIME", "PATIENT", "PHONE", "AGE", "GENDER", "DOCTOR", "STATUS", "FEE", "PAID"], Headers(t));
+        Assert.Equal(["VISIT NO", "TIME", "PATIENT", "PHONE", "AGE/GENDER", "DOCTOR", "FEE", "PAID"], Headers(t.ForPdf));
+        Assert.Equal(["Visit No", "Date", "Time", "Patient", "Phone", "Age", "Gender", "Doctor", "Fee", "Paid"], Headers(t.ForExcel));
 
+        // The patient's phone is on every layout, next to the name.
+        Assert.Equal("98765 43210", t.Rows[0].Cells[3]);
+        Assert.Equal("98765 43210", t.ForPdf.Rows[0].Cells[3]);
+        Assert.Equal("98765 43210", t.ForExcel.Rows[0].Cells[4]);
         // The PDF folds age (years and months) and the first letter of the gender into one cell.
-        Assert.Equal("4Y/F", t.ForPdf.Rows[0].Cells[3]);
+        Assert.Equal("4Y/F", t.ForPdf.Rows[0].Cells[4]);
         // The grid's PAID is a tick box, not the word.
         Assert.Equal(ReportFormat.Check, t.Columns[^1].Format);
         Assert.Equal(true, t.Rows[0].Cells[^1]);

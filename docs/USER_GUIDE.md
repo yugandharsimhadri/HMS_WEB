@@ -230,12 +230,26 @@ strips; it becomes 20 tablets.
 
 ## I. Dispense what a doctor prescribed
 
-1. Click **Pharmacy counter**.
-2. Under **Or pull today's OPD prescription**, choose the patient.
-3. Click **Load prescription**. Everything prescribed **and in stock** is added
-   with the right quantity.
+1. Click **Pharmacy counter**. The cursor is already in the **Patient** box
+   (**F9** brings it back from anywhere on the screen).
+2. The box lists today's OPD patients, the ones still waiting for their medicines
+   first. Choose the patient with ↑ ↓ and Enter, or type their **token number**,
+   **name**, **phone** or **patient number**.
+3. Their prescription is put on the bill straight away: everything prescribed
+   **and in stock**, with the right quantity. A visit already billed says so
+   (*Billed INV00012*) and is not loaded again by itself — press **F6** only if
+   you really mean to bill it twice.
 4. Anything missing is named on screen — tell the parent to buy it outside.
-5. Choose **Payment**, then **Save & print bill**.
+   Add or remove medicines as usual.
+5. Choose **Payment**, then **Save & print bill** (**F8**) or **Save** (**F4**).
+
+**Without a prescription** works the same way. Choose anyone — a patient seen
+today whose doctor wrote nothing, or someone found on the register by phone (the
+whole family on that number is listed) — and add the medicines yourself. A
+customer with no patient record: type their name and press **Enter** on
+*Bill to "…" as a walk-in*, or leave the box empty for **Guest**. A bill linked
+to a patient is in their history and can go to them on WhatsApp; a walk-in bill
+is not.
 
 ## J. Bill a patient for a lab test
 
@@ -1359,10 +1373,10 @@ onto the shelf"* — before anything is committed.
 
 | Control | Notes |
 |---|---|
-| **Name** | Defaults to `Guest`. **A walk-in needs no patient record** |
-| **Prescribed by** | Doctor's name. Required on the bill for a Schedule H1 drug |
-| **Or pull today's OPD prescription** | Pick a patient seen today |
-| **Load prescription** | Puts every prescribed medicine that is in stock on the bill |
+| **Patient** (top, **F9**) | Today's OPD (token, Rx items, *Billed* when done), then anyone on the register by name, phone or patient no., then admitted patients when medicines may go on the IP bill. Enter on no match bills the typed name as a walk-in. **✕** on the chosen patient goes back to a walk-in |
+| **Load prescription** (**F6**) | Puts every prescribed medicine that is in stock on the bill. Done for you when you choose a patient still waiting for medicines |
+| **Name** | The chosen patient's name. Typed only for a walk-in; defaults to `Guest`. **A walk-in needs no patient record** |
+| **Prescribed by** | Filled from the visit. Required on the bill for a Schedule H1 drug |
 
 ## Totals
 
@@ -1787,7 +1801,7 @@ Untick that box on any medicine that must leave the shop whole.
 | 1 | OPD → **+ New visit** | Booked, token 4 |
 | 2 | Tile → **Fee** | ₹300 taken, receipt printed |
 | 3 | Tile → **Consult** | Fever, viral fever, three medicines prescribed |
-| 4 | Counter → **Load prescription** | Paracetamol added; Cetirizine reported *no stock*; Dolo reported *not added* |
+| 4 | Counter → **Patient**: token 4 | Paracetamol added; Cetirizine reported *no stock*; Dolo reported *not added* |
 | 5 | **Stock came in — add it** | Five bottles of Cetirizine on the shelf |
 | 6 | **Load prescription** again | Both now on the bill |
 | 7 | **Save & print bill** | 9 tablets + 1 bottle = **₹112.00** |

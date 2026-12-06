@@ -277,6 +277,25 @@ export interface Patient {
 export type VisitStatus = 'Booked' | 'Waiting' | 'InConsultation' | 'Completed' | 'Cancelled';
 export type PaymentMode = 'Cash' | 'Upi' | 'Card';
 
+/** One of the day's OPD visits as the pharmacy counter's patient box lists it. */
+export interface CounterVisit {
+  visitId: string;
+  tokenNo: number;
+  scheduledOn: string;
+  status: VisitStatus;
+  patientId: string;
+  patientNo: string;
+  patientName: string;
+  phone: string;
+  ageText: string;
+  gender: Gender;
+  doctorName: string;
+  /** Medicines the doctor wrote on this visit. */
+  prescriptionItems: number;
+  /** The medicine bill already raised against this visit, if any. */
+  billedNo: string | null;
+}
+
 /** One entry of the clinic's speciality master. `code` is what features key off; the name may be renamed. */
 export interface DoctorSpeciality {
   id: string;

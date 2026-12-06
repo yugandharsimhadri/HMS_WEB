@@ -191,32 +191,33 @@ public static class ReportBuilders
 
         // Only a paid visit has a receipt to reprint.
         var screenRows = visits.Select(v => new ReportRow(
-            [v.VisitNo, v.ScheduledOn.ToString(timeFormat), v.Patient.Name, v.Patient.AgeText,
+            [v.VisitNo, v.ScheduledOn.ToString(timeFormat), v.Patient.Name, v.Patient.Phone, v.Patient.AgeText,
              v.Patient.Gender.ToString(), v.Doctor.Name, v.Status.ToString(), N2(v.FeeNet), v.FeePaid],
             Id: v.FeePaid ? v.Id : null)).ToList();
 
         var pdf = new ReportTable(ReportKind.OpdRegister, title, label,
-            [Left("VISIT NO", 1.1), Left("TIME", 0.9), Left("PATIENT", 1.8), Left("AGE/GENDER"),
+            [Left("VISIT NO", 1.1), Left("TIME", 0.9), Left("PATIENT", 1.8), Left("PHONE", 1.2), Left("AGE/GENDER"),
              Left("DOCTOR", 1.6), Right("FEE"), Left("PAID", 0.8)],
             visits.Select(v => new ReportRow(
-                [v.VisitNo, v.ScheduledOn.ToString(timeFormat), v.Patient.Name,
+                [v.VisitNo, v.ScheduledOn.ToString(timeFormat), v.Patient.Name, v.Patient.Phone,
                  $"{v.Patient.AgeText}/{v.Patient.Gender.ToString()[0]}", v.Doctor.Name, N2(v.FeeNet),
                  v.FeePaid ? "Yes" : "No"])).ToList(),
             [Count("Total OPD visits", seen), new("Total consultation fees", collected)]);
 
         var excel = new ReportTable(ReportKind.OpdRegister, title, label,
             [Typed("Visit No", ReportFormat.Text), Typed("Date", ReportFormat.Date), Typed("Time", ReportFormat.Time),
-             Typed("Patient", ReportFormat.Text), Typed("Age", ReportFormat.Text), Typed("Gender", ReportFormat.Text),
-             Typed("Doctor", ReportFormat.Text), Typed("Fee", ReportFormat.Money, sum: true), Typed("Paid", ReportFormat.Text)],
+             Typed("Patient", ReportFormat.Text), Typed("Phone", ReportFormat.Text), Typed("Age", ReportFormat.Text),
+             Typed("Gender", ReportFormat.Text), Typed("Doctor", ReportFormat.Text),
+             Typed("Fee", ReportFormat.Money, sum: true), Typed("Paid", ReportFormat.Text)],
             visits.Select(v => new ReportRow(
-                [v.VisitNo, v.ScheduledOn, v.ScheduledOn, v.Patient.Name, v.Patient.AgeText,
+                [v.VisitNo, v.ScheduledOn, v.ScheduledOn, v.Patient.Name, v.Patient.Phone, v.Patient.AgeText,
                  v.Patient.Gender.ToString(), v.Doctor.Name, v.FeeNet, v.FeePaid ? "Yes" : "No"])).ToList(),
             [Count("Total OPD visits", seen), new("Total consultation fees", collected)]);
 
         return new ReportTable(ReportKind.OpdRegister, title, label,
             [
                 Left("VISIT NO"), Left("TIME", 1, ReportTone.Muted), Left("PATIENT", 2, ReportTone.Name),
-                Right("AGE"), Left("GENDER"), Left("DOCTOR"), Left("STATUS"),
+                Left("PHONE", 1.2), Right("AGE"), Left("GENDER"), Left("DOCTOR"), Left("STATUS"),
                 Right("FEE", 1, ReportTone.Amount),
                 new("PAID", ReportAlign.Center, ReportFormat.Check, 0.6),
             ],

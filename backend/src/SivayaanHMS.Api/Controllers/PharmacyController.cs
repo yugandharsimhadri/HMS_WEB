@@ -140,6 +140,11 @@ public class PharmacyController(
         }
     }
 
+    /// <summary>The day's OPD visits for the counter's patient box (today unless a date is given).</summary>
+    [HttpGet("counter-visits")]
+    public async Task<ActionResult<List<CounterVisit>>> CounterVisits([FromQuery] DateTime? date)
+        => Ok(await pharmacy.GetCounterVisitsAsync(date ?? DateTime.Today));
+
     /// <summary>Works out which batches (nearest expiry first) fill a
     /// requested quantity, so the counter can show what will actually be
     /// taken off the shelf before the line is added to the bill.</summary>

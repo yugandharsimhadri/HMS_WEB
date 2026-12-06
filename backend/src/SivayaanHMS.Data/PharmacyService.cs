@@ -74,8 +74,55 @@ public class CatalogueEntry
     public decimal? NextBatchMrp { get; init; }
 }
 
+/// <summary>
+/// One of the day's OPD visits as the pharmacy counter lists it: who, which token and
+/// doctor, how many medicines the doctor wrote, and the bill already raised against it.
+/// </summary>
+public record CounterVisit(
+    Guid VisitId, int TokenNo, DateTime ScheduledOn, VisitStatus Status,
+    Guid PatientId, string PatientNo, string PatientName, string Phone, string AgeText, Gender Gender,
+    string DoctorName, int PrescriptionItems, string? BilledNo);
+
 public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clock, ILogger<PharmacyService> logger)
 {
+    // ── The counter's patient list ─────────────────────────────────────────
+
+    /// <summary>
+    /// The day's OPD visits for the counter's patient box, latest token first. Cancelled
+    /// visits are left out. <see cref="CounterVisit.BilledNo"/> is the latest completed
+    /// medicine bill raised against the visit, so the counter can say "already billed"
+    /// instead of billing the same prescription twice.
+    /// </summary>
+    public async Task<List<CounterVisit>> GetCounterVisitsAsync(DateTime day)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var from = day.Date;
+        var to = from.AddDays(1);
+
+        var visits = await db.Visits.AsNoTracking()
+            .Where(v => !v.IsDeleted && v.Status != VisitStatus.Cancelled && v.ScheduledOn >= from && v.ScheduledOn < to)
+            .OrderByDescending(v => v.TokenNo)
+            .Select(v => new
+            {
+                v.Id, v.TokenNo, v.ScheduledOn, v.Status, v.Patient, DoctorName = v.Doctor.Name,
+                Items = v.Prescription.Count(p => !p.IsDeleted)
+            })
+            .ToListAsync();
+
+        var ids = visits.Select(v => v.Id).ToList();
+        var bills = await db.Sales.AsNoTracking()
+            .Where(s => s.VisitId != null && ids.Contains(s.VisitId.Value) && !s.IsDeleted && s.Status == SaleStatus.Completed)
+            .OrderBy(s => s.BillDate)
+            .Select(s => new { VisitId = s.VisitId!.Value, s.BillNo })
+            .ToListAsync();
+        var billed = bills.GroupBy(b => b.VisitId).ToDictionary(g => g.Key, g => g.Last().BillNo);
+
+        return visits.Select(v => new CounterVisit(
+            v.Id, v.TokenNo, v.ScheduledOn, v.Status,
+            v.Patient.Id, v.Patient.PatientNo, v.Patient.Name, v.Patient.Phone, v.Patient.AgeText, v.Patient.Gender,
+            v.DoctorName, v.Items, billed.GetValueOrDefault(v.Id))).ToList();
+    }
+
     // ── Products ───────────────────────────────────────────────────────────
 
     public async Task<List<Product>> SearchProductsAsync(string? term, int take = 50)
@@ -649,6 +696,19 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
     public async Task<Sale> SaveSaleAsync(Sale sale, IReadOnlyList<SaleLine> lines, ConcessionGrant? concession = null)
     {
         if (lines.Count == 0) throw new InvalidOperationException("Add at least one medicine to the bill.");
+
+        // A bill raised from a visit belongs to that visit's patient: the counter may send
+        // the visit alone, and must not pair one patient's visit with another's name.
+        if (sale.VisitId is { } visitId)
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            var visitPatient = await db.Visits.AsNoTracking().Where(v => v.Id == visitId && !v.IsDeleted)
+                .Select(v => (Guid?)v.PatientId).FirstOrDefaultAsync()
+                ?? throw new InvalidOperationException("That OPD visit no longer exists. Choose the patient again.");
+            if (sale.PatientId is { } p && p != visitPatient)
+                throw new InvalidOperationException("The OPD visit belongs to a different patient. Choose the patient again.");
+            sale.PatientId = visitPatient;
+        }
 
         IReadOnlyList<decimal>? shares = null;
         if (concession is not null)

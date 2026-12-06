@@ -64,7 +64,7 @@ Five were added by the XAML pass recorded at the end of this file.
 
 | # | Feature | Why | Status |
 |---|---|---|---|
-| 5.1 | **Visit no.**, token, time, patient, **age**, **gender**, doctor, status, fee, paid, receipt no. | ☑ |
+| 5.1 | **Visit no.**, token, time, patient, phone (web addition), **age**, **gender**, doctor, status, fee, paid, receipt no. | ☑ |
 | 5.2 | Ordered by token | ☑ |
 | 5.3 | Totals: collected, patients seen | ☑ |
 
