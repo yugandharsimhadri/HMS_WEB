@@ -75,6 +75,29 @@ public class DuplicateMedicineTests
         Assert.Contains("add a batch", ex.Message);
     }
 
+    /// <summary>
+    /// The question has to carry how much of the existing medicine is on the
+    /// shelf. It read zero for everything once, because the lookup did not load
+    /// the batches - and an existing medicine that looks empty is exactly what
+    /// talks somebody into entering a second one.
+    /// </summary>
+    [Fact]
+    public async Task The_question_says_how_much_of_the_existing_medicine_is_in_stock()
+    {
+        using var testDb = new TestDb();
+        await testDb.MigrateAsync();
+        var pharmacy = Service(testDb);
+
+        var existing = Row("syp Seezcold");
+        await pharmacy.SaveProductAsync(existing);
+        await pharmacy.QuickAddStockAsync(existing.Id, 23, 111m, "OLD-1");
+
+        var ex = await Assert.ThrowsAsync<SimilarMedicineException>(
+            () => pharmacy.SaveProductAsync(Row("syp seez cold")));
+
+        Assert.Equal(23, Assert.Single(ex.Similar).StockOnHand);
+    }
+
     [Fact]
     public async Task Saying_it_is_a_different_medicine_lets_it_through()
     {

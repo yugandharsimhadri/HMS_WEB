@@ -206,7 +206,12 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
 
         if (!allowSimilar)
         {
-            var similar = await db.Products.AsNoTracking()
+            // Batches included because the question asked is "is this the same
+            // medicine?", and how much of it is on the shelf is most of the
+            // answer. Without them StockOnHand reads zero for everything, and
+            // an existing medicine that looks empty is precisely what talks
+            // somebody into entering a second one.
+            var similar = await db.Products.AsNoTracking().Include(p => p.Batches)
                 .Where(p => !p.IsDeleted && p.NearKey == nearKey && p.Id != product.Id)
                 .OrderBy(p => p.Name)
                 .ToListAsync();

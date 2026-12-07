@@ -213,6 +213,10 @@ export function MedicinesPage() {
           onSaved={async (message) => {
             setEditing(undefined);
             await find(search);
+            // The panel below is stale the moment a medicine is saved - most
+            // of all when the save was the one that answered "this is a
+            // different medicine", which is how a duplicate gets in.
+            await findDuplicates();
             setStatus(message);
           }}
         />
@@ -231,6 +235,7 @@ export function MedicinesPage() {
             const term = basedOn.genericName || basedOn.name;
             setSearch(term);
             await find(term);
+            await findDuplicates();
             setStatus(message);
           }}
         />
