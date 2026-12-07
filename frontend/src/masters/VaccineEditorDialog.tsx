@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { VaccineMaster } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { describeAgeDays } from './vaccineAge';
 
 interface Props {
   existing: VaccineMaster | null;
@@ -28,14 +29,6 @@ const AGE_PRESETS: { label: string; days: number }[] = [
   { label: '5 years', days: 1825 },
   { label: '10 years', days: 3650 },
 ];
-
-/** Days back into something readable, for the hint under the box. */
-export function describeAgeDays(days: number): string {
-  if (days <= 0) return 'at birth';
-  if (days < 70) return `${Math.round(days / 7)} weeks`;
-  if (days < 730) return `${Math.round(days / 30.44)} months`;
-  return `${(days / 365).toFixed(days % 365 === 0 ? 0 : 1)} years`;
-}
 
 export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');

@@ -1,7 +1,8 @@
 import { Navigate, Route, BrowserRouter, Routes, Link } from 'react-router-dom';
 import { Suspense, lazy, type ReactNode } from 'react';
-import { AuthProvider, useAuth } from './auth/AuthContext';
-import { SettingsProvider } from './settings/SettingsContext';
+import { useAuth } from './auth/AuthContext';
+import { AuthProvider } from './auth/AuthProvider';
+import { SettingsProvider } from './settings/SettingsProvider';
 import { AppShell } from './layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
 

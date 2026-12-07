@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "//lint:ci": "Fails on any NEW rule violation. --max-warnings is set to the count that existed when the build gained this gate, so the number can only come down; lower it whenever it does.",
-    "lint:ci": "oxlint --max-warnings 39",
+    "//lint:ci": "Fails on any NEW rule violation. --max-warnings is the count that is known about and accounted for, so the number can only come down; lower it whenever it does. The 23 that remain are all one shape: react/set-state-in-effect on `useEffect(() => { void load(); }, [load])`, where the rule reports any effect calling a function whose body sets state, without seeing that the state is set after an await. Loading a screen's data on mount is the one thing an effect is for, so these stay. Anything else the rule reports is real and has been fixed - see the commit that brought this number down from 39.",
+    "lint:ci": "oxlint --max-warnings 23",
     "preview": "vite preview"
   },
   "dependencies": {

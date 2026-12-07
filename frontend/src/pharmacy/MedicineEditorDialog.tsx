@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 
 /** The 409 body of a near-duplicate, as opposed to the plain string of an exact one. */
@@ -61,7 +61,7 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
 
   // Not copied: units-per-pack and the dispensing unit follow the pack, and a
   // syrup copied from a tablet must not inherit "15 per pack".
-  const [unitsPerPack, setUnitsPerPack] = useState(existing?.unitsPerPack ?? 1);
+  const [unitsByHand, setUnitsByHand] = useState(existing?.unitsPerPack ?? 1);
   const [allowLooseSale, setAllowLooseSale] = useState(existing?.allowLooseSale ?? true);
   const [dispensingUnit, setDispensingUnit] = useState<DispensingUnit>(existing?.dispensingUnit ?? 'Tablet');
 
@@ -76,11 +76,11 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
   // protect, so it may follow the pack size as it is typed.
   const [setByHand, setSetByHand] = useState(existing !== null);
 
-  useEffect(() => {
-    if (setByHand) return;
-    const stated = unitsFromPacking(packSize);
-    if (stated !== null) setUnitsPerPack(stated);
-  }, [packSize, setByHand]);
+  // Read off the pack size while rendering rather than copied into the box by
+  // an effect, which left the box and the warning below it disagreeing for a
+  // render - and the warning is the one that says the counter would overcharge.
+  const statedUnits = unitsFromPacking(packSize);
+  const unitsPerPack = setByHand ? unitsByHand : (statedUnits ?? unitsByHand);
 
   const packHint = useMemo(() => {
     const perPack = Math.max(1, unitsPerPack);
@@ -257,7 +257,7 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
                 type="number"
                 min="1"
                 value={unitsPerPack}
-                onChange={(e) => { setSetByHand(true); setUnitsPerPack(Number(e.target.value) || 1); }}
+                onChange={(e) => { setSetByHand(true); setUnitsByHand(Number(e.target.value) || 1); }}
               />
             </label>
             <label>

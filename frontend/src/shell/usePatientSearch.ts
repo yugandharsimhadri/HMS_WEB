@@ -51,6 +51,10 @@ interface Result {
   reset: () => void;
 }
 
+/** One empty array, so a caller may depend on `matches` without it
+ *  changing identity on every render. */
+const NO_MATCHES: Patient[] = [];
+
 export function usePatientSearch({
   take = 20,
   delay = 250,
@@ -58,7 +62,12 @@ export function usePatientSearch({
   enabled = true,
 }: Options = {}): Result {
   const [search, setSearch] = useState('');
-  const [matches, setMatches] = useState<Patient[]>([]);
+  const [found, setFound] = useState<Patient[]>([]);
+
+  const term = search.trim();
+  /** An empty box has no matches by definition, so that is read off the box
+   *  rather than written back into state by the effect below. */
+  const matches = term ? found : NO_MATCHES;
 
   // In a ref so a caller passing an inline arrow — all of them do — does not
   // restart the debounce on every render.
@@ -66,13 +75,7 @@ export function usePatientSearch({
   useLayoutEffect(() => { onSingleMatchRef.current = onSingleMatch; });
 
   useEffect(() => {
-    if (!enabled) return;
-
-    const term = search.trim();
-    if (!term) {
-      setMatches([]);
-      return;
-    }
+    if (!enabled || !term) return;
 
     const controller = new AbortController();
     const handle = setTimeout(() => {
@@ -82,13 +85,12 @@ export function usePatientSearch({
             `/api/patients?term=${encodeURIComponent(term)}&take=${take}`,
             controller.signal,
           );
-          setMatches(found);
+          setFound(found);
           if (found.length === 1) {
             onSingleMatchRef.current?.(found[0]);
             // Clearing the box is what all five screens did for themselves,
-            // so it belongs here. Emptying the term also re-runs this effect
-            // and empties the list, which is why matches are not cleared
-            // separately.
+            // so it belongs here. An empty box reads as no matches, which is
+            // why the list is not cleared separately.
             setSearch('');
           }
         } catch {
@@ -96,7 +98,7 @@ export function usePatientSearch({
           // deciding the answer is no longer wanted, which is not something to
           // report; a genuine failure leaves the list empty, and the screen
           // says "no matches" rather than inventing an error for a search box.
-          if (!controller.signal.aborted) setMatches([]);
+          if (!controller.signal.aborted) setFound([]);
         }
       })();
     }, delay);
@@ -105,7 +107,7 @@ export function usePatientSearch({
       clearTimeout(handle);
       controller.abort();
     };
-  }, [search, take, delay, enabled]);
+  }, [term, take, delay, enabled]);
 
   return {
     search,
@@ -113,7 +115,7 @@ export function usePatientSearch({
     matches,
     reset: () => {
       setSearch('');
-      setMatches([]);
+      setFound([]);
     },
   };
 }

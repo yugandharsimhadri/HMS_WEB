@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Patient } from '../api/types';
 import { useHotkey } from './hotkeys';
 
@@ -46,10 +46,13 @@ export function PatientPicker({
   newPatientLabel?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [highlight, setHighlight] = useState(-1);
-
-  // A new search starts on nothing, so a stray Enter chooses nobody.
-  useEffect(() => { setHighlight(-1); }, [search]);
+  // Kept with the search it was made on. A new search starts on nothing, so
+  // a stray Enter chooses nobody - and because that is worked out while
+  // rendering rather than reset by an effect afterwards, there is no render
+  // in between where Enter would still pick the old search's row.
+  const [picked, setPicked] = useState({ search, at: -1 });
+  const highlight = picked.search === search ? picked.at : -1;
+  const setHighlight = (at: number) => setPicked({ search, at });
 
   const hasFocus = () => document.activeElement === inputRef.current;
   const walking = useMemo(
@@ -63,11 +66,11 @@ export function PatientPicker({
   }, { whileTyping: true });
 
   useHotkey('arrowdown', 'Next match', group, () => {
-    setHighlight((i) => (i + 1) % matches.length);
+    setHighlight((highlight + 1) % matches.length);
   }, { whileTyping: true, when: walking });
 
   useHotkey('arrowup', 'Previous match', group, () => {
-    setHighlight((i) => (i <= 0 ? matches.length - 1 : i - 1));
+    setHighlight(highlight <= 0 ? matches.length - 1 : highlight - 1);
   }, { whileTyping: true, when: walking });
 
   // Only claims Enter once a row is actually highlighted; otherwise the key

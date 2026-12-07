@@ -94,7 +94,10 @@ export function ConsultationPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savedSnapshot, setSavedSnapshot] = useState('');
+  /** The form as last read from or written to the server. A ref rather than
+   *  state: nothing on screen shows it, it is only compared when leaving, and
+   *  as state it re-rendered the whole screen each time it was set. */
+  const savedSnapshot = useRef<string | null>(null);
 
   const frequency = `${morning}-${afternoon}-${night}`;
 
@@ -214,9 +217,9 @@ export function ConsultationPage() {
   );
 
   useEffect(() => {
-    if (visit && !savedSnapshot) setSavedSnapshot(snapshot);
     // Only seeds the baseline once, right after load.
-  }, [visit, snapshot, savedSnapshot]);
+    if (visit && savedSnapshot.current === null) savedSnapshot.current = snapshot;
+  }, [visit, snapshot]);
 
   // Works out how many individual units the course needs — "1-0-1" for 3 days
   // is 6 tablets — and says what that is in strips, because the pharmacy
@@ -233,11 +236,25 @@ export function ConsultationPage() {
       : `${units} units`;
   }, [frequency, days, morning, afternoon, night, pickedMedicine]);
 
-  // Auto-fills the quantity from the course, exactly as the desktop does.
-  useEffect(() => {
-    const units = unitsForCourse(frequency, days);
+  /**
+   * Auto-fills the quantity from the course, exactly as the desktop does.
+   *
+   * Called from the boxes that change the course rather than from an effect
+   * watching them, so Qty is never a render behind the dose it was worked out
+   * from — and Add therefore cannot take a quantity for the previous course.
+   */
+  const followCourse = (freq: string, forDays: number) => {
+    const units = unitsForCourse(freq, forDays);
     if (units !== null) setQuantity(units);
-  }, [frequency, days]);
+  };
+
+  const setDose = (slot: 'm' | 'a' | 'n', value: string) => {
+    const next = { m: morning, a: afternoon, n: night, [slot]: value };
+    if (slot === 'm') setMorning(value);
+    else if (slot === 'a') setAfternoon(value);
+    else setNight(value);
+    followCourse(`${next.m}-${next.a}-${next.n}`, days);
+  };
 
   const matches = useMemo(() => {
     const term = medicineSearch.trim().toLowerCase();
@@ -380,7 +397,7 @@ export function ConsultationPage() {
         diagnosticRequests: requestedTests,
         complete,
       });
-      setSavedSnapshot(snapshot);
+      savedSnapshot.current = snapshot;
       return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save the consultation.');
@@ -424,7 +441,7 @@ export function ConsultationPage() {
   const close = () => {
     // Anything typed but not saved is worth one question — a half-entered
     // prescription is not recoverable.
-    if (snapshot !== savedSnapshot) {
+    if (snapshot !== savedSnapshot.current) {
       if (!window.confirm('This consultation has changes that have not been saved.\n\nLeave and lose them?')) return;
     }
     navigate('/');
@@ -577,11 +594,11 @@ export function ConsultationPage() {
           {/* Morning, afternoon and night, chosen rather than typed — a
               prescription is written this way, and picking from a list
               rules out "1-0-l" and "1_0_1". */}
-          {([['Morning', morning, setMorning], ['Noon', afternoon, setAfternoon], ['Night', night, setNight]] as const).map(
-            ([label, value, set]) => (
+          {([['Morning', morning, 'm'], ['Noon', afternoon, 'a'], ['Night', night, 'n']] as const).map(
+            ([label, value, slot]) => (
               <label key={label} className="field">
                 <span className="field-label">{label}</span>
-                <select value={value} onChange={(e) => set(e.target.value)}>
+                <select value={value} onChange={(e) => setDose(slot, e.target.value)}>
                   {DOSE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
               </label>
@@ -590,7 +607,7 @@ export function ConsultationPage() {
 
           <label className="field">
             <span className="field-label">Days</span>
-            <input type="number" min="0" inputMode="numeric" value={days || ''} onChange={(e) => setDays(Number(e.target.value) || 0)} />
+            <input type="number" min="0" inputMode="numeric" value={days || ''} onChange={(e) => { const d = Number(e.target.value) || 0; setDays(d); followCourse(frequency, d); }} />
           </label>
           <label className="field">
             <span className="field-label">Qty</span>

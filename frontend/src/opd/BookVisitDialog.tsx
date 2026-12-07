@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Doctor, FeeCover, Gender, PackageCover, Patient, Visit } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
-import { agePartsFromDob, parseMonths } from './PatientEditorDialog';
+import { agePartsFromDob, parseMonths } from './age';
 
 /** Digits and phone punctuation only, and enough of them to be a number —
  * the desktop's OpdService.LooksLikePhone, which decides whether a search
@@ -31,8 +31,8 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
   const [addingPatient, setAddingPatient] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
-  const [newAge, setNewAge] = useState('');
-  const [newMonths, setNewMonths] = useState('');
+  const [typedNewAge, setTypedNewAge] = useState('');
+  const [typedNewMonths, setTypedNewMonths] = useState('');
   const [newDob, setNewDob] = useState('');
   const [newGender, setNewGender] = useState<Gender>('Male');
 
@@ -41,24 +41,41 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
   // no unit on it is how an infant brought in for their first visit ends up
   // on the register as 6 years old instead of 6 months, because a clerk who
   // types what they were told has no way to say which unit it was in.
+  // Worked out while rendering rather than copied into the boxes by an
+  // effect: what is submitted is then always what is on screen.
+  const newFromDob = newDob ? agePartsFromDob(newDob) : null;
+  const newAge = newFromDob ? String(newFromDob.years) : typedNewAge;
+  const newMonths = newFromDob ? (newFromDob.months > 0 ? String(newFromDob.months) : '') : typedNewMonths;
   const newAgeIsEditable = !newDob;
 
   const [doctorId, setDoctorId] = useState(preferredDoctorId ?? doctors[0]?.id ?? '');
   const [time, setTime] = useState(() => new Date().toTimeString().slice(0, 5));
   const [complaint, setComplaint] = useState('');
-  const [fee, setFee] = useState('');
+  /** A fee the desk typed, tagged with the patient, doctor and date it was
+   *  typed for: an answer from the server arriving a moment later then cannot
+   *  overwrite a figure somebody chose on purpose. */
+  const [typedFee, setTypedFee] = useState<{ askedFor: string; value: string } | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // The earlier paid visit that still covers this patient with this doctor,
-  // when the doctor runs an OPD validity window and the patient is inside it.
-  // Null the rest of the time, which is every booking until a doctor turns the
-  // scheme on in Settings.
-  const [cover, setCover] = useState<FeeCover | null>(null);
-  // A health package bought on a diagnostic bill whose consultation is still
-  // unused: this visit is that consultation, so no fee.
-  const [packageCover, setPackageCover] = useState<PackageCover | null>(null);
+  /**
+   * What the server answered about this patient, doctor and date.
+   *
+   * `cover` is the earlier paid visit that still covers this patient with this
+   * doctor, when the doctor runs an OPD validity window and the patient is
+   * inside it. `package` is a health package bought on a diagnostic bill whose
+   * consultation is still unused: this visit is that consultation. Both are
+   * null for every booking until a doctor turns the scheme on in Settings.
+   *
+   * Tagged with what was asked, so an answer is never read against a
+   * different patient while a new one is still being fetched.
+   */
+  const [answer, setAnswer] = useState<{
+    askedFor: string;
+    cover: FeeCover | null;
+    package: PackageCover | null;
+  } | null>(null);
 
   // Booking from a doctor's tab defaults to that doctor, and the fee follows
   // whichever doctor is chosen — and, when the patient is still inside that
@@ -70,43 +87,44 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
   // free review is decided by the server from what the fee says when Book is
   // pressed, not by what this suggested.
   const patientId = selectedPatient?.id ?? null;
-  useEffect(() => {
-    const doctor = doctors.find((d) => d.id === doctorId);
-    if (!doctor) return;
+  const doctorFee = doctors.find((d) => d.id === doctorId)?.consultationFee;
+  const askedFor = `${patientId ?? ''}|${doctorId}|${date}`;
 
-    // Asked for every doctor once a patient is picked: a package's
-    // consultation applies whether or not the doctor runs a validity window.
-    if (!patientId) {
-      setCover(null);
-      setPackageCover(null);
-      setFee(String(doctor.consultationFee));
-      return;
-    }
+  // Only the answer to the question now being asked. No patient picked means
+  // no question, and therefore no cover - which used to be written back into
+  // state by this effect, one render after the screen had already shown the
+  // previous patient's.
+  const forThis = answer?.askedFor === askedFor ? answer : null;
+  const cover = forThis?.cover ?? null;
+  const packageCover = forThis?.package ?? null;
+
+  const fee = typedFee?.askedFor === askedFor
+    ? typedFee.value
+    : cover || packageCover ? '0' : doctorFee === undefined ? '' : String(doctorFee);
+
+  // Asked for every doctor once a patient is picked: a package's consultation
+  // applies whether or not the doctor runs a validity window.
+  useEffect(() => {
+    if (!patientId || !doctorId) return;
 
     let stale = false;
     api
       .get<{ cover: FeeCover | null; package: PackageCover | null }>(
-        `/api/visits/fee-cover?patientId=${patientId}&doctorId=${doctor.id}&date=${date}`,
+        `/api/visits/fee-cover?patientId=${patientId}&doctorId=${doctorId}&date=${date}`,
       )
       .then((r) => {
-        if (stale) return;
-        setCover(r.cover);
-        setPackageCover(r.cover ? null : r.package);
-        setFee(r.cover || r.package ? '0' : String(doctor.consultationFee));
+        if (!stale) setAnswer({ askedFor, cover: r.cover, package: r.cover ? null : r.package });
       })
       .catch(() => {
         // Not being able to ask must never stop a booking: fall back to the
         // ordinary fee and let the server decide when the visit is booked.
-        if (stale) return;
-        setCover(null);
-        setPackageCover(null);
-        setFee(String(doctor.consultationFee));
+        if (!stale) setAnswer({ askedFor, cover: null, package: null });
       });
 
     return () => {
       stale = true;
     };
-  }, [doctorId, doctors, patientId, date]);
+  }, [askedFor, patientId, doctorId, date]);
 
   const short = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '';
@@ -125,13 +143,6 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
           ? `, use by ${new Date(packageCover.validUntil).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}`
           : '') + '. No fee.'
       : '';
-
-  useEffect(() => {
-    if (!newDob) return;
-    const parts = agePartsFromDob(newDob);
-    setNewAge(String(parts.years));
-    setNewMonths(parts.months > 0 ? String(parts.months) : '');
-  }, [newDob]);
 
   const onFind = async (e: FormEvent) => {
     e.preventDefault();
@@ -199,8 +210,8 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
         patient = await api.post<Patient>('/api/patients', {
           name: newName.trim(),
           phone: newPhone.trim(),
-          age: newDob ? agePartsFromDob(newDob).years : Number(newAge) || 0,
-          ageMonths: newDob ? agePartsFromDob(newDob).months : parseMonths(newMonths),
+          age: newFromDob ? newFromDob.years : Number(newAge) || 0,
+          ageMonths: newFromDob ? newFromDob.months : parseMonths(newMonths),
           dateOfBirth: newDob || null,
           gender: newGender,
         });
@@ -245,8 +256,8 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
     setAddingPatient(false);
     setNewName('');
     setNewPhone('');
-    setNewAge('');
-    setNewMonths('');
+    setTypedNewAge('');
+    setTypedNewMonths('');
     setNewDob('');
     setComplaint('');
     setTime(new Date().toTimeString().slice(0, 5));
@@ -363,7 +374,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                       type="number"
                       min="0"
                       value={newAge}
-                      onChange={(e) => setNewAge(e.target.value)}
+                      onChange={(e) => setTypedNewAge(e.target.value)}
                       disabled={!newAgeIsEditable}
                     />
                   </label>
@@ -376,7 +387,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                       min="0"
                       max="11"
                       value={newMonths}
-                      onChange={(e) => setNewMonths(e.target.value)}
+                      onChange={(e) => setTypedNewMonths(e.target.value)}
                       disabled={!newAgeIsEditable}
                     />
                   </label>
@@ -416,7 +427,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                   step="0.01"
                   inputMode="decimal"
                   value={fee}
-                  onChange={(e) => setFee(e.target.value)}
+                  onChange={(e) => setTypedFee({ askedFor, value: e.target.value })}
                 />
               </label>
             </div>

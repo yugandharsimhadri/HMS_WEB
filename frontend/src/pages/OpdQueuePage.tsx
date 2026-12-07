@@ -68,7 +68,7 @@ export function OpdQueuePage() {
   // The keyboard's cursor. Held as an id, never as a row object: the list is
   // refetched after every action, and a held object goes stale the moment
   // anything changes underneath it.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
 
   const refresh = useCallback(async (forDate: string) => {
     try {
@@ -121,28 +121,24 @@ export function OpdQueuePage() {
   // the order Up and Down should travel too.
   const ordered = useMemo(() => [...waiting, ...completed], [waiting, completed]);
 
+  // Keep a cursor on screen. If the selected visit filtered away - a doctor
+  // tab changed, a sitting changed, it was cancelled - fall back to the top
+  // rather than leaving the shortcuts pointed at nothing. Worked out while
+  // rendering rather than corrected in an effect afterwards, so no render
+  // ever has F-keys aimed at a visit that is no longer listed.
+  const selectedId = ordered.some((v) => v.id === chosenId) ? chosenId : (ordered[0]?.id ?? null);
+
   const selected = useMemo(
     () => ordered.find((v) => v.id === selectedId) ?? null,
     [ordered, selectedId],
   );
-
-  // Keep a cursor on screen. If the selected visit filtered away — a doctor
-  // tab changed, a sitting changed, it was cancelled — fall back to the top
-  // rather than leaving the shortcuts pointed at nothing.
-  useEffect(() => {
-    if (ordered.length === 0) {
-      if (selectedId !== null) setSelectedId(null);
-    } else if (!ordered.some((v) => v.id === selectedId)) {
-      setSelectedId(ordered[0].id);
-    }
-  }, [ordered, selectedId]);
 
   const move = useCallback(
     (delta: number) => {
       if (ordered.length === 0) return;
       const at = ordered.findIndex((v) => v.id === selectedId);
       const next = at === -1 ? 0 : (at + delta + ordered.length) % ordered.length;
-      setSelectedId(ordered[next].id);
+      setChosenId(ordered[next].id);
       document
         .querySelector(`[data-visit="${ordered[next].id}"]`)
         ?.scrollIntoView({ block: 'nearest' });
@@ -314,7 +310,7 @@ export function OpdQueuePage() {
       className={visit.id === selectedId ? 'tile selected-row' : 'tile'}
       key={visit.id}
       data-visit={visit.id}
-      onClick={() => setSelectedId(visit.id)}
+      onClick={() => setChosenId(visit.id)}
     >
       <div className="tile-head">
         <span className="token">{visit.tokenNo}</span>
@@ -357,7 +353,7 @@ export function OpdQueuePage() {
             key={v.id}
             data-visit={v.id}
             className={v.id === selectedId ? 'selected-row' : undefined}
-            onClick={() => setSelectedId(v.id)}
+            onClick={() => setChosenId(v.id)}
           >
             <td>{v.tokenNo}</td>
             <td>

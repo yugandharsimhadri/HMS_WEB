@@ -25,7 +25,7 @@ function num(value: string): number | null {
   return value.trim() === '' ? null : Number(value);
 }
 
-export function describeRange(r: LabAnalyteReferenceRange): string {
+function describeRange(r: LabAnalyteReferenceRange): string {
   if (r.textRange) return r.textRange;
   if (r.lowValue !== null && r.highValue !== null) return `${r.lowValue} – ${r.highValue}`;
   if (r.lowValue !== null) return `> ${r.lowValue}`;
@@ -33,7 +33,7 @@ export function describeRange(r: LabAnalyteReferenceRange): string {
   return '—';
 }
 
-export function describeApplies(r: LabAnalyteReferenceRange): string {
+function describeApplies(r: LabAnalyteReferenceRange): string {
   const parts: string[] = [];
   parts.push(r.gender ?? 'Any sex');
   if (r.minAgeYears !== null && r.maxAgeYears !== null) parts.push(`${r.minAgeYears}–${r.maxAgeYears}y`);

@@ -107,15 +107,15 @@ function RoomTypes({ list, run }: { list: RoomType[]; run: Run }) {
 
 function Beds({ list, roomTypes, run }: { list: Bed[]; roomTypes: RoomType[]; run: Run }) {
   const [ward, setWard] = useState('');
-  const [roomTypeId, setRoomTypeId] = useState('');
+  const [chosenRoomTypeId, setChosenRoomTypeId] = useState('');
   const [numbers, setNumbers] = useState('');
   const [editing, setEditing] = useState<Bed | null>(null);
 
   const wards = useMemo(() => [...new Set(list.map((b) => b.ward))], [list]);
 
-  useEffect(() => {
-    if (!roomTypeId && roomTypes.length > 0) setRoomTypeId(roomTypes[0].id);
-  }, [roomTypes, roomTypeId]);
+  // Defaults to the first room type once the list arrives, without an effect
+  // that would show an empty select for one render first.
+  const roomTypeId = chosenRoomTypeId || roomTypes[0]?.id || '';
 
   /** "GW-01, GW-02" or one per line - several beds in one go. */
   const add = async (e: FormEvent) => {
@@ -150,7 +150,7 @@ function Beds({ list, roomTypes, run }: { list: Bed[]; roomTypes: RoomType[]; ru
             <datalist id="ip-wards">{wards.map((w) => <option key={w} value={w} />)}</datalist>
           </label>
           <label>Room type
-            <select value={roomTypeId} onChange={(e) => setRoomTypeId(e.target.value)}>
+            <select value={roomTypeId} onChange={(e) => setChosenRoomTypeId(e.target.value)}>
               {roomTypes.map((r) => <option key={r.id} value={r.id}>{r.name} · ₹{r.dailyRent}</option>)}
             </select>
           </label>

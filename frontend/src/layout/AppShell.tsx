@@ -225,12 +225,15 @@ export function AppShell() {
         </main>
       </div>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        destinations={destinations}
-        actions={paletteActions}
-      />
+      {/* Mounted only while open, like the shortcut sheet below: the palette
+          then starts clean every time without having to reset itself. */}
+      {paletteOpen && (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          destinations={destinations}
+          actions={paletteActions}
+        />
+      )}
 
       {sheetOpen && <ShortcutSheet onClose={() => setSheetOpen(false)} />}
     </div>

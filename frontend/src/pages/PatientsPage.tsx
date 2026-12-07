@@ -22,17 +22,40 @@ import { ShortcutHints } from '../shell/ShortcutHints';
  *
  * Booking still happens on the OPD screen — this is the record, not the queue.
  */
+/** One empty array for every "not this patient" answer, so the lists below
+ *  keep their identity between renders. */
+const NONE: never[] = [];
+
+/**
+ * A list that belongs to one patient.
+ *
+ * It reads as empty for any other patient, so a panel waiting on a slow
+ * request never shows the last patient's rows under this one's name, and
+ * nothing has to be cleared when the selection changes.
+ */
+function usePatientList<T>(patientId: string) {
+  const [state, setState] = useState<{ id: string; rows: T[] }>({ id: '', rows: [] });
+  const rows: T[] = state.id === patientId ? state.rows : NONE;
+  const load = useCallback((id: string, loaded: T[]) => setState({ id, rows: loaded }), []);
+  return [rows, load] as const;
+}
+
 export function PatientsPage() {
   const [search, setSearch] = useState('');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selected, setSelected] = useState<Patient | null>(null);
 
-  const [history, setHistory] = useState<Visit[]>([]);
-  const [bills, setBills] = useState<Sale[]>([]);
-  const [diagnosticBills, setDiagnosticBills] = useState<DiagnosticBill[]>([]);
-  const [vaccinations, setVaccinations] = useState<VaccinationRecord[]>([]);
-  const [growth, setGrowth] = useState<GrowthMeasurement[]>([]);
-  const [stays, setStays] = useState<PatientAdmission[]>([]);
+  // Each of these belongs to one patient, so each reads as empty for anybody
+  // else. Clearing them in an effect instead meant the panel showed the
+  // previous patient's visits and bills until the new patient's arrived -
+  // under the new patient's name.
+  const selectedId = selected?.id ?? '';
+  const [history, setHistory] = usePatientList<Visit>(selectedId);
+  const [bills, setBills] = usePatientList<Sale>(selectedId);
+  const [diagnosticBills, setDiagnosticBills] = usePatientList<DiagnosticBill>(selectedId);
+  const [vaccinations, setVaccinations] = usePatientList<VaccinationRecord>(selectedId);
+  const [growth, setGrowth] = usePatientList<GrowthMeasurement>(selectedId);
+  const [stays, setStays] = usePatientList<PatientAdmission>(selectedId);
   const navigate = useNavigate();
   const general = useGeneralSettings();
 
@@ -62,26 +85,29 @@ export function PatientsPage() {
   useEffect(() => { void find(''); }, [find]);
 
   useEffect(() => {
-    if (!selected) {
-      setHistory([]); setBills([]); setDiagnosticBills([]); setVaccinations([]); setGrowth([]); setStays([]);
-      return;
-    }
-    const id = selected.id;
-    void api.get<Visit[]>(`/api/visits/by-patient/${id}`).then(setHistory).catch(() => {
+    const id = selectedId;
+    if (!id) return;
+
+    void api.get<Visit[]>(`/api/visits/by-patient/${id}`).then((r) => setHistory(id, r)).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
-    void api.get<Sale[]>(`/api/pharmacy/sales/by-patient/${id}`).then(setBills).catch(() => setBills([]));
+    void api.get<Sale[]>(`/api/pharmacy/sales/by-patient/${id}`)
+      .then((r) => setBills(id, r)).catch(() => setBills(id, []));
     void api.get<DiagnosticBill[]>(`/api/diagnostics/bills/by-patient/${id}`)
-      .then(setDiagnosticBills).catch(() => setDiagnosticBills([]));
+      .then((r) => setDiagnosticBills(id, r)).catch(() => setDiagnosticBills(id, []));
     void api.get<VaccinationRecord[]>(`/api/pediatrics/patients/${id}/vaccinations`)
-      .then(setVaccinations).catch(() => setVaccinations([]));
+      .then((r) => setVaccinations(id, r)).catch(() => setVaccinations(id, []));
     void api.get<GrowthMeasurement[]>(`/api/pediatrics/patients/${id}/growth`)
-      .then(setGrowth).catch(() => setGrowth([]));
+      .then((r) => setGrowth(id, r)).catch(() => setGrowth(id, []));
     if (general?.inpatientEnabled) {
-      void api.get<PatientAdmission[]>(`/api/inpatient/by-patient/${id}`).then(setStays).catch(() => setStays([]));
+      void api.get<PatientAdmission[]>(`/api/inpatient/by-patient/${id}`)
+        .then((r) => setStays(id, r)).catch(() => setStays(id, []));
     }
-  }, [selected, general?.inpatientEnabled]);
+    // Keyed on the id rather than the patient object, so re-reading the
+    // register does not refetch all six lists for the same person.
+  }, [selectedId, general?.inpatientEnabled, setHistory, setBills,
+      setDiagnosticBills, setVaccinations, setGrowth, setStays]);
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();

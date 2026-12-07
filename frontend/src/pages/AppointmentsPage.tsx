@@ -72,7 +72,7 @@ export function AppointmentsPage() {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
   const [doctorId, setDoctorId] = useState('');
-  const [context, setContext] = useState<AppointmentModuleContext>('General');
+  const [chosenContext, setChosenContext] = useState<AppointmentModuleContext>('General');
   const [bookingDate, setBookingDate] = useState(tomorrow);
   const [bookingTime, setBookingTime] = useState('10:00');
   const [duration, setDuration] = useState('15');
@@ -131,9 +131,10 @@ export function AppointmentsPage() {
     return on;
   }, [general]);
 
-  useEffect(() => {
-    if (enabledContexts.length > 0 && !enabledContexts.includes(context)) setContext(enabledContexts[0]);
-  }, [enabledContexts, context]);
+  // Switching a module off elsewhere must not leave the form set to it.
+  // Worked out while rendering, so a booking is never submitted against a
+  // module the clinic has turned off.
+  const context = enabledContexts.includes(chosenContext) ? chosenContext : (enabledContexts[0] ?? chosenContext);
 
   // ── Today's actions ────────────────────────────────────────────────────
 
@@ -448,7 +449,7 @@ export function AppointmentsPage() {
             <div className="settings-form">
               <div className="settings-row">
                 <label>For</label>
-                <select value={context} onChange={(e) => setContext(e.target.value as AppointmentModuleContext)}>
+                <select value={context} onChange={(e) => setChosenContext(e.target.value as AppointmentModuleContext)}>
                   {enabledContexts.map((c) => (
                     <option key={c} value={c}>{CONTEXT_LABELS[c]}</option>
                   ))}

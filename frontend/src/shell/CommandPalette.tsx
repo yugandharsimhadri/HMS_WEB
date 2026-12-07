@@ -42,57 +42,54 @@ interface Row {
 
 const MIN_PATIENT_QUERY = 2;
 
+/** One empty array, not a new one per render: `rows` below memoizes on it. */
+const NO_PATIENTS: Patient[] = [];
+
+/**
+ * Mounted only while open - AppShell renders it conditionally - so the query,
+ * the highlight and the last search's results start clean every time. A stale
+ * query from twenty minutes ago is never what the next person wants.
+ */
 export function CommandPalette({
-  open,
   onClose,
   destinations,
   actions,
 }: {
-  open: boolean;
   onClose: () => void;
   destinations: Destination[];
   actions: PaletteAction[];
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [index, setIndex] = useState(0);
-  const [patients, setPatients] = useState<Patient[]>([]);
+  const [chosenIndex, setChosenIndex] = useState(0);
+  const [found, setFound] = useState<Patient[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Reopening should always start clean: a stale query from twenty minutes
-  // ago is never what the next person wants.
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      setIndex(0);
-      setPatients([]);
-      // Focus after paint, or the browser hands it back to whatever had it.
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [open]);
+  const term = query.trim();
+  /** Only once there is enough to search on, so a single keystroke neither
+   *  asks the server for a fifth of the register nor lists the last answer. */
+  const patients = term.length >= MIN_PATIENT_QUERY ? found : NO_PATIENTS;
 
-  // Live patient search, debounced. The guard on length keeps a single
-  // keystroke from asking the server for a fifth of the register.
+  // Focus after paint, or the browser hands it back to whatever had it.
   useEffect(() => {
-    if (!open) return;
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
 
-    const term = query.trim();
-    if (term.length < MIN_PATIENT_QUERY) {
-      setPatients([]);
-      return;
-    }
+  // Live patient search, debounced.
+  useEffect(() => {
+    if (term.length < MIN_PATIENT_QUERY) return;
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
       void api
         .get<Patient[]>(`/api/patients?term=${encodeURIComponent(term)}&take=6`)
-        .then((found) => {
-          if (!cancelled) setPatients(found);
+        .then((rows) => {
+          if (!cancelled) setFound(rows);
         })
         .catch(() => {
           // A failed lookup must not empty the modules underneath it.
-          if (!cancelled) setPatients([]);
+          if (!cancelled) setFound([]);
         });
     }, 180);
 
@@ -100,7 +97,7 @@ export function CommandPalette({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, open]);
+  }, [term]);
 
   const rows = useMemo<Row[]>(() => {
     const q = query.trim().toLowerCase();
@@ -144,9 +141,9 @@ export function CommandPalette({
 
   // Clamp rather than reset: results change on every keystroke, and sending
   // the highlight back to the top each time makes Enter unpredictable.
-  useEffect(() => {
-    setIndex((i) => (rows.length === 0 ? 0 : Math.min(i, rows.length - 1)));
-  }, [rows.length]);
+  // Clamped while rendering rather than in an effect afterwards, so Enter can
+  // never act on a row that has already gone.
+  const index = rows.length === 0 ? 0 : Math.min(chosenIndex, rows.length - 1);
 
   const choose = useCallback(
     (row: Row | undefined) => {
@@ -160,10 +157,10 @@ export function CommandPalette({
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setIndex((i) => (rows.length ? (i + 1) % rows.length : 0));
+      setChosenIndex(rows.length ? (index + 1) % rows.length : 0);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setIndex((i) => (rows.length ? (i - 1 + rows.length) % rows.length : 0));
+      setChosenIndex(rows.length ? (index - 1 + rows.length) % rows.length : 0);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       choose(rows[index]);
@@ -178,8 +175,6 @@ export function CommandPalette({
     const el = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     el?.scrollIntoView({ block: 'nearest' });
   }, [index]);
-
-  if (!open) return null;
 
   let lastGroup = '';
 
@@ -221,7 +216,7 @@ export function CommandPalette({
                   className="cmdk-item"
                   role="option"
                   aria-selected={i === index}
-                  onMouseEnter={() => setIndex(i)}
+                  onMouseEnter={() => setChosenIndex(i)}
                   onClick={() => choose(row)}
                 >
                   <span>{row.label}</span>

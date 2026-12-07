@@ -1,8 +1,4 @@
-import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
-} from 'react';
-import { api } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
+import { createContext, useContext } from 'react';
 import type { GeneralSettings, WhatsAppStatus } from '../api/types';
 
 /**
@@ -20,8 +16,12 @@ import type { GeneralSettings, WhatsAppStatus } from '../api/types';
  * Kept as a plain context rather than a caching library: this is the only
  * piece of genuinely global, slow-moving state in the application, and one
  * provider is a smaller thing to own than a dependency.
+ *
+ * The provider itself is in SettingsProvider.tsx. A module that exports a
+ * component alongside anything else cannot be hot-replaced, so Vite
+ * full-reloads the application on every edit to it.
  */
-interface SettingsContextValue {
+export interface SettingsContextValue {
   /** Null until the first load finishes, and after a failure. Consumers
    *  already treat null as "assume the default", which is what the module
    *  flags' `!== false` checks do. */
@@ -39,63 +39,12 @@ interface SettingsContextValue {
   whatsApp: WhatsAppStatus | null;
 }
 
-const SettingsContext = createContext<SettingsContextValue | null>(null);
+export const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 /** Fired by the Features tab after a save. Kept as a window event because the
- *  emitter and this provider have no other relationship, and inverting that
+ *  emitter and the provider have no other relationship, and inverting that
  *  would mean threading a callback through the whole settings screen. */
 export const SETTINGS_CHANGED_EVENT = 'sivayaanhms:general-settings-changed';
-
-export function SettingsProvider({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
-  const [general, setGeneral] = useState<GeneralSettings | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [whatsApp, setWhatsApp] = useState<WhatsAppStatus | null>(null);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    // Separate from the settings read: a failure here hides the WhatsApp
-    // buttons and nothing else.
-    void api.get<WhatsAppStatus>('/api/whatsapp/status').then(setWhatsApp).catch(() => setWhatsApp(null));
-    try {
-      setGeneral(await api.get<GeneralSettings>('/api/settings/general'));
-      setError(null);
-    } catch {
-      // Deliberately keeps whatever was loaded before rather than blanking
-      // the nav: a failed refresh should not make modules disappear from
-      // under someone mid-shift.
-      setError('Could not read the clinic settings.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Only once signed in. Asking before that guarantees a 401, which the API
-  // client now treats as an expired session and redirects on - so an
-  // unauthenticated fetch here would bounce the login screen to itself.
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setGeneral(null);
-      setWhatsApp(null);
-      return;
-    }
-    void load();
-  }, [isAuthenticated, load]);
-
-  useEffect(() => {
-    const onChanged = () => void load();
-    window.addEventListener(SETTINGS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, onChanged);
-  }, [load]);
-
-  const value = useMemo(
-    () => ({ general, loading, error, refresh: () => void load(), whatsApp }),
-    [general, loading, error, load, whatsApp],
-  );
-
-  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
-}
 
 export function useSettings(): SettingsContextValue {
   const ctx = useContext(SettingsContext);

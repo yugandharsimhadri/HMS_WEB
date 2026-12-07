@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Batch, Product } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
@@ -42,7 +42,9 @@ export function CorrectStockDialog({ product, batches, onClose, onCorrected }: P
   // One batch is the common case, and making them pick it from a list of one
   // is a click that teaches nothing.
   const [batchId, setBatchId] = useState(batches.length === 1 ? batches[0].id : '');
-  const [corrected, setCorrected] = useState('');
+  /** Null until somebody types, and tagged with the batch it was typed for,
+   *  so choosing a different batch offers that batch's count instead. */
+  const [typed, setTyped] = useState<{ batchId: string; value: string } | null>(null);
   const [reason, setReason] = useState('Recount');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,11 +52,11 @@ export function CorrectStockDialog({ product, batches, onClose, onCorrected }: P
 
   // Starts at what the system currently believes, so the operator changes a
   // number rather than typing one from nothing — and a correction to zero is
-  // then a deliberate act, not an empty box submitted by accident.
-  useEffect(() => {
-    const batch = batches.find((b) => b.id === batchId);
-    setCorrected(batch ? String(batch.qtyOnHand) : '');
-  }, [batchId, batches]);
+  // then a deliberate act, not an empty box submitted by accident. Read off
+  // the batch while rendering rather than copied in by an effect, which left
+  // the box showing the previous batch's count for one render.
+  const chosen = batches.find((b) => b.id === batchId);
+  const corrected = typed?.batchId === batchId ? typed.value : (chosen ? String(chosen.qtyOnHand) : '');
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -106,7 +108,7 @@ export function CorrectStockDialog({ product, batches, onClose, onCorrected }: P
 
           <label>
             Corrected quantity
-            <input type="number" min="0" value={corrected} onChange={(e) => setCorrected(e.target.value)} required />
+            <input type="number" min="0" value={corrected} onChange={(e) => setTyped({ batchId, value: e.target.value })} required />
           </label>
 
           <label>

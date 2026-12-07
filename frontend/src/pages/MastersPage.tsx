@@ -7,7 +7,8 @@ import type {
   AnesthesiaTypeMaster, DentalPackageMaster, DentalReplacementMaster,
   LabAnalyte, LabPackageMaster, LabReport, Procedure, ProcedureDepartment, VaccineMaster,
 } from '../api/types';
-import { VaccineEditorDialog, describeAgeDays } from '../masters/VaccineEditorDialog';
+import { VaccineEditorDialog } from '../masters/VaccineEditorDialog';
+import { describeAgeDays } from '../masters/vaccineAge';
 import { ProcedureEditorDialog } from '../masters/ProcedureEditorDialog';
 import { DentalPackageEditorDialog } from '../masters/DentalPackageEditorDialog';
 import { DentalReplacementEditorDialog } from '../masters/DentalReplacementEditorDialog';
@@ -42,7 +43,7 @@ const DEPARTMENTS: ProcedureDepartment[] = ['General', 'Pediatrics', 'Dentist'];
 export function MastersPage() {
   const general = useGeneralSettings();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<TabId>(params.get('tab')?.startsWith('ip') ? 'ip' : 'procedures');
+  const [chosenTab, setChosenTab] = useState<TabId>(params.get('tab')?.startsWith('ip') ? 'ip' : 'procedures');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -97,10 +98,10 @@ export function MastersPage() {
   }, [general]);
 
   // A tab can vanish when a module is switched off elsewhere; landing on a
-  // dead tab would show an empty screen with no way back.
-  useEffect(() => {
-    if (tabs.length > 0 && !tabs.some((t) => t.id === tab)) setTab(tabs[0].id);
-  }, [tabs, tab]);
+  // dead tab would show an empty screen with no way back. Worked out while
+  // rendering rather than corrected afterwards, so the dead tab is never on
+  // screen at all - and the loader below never fires for it.
+  const tab = tabs.some((t) => t.id === chosenTab) ? chosenTab : (tabs[0]?.id ?? chosenTab);
 
   const load = useCallback(async () => {
     const term = encodeURIComponent(search.trim());
@@ -227,7 +228,7 @@ export function MastersPage() {
             key={t.id}
             type="button"
             className={t.id === tab ? 'tab active' : 'tab'}
-            onClick={() => { setTab(t.id); setSearch(''); setStatus(''); }}
+            onClick={() => { setChosenTab(t.id); setSearch(''); setStatus(''); }}
           >
             {t.label}
           </button>

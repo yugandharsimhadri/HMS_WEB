@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Gender, Patient } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { agePartsFromDob, parseMonths } from './age';
 
 interface Props {
   existing: Patient | null;
@@ -15,34 +16,11 @@ interface Props {
 
 const BLOOD_GROUPS = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-/** Whole years and the months over them, between a date of birth and today —
- * Patient.AgePartsFromDob. Exported so BookVisitDialog's own quick "new patient"
- * sub-form computes age the same way when it too is given a date of birth. */
-export function agePartsFromDob(dob: string): { years: number; months: number } {
-  const birth = new Date(dob);
-  const now = new Date();
-  let months = (now.getFullYear() - birth.getFullYear()) * 12 + now.getMonth() - birth.getMonth();
-  if (now.getDate() < birth.getDate()) months -= 1;
-  months = Math.max(0, months);
-  return { years: Math.floor(months / 12), months: months % 12 };
-}
-
-/** Whole years between a date of birth and today — Patient.AgeFromDob. */
-export function ageFromDob(dob: string): number {
-  return agePartsFromDob(dob).years;
-}
-
-/** Months typed into an optional box: blank is 0, anything else is held to 0-11. */
-export function parseMonths(value: string): number {
-  const n = Math.floor(Number(value) || 0);
-  return Math.min(11, Math.max(0, n));
-}
-
 export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');
   const [phone, setPhone] = useState(existing?.phone ?? '');
-  const [age, setAge] = useState(existing && (existing.age > 0 || existing.ageMonths > 0) ? String(existing.age) : '');
-  const [months, setMonths] = useState(existing && existing.ageMonths > 0 ? String(existing.ageMonths) : '');
+  const [typedAge, setTypedAge] = useState(existing && (existing.age > 0 || existing.ageMonths > 0) ? String(existing.age) : '');
+  const [typedMonths, setTypedMonths] = useState(existing && existing.ageMonths > 0 ? String(existing.ageMonths) : '');
   const [dateOfBirth, setDateOfBirth] = useState(existing?.dateOfBirth?.slice(0, 10) ?? '');
   const [bloodGroup, setBloodGroup] = useState(existing?.bloodGroup ?? '');
   const [guardianName, setGuardianName] = useState(existing?.guardianName ?? '');
@@ -55,13 +33,12 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
 
   // A date of birth always wins over a typed age — it is the more precise of
   // the two, and re-typing an age every birthday is the reason ages on a
-  // register drift.
-  useEffect(() => {
-    if (!dateOfBirth) return;
-    const parts = agePartsFromDob(dateOfBirth);
-    setAge(String(parts.years));
-    setMonths(parts.months > 0 ? String(parts.months) : '');
-  }, [dateOfBirth]);
+  // register drift. Worked out here rather than copied into the age boxes by
+  // an effect, so the two can never be briefly out of step and what is
+  // submitted is always what the boxes show.
+  const fromDob = dateOfBirth ? agePartsFromDob(dateOfBirth) : null;
+  const age = fromDob ? String(fromDob.years) : typedAge;
+  const months = fromDob ? (fromDob.months > 0 ? String(fromDob.months) : '') : typedMonths;
 
   // With a DOB on file the age box has nothing left to decide, so it is
   // locked rather than left to disagree with it.
@@ -82,7 +59,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
     if (!dateOfBirth && !age.trim() && !months.trim()) { setError('Provide a date of birth or an age.'); return; }
     if (months.trim() && (Number(months) < 0 || Number(months) > 11)) { setError('Months must be between 0 and 11.'); return; }
 
-    const parts = dateOfBirth ? agePartsFromDob(dateOfBirth) : { years: Number(age) || 0, months: parseMonths(months) };
+    const parts = fromDob ?? { years: Number(age) || 0, months: parseMonths(months) };
     const years = parts.years;
 
     setBusy(true);
@@ -162,7 +139,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
                 type="number"
                 min="0"
                 value={age}
-                onChange={(e) => setAge(e.target.value)}
+                onChange={(e) => setTypedAge(e.target.value)}
                 disabled={!ageIsEditable}
               />
             </label>
@@ -176,7 +153,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
                 max="11"
                 placeholder="optional"
                 value={months}
-                onChange={(e) => setMonths(e.target.value)}
+                onChange={(e) => setTypedMonths(e.target.value)}
                 disabled={!ageIsEditable}
               />
             </label>
