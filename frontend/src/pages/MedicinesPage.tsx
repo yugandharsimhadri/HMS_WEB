@@ -36,6 +36,11 @@ export function MedicinesPage() {
   const find = useCallback(async (term: string) => {
     try {
       setProducts(await api.get<Product[]>(`/api/pharmacy/products?term=${encodeURIComponent(term)}&take=200`));
+      // Cleared on the way out, not only set on the way in: a search that
+      // failed once - a dropped connection, a token being refreshed - would
+      // otherwise leave "Could not load the catalogue." above a catalogue
+      // that is plainly there, for as long as the page stays open.
+      setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the catalogue.');
     }

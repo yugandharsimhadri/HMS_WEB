@@ -64,6 +64,13 @@ tests and the UAT harness all default to on a developer's machine. It is a
 development convenience on a server nothing outside the machine can reach;
 a production server gets its own.
 
+Choose a different one and nothing else has to be told: the unit tests read
+the `Database` section of `appsettings.Local.json` (section 4) when
+`SIVAYAANHMS_TEST_PG` is not set, so the password lives in the one
+git-ignored file. CI, which has no such file, sets that variable to a
+connection string naming its own host and a role allowed to `CREATEDB`,
+with no `Database` key.
+
 ---
 
 ## 3 · The `Database` section

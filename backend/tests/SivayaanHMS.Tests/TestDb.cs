@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
@@ -22,10 +23,22 @@ public sealed class FixedTenantContext(Guid tenantId) : ICurrentTenantContext
 /// test of them against a different database proves something true of a
 /// database nobody runs.
 ///
-/// The server comes from SIVAYAANHMS_TEST_PG when set — an Npgsql connection
-/// string naming a host and a role allowed to CREATE DATABASE, with no
-/// Database key — so CI can point at its own instance; otherwise the local
-/// server and the same development role docs/POSTGRESQL_SETUP.md creates.
+/// Where the server is, in order:
+///
+/// 1. SIVAYAANHMS_TEST_PG: an Npgsql connection string naming a host and a
+///    role allowed to CREATE DATABASE, with no Database key. For CI.
+/// 2. The developer's own appsettings.Local.json, which already holds their
+///    Database section and is git-ignored. A machine where the API runs can
+///    then run the tests without being told the same thing twice.
+/// 3. The local server and the development role docs/POSTGRESQL_SETUP.md
+///    creates.
+///
+/// Step 2 exists because step 3 is only a default, and a machine whose role
+/// was created with a different password failed all 300-odd tests with
+/// "28P01: password authentication failed" and nothing to say the password
+/// was the whole of the problem. The real password belongs in that
+/// git-ignored file and nowhere else: putting it here would commit a
+/// credential to a shared repository.
 /// </summary>
 public sealed class TestDb : IDisposable
 {
@@ -42,8 +55,75 @@ public sealed class TestDb : IDisposable
 
     public TestDb()
     {
-        _server = Environment.GetEnvironmentVariable(ServerOverrideVariable) ?? DefaultServer;
+        _server = Environment.GetEnvironmentVariable(ServerOverrideVariable)
+                  ?? FromDeveloperConfig()
+                  ?? DefaultServer;
     }
+
+    /// <summary>
+    /// The Database section of the API's appsettings.Local.json, as a server
+    /// connection string with no database name. Null when the file is not
+    /// there, cannot be read, or says nothing useful: each of which simply
+    /// means the default is used.
+    /// </summary>
+    private static string? FromDeveloperConfig()
+    {
+        try
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir is not null)
+            {
+                var candidate = Path.Combine(dir.FullName, "src", "SivayaanHMS.Api", "appsettings.Local.json");
+                if (File.Exists(candidate))
+                {
+                    using var json = JsonDocument.Parse(File.ReadAllText(candidate));
+                    if (!json.RootElement.TryGetProperty("Database", out var database)) return null;
+
+                    string? Read(string name) =>
+                        database.TryGetProperty(name, out var value) ? value.ToString() : null;
+
+                    if (Read("Username") is not { Length: > 0 } username) return null;
+                    if (Read("Password") is not { Length: > 0 } password) return null;
+
+                    var builder = new NpgsqlConnectionStringBuilder
+                    {
+                        Host = Read("Host") is { Length: > 0 } host ? host : "localhost",
+                        Username = username,
+                        Password = password,
+                    };
+                    if (int.TryParse(Read("Port"), out var port) && port > 0) builder.Port = port;
+
+                    return builder.ConnectionString;
+                }
+
+                dir = dir.Parent;
+            }
+        }
+        catch
+        {
+            // Any trouble reading it means the default, not a failure: this is
+            // a convenience, and a test run must not die over a config file it
+            // was only hoping to find.
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Says what to do about the one failure that is never a bug in the code
+    /// under test. Npgsql's 28P01 otherwise arrives as a stack trace out of
+    /// EnsureCreated, which reads as though the schema were broken.
+    /// </summary>
+    private Exception Explain(PostgresException ex) =>
+        ex.SqlState != PostgresErrorCodes.InvalidPassword
+            ? ex
+            : new InvalidOperationException(
+                $"The tests cannot sign in to PostgreSQL as \"{new NpgsqlConnectionStringBuilder(_server).Username}\". " +
+                "That is the database login, not anything the tests touch." + Environment.NewLine + Environment.NewLine +
+                "Either create the role as docs/POSTGRESQL_SETUP.md describes, or - if your role already exists " +
+                "with a different password - put it in the Database section of " +
+                "backend/src/SivayaanHMS.Api/appsettings.Local.json, which these tests read and git ignores. " +
+                $"For CI, set {ServerOverrideVariable} to a full Npgsql connection string with no Database key.", ex);
 
     private string ConnectionString =>
         new NpgsqlConnectionStringBuilder(_server) { Database = _database, ApplicationName = "SivayaanHMS-Tests" }.ConnectionString;
@@ -81,7 +161,14 @@ public sealed class TestDb : IDisposable
     public async Task MigrateAsync()
     {
         await using var db = CreateContext(Guid.Empty);
-        await db.Database.EnsureCreatedAsync();
+        try
+        {
+            await db.Database.EnsureCreatedAsync();
+        }
+        catch (PostgresException ex)
+        {
+            throw Explain(ex);
+        }
     }
 
     public IDbContextFactory<AppDbContext> CreateFactory(Guid tenantId) => new FixedTenantDbContextFactory(this, tenantId);
