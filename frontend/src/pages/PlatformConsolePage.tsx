@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { PlatformAdminAccount, PlatformClinic, PlatformMessaging, ResetPasswordResponse } from '../api/types';
 import { PlatformUsagePanel } from './PlatformUsagePanel';
+import { useLoad } from '../shell/useLoad';
 
 /** Empty string is what a cleared date input gives back, and it means "no
  * expiry" — distinct from a date that simply has not loaded yet. */
@@ -47,7 +48,7 @@ export function PlatformConsolePage() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useLoad(load);
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();

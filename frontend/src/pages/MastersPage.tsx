@@ -1,5 +1,5 @@
 import { useGeneralSettings } from '../settings/SettingsContext';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IpMastersPanel } from '../inpatient/IpMastersPanel';
 import { api, ApiError } from '../api/client';
@@ -18,6 +18,7 @@ import { LabReportEditorDialog } from '../masters/LabReportEditorDialog';
 import { LabPackageEditorDialog } from '../masters/LabPackageEditorDialog';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
+import { useLoad } from '../shell/useLoad';
 
 type TabId =
   | 'vaccines' | 'procedures'
@@ -139,7 +140,7 @@ export function MastersPage() {
     }
   }, [tab, search, department]);
 
-  useEffect(() => { void load(); }, [load]);
+  useLoad(load);
 
   const afterSave = async (message: string) => {
     setEditing(undefined);

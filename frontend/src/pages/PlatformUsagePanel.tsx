@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { PlatformClinicUsage, PlatformUsage, UsageCount, UsageStatus } from '../api/types';
+import { useLoad } from '../shell/useLoad';
 
 const WINDOWS = [7, 30, 90];
 
@@ -79,7 +80,7 @@ export function PlatformUsagePanel() {
     }
   }, [days]);
 
-  useEffect(() => { void load(); }, [load]);
+  useLoad(load);
 
   // Memoised so the empty fallback is the same array on every render; a new
   // [] each time made the three summaries below recompute on every keystroke.

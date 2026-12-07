@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
   ClinicProfile, ClinicUser, Doctor, DoctorSpeciality, DocumentTheme, GeneralSettings,
@@ -9,6 +9,7 @@ import { useSettings } from '../settings/SettingsContext';
 import { StaffEditorDialog } from '../settings/StaffEditorDialog';
 import { DoctorEditorDialog } from '../settings/DoctorEditorDialog';
 import { DataHealthTab } from '../settings/DataHealthTab';
+import { useLoad } from '../shell/useLoad';
 
 type Tab = 'clinic' | 'pharmacy' | 'doctors' | 'staff' | 'branding' | 'modules' | 'health';
 
@@ -135,7 +136,9 @@ function StaffTab() {
   // own — the server appends the same thing, this only shows it.
   const clinicCode = session?.username.slice(session.username.lastIndexOf('@') + 1) ?? '';
 
-  const load = async () => {
+  // Memoized because useLoad depends on its identity: a fresh function every
+  // render would re-fetch the staff list on every render.
+  const load = useCallback(async () => {
     try {
       setUsers(await api.get<ClinicUser[]>('/api/users'));
       setError(null);
@@ -144,9 +147,9 @@ function StaffTab() {
         ? 'Only an Admin can manage staff logins.'
         : 'Could not load the staff list.');
     }
-  };
+  }, []);
 
-  useEffect(() => { void load(); }, []);
+  useLoad(load);
 
   const resetPassword = async (u: ClinicUser) => {
     if (!window.confirm(

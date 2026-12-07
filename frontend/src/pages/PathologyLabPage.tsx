@@ -19,6 +19,7 @@ import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
+import { useLoad } from '../shell/useLoad';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
 
@@ -173,10 +174,14 @@ export function PathologyLabPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (selectedOrderId) void loadResultRows(selectedOrderId);
-    else setResultRows([]);
-  }, [selectedOrderId, loadResultRows]);
+  // Nothing to load until an order is picked. Letting one go - changing
+  // patient, or going back to the list - clears the rows where it happens,
+  // next to the setSelectedOrderId(null) that causes it.
+  const loadRowsForOrder = useCallback(
+    () => (selectedOrderId ? loadResultRows(selectedOrderId) : undefined),
+    [loadResultRows, selectedOrderId],
+  );
+  useLoad(loadRowsForOrder);
 
   // A package's consultation on the selected order: unused (and until when), or used on which visit.
   // Kept with the order it belongs to, so switching orders never shows the last one's.

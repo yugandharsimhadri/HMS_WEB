@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { MergeResult, Product, SimilarMedicine } from '../api/types';
 import { MedicineEditorDialog } from '../pharmacy/MedicineEditorDialog';
 import { useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { useLoad } from '../shell/useLoad';
 
 /**
  * The medicine catalogue — what a medicine is, not how much of it there is.
@@ -55,7 +56,11 @@ export function MedicinesPage() {
     }
   }, []);
 
-  useEffect(() => { void find(''); void findDuplicates(); }, [find, findDuplicates]);
+  /** Everything, which is what the screen opens on: its own function so the
+   *  hook below has something stable to depend on. */
+  const findAll = useCallback(() => find(''), [find]);
+  useLoad(findAll);
+  useLoad(findDuplicates);
 
   /**
    * Folds a group of duplicates into the one chosen to survive.

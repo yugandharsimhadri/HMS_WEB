@@ -9,6 +9,7 @@ import { CollectFeeDialog } from '../opd/CollectFeeDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
+import { useLoad } from '../shell/useLoad';
 
 /** How a status should read at a glance. The word still appears — colour
  *  alone would fail a colour-blind receptionist and a monochrome screen. */
@@ -89,9 +90,8 @@ export function OpdQueuePage() {
     });
   }, []);
 
-  useEffect(() => {
-    void refresh(date);
-  }, [date, refresh]);
+  const refreshThisDay = useCallback(() => refresh(date), [refresh, date]);
+  useLoad(refreshThisDay);
 
   // Split into the two columns for the chosen doctor and sitting. Visits
   // outside the sitting are counted rather than dropped: an afternoon

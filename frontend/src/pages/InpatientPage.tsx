@@ -6,6 +6,7 @@ import { AdmitDialog } from '../inpatient/AdmitDialog';
 import { dateTime, dayOfStay, money, todayInput } from '../inpatient/ip';
 import { useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { useLoad } from '../shell/useLoad';
 
 type View = 'beds' | 'admitted' | 'discharged';
 
@@ -52,7 +53,7 @@ export function InpatientPage() {
     }
   }, [view, from, to, term]);
 
-  useEffect(() => { void loadBoard(); }, [loadBoard]);
+  useLoad(loadBoard);
   useEffect(() => {
     const t = setTimeout(() => { void loadRows(); }, 250);
     return () => clearTimeout(t);

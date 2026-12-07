@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { HealthFinding, RepairResult } from '../api/types';
+import { useLoad } from '../shell/useLoad';
 
 /**
  * Medicines whose records cannot be right.
@@ -41,7 +42,7 @@ export function DataHealthTab() {
     }
   }, []);
 
-  useEffect(() => { void scan(); }, [scan]);
+  useLoad(scan);
 
   const toggle = (id: string) => {
     const next = new Set(chosen);

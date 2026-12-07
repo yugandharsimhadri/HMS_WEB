@@ -10,6 +10,7 @@ import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { useHotkey } from '../shell/hotkeys';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { useLoad } from '../shell/useLoad';
 
 /**
  * Patient register: search, everything on record behind each patient, and
@@ -82,7 +83,10 @@ export function PatientsPage() {
     }
   }, []);
 
-  useEffect(() => { void find(''); }, [find]);
+  /** Everything, which is what the screen opens on: its own function so the
+   *  hook below has something stable to depend on. */
+  const findAll = useCallback(() => find(''), [find]);
+  useLoad(findAll);
 
   useEffect(() => {
     const id = selectedId;

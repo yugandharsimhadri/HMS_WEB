@@ -15,6 +15,7 @@ import { useHotkey } from '../shell/hotkeys';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { WhatsAppWelcomeButton } from '../shell/WhatsAppSendButton';
+import { useLoad } from '../shell/useLoad';
 
 /** Today as a naive local date, deliberately NOT `toISOString().slice(0,10)`
  * — that converts to UTC first, so anywhere east of Greenwich the date
@@ -107,9 +108,8 @@ export function AppointmentsPage() {
     });
   }, []);
 
-  useEffect(() => {
-    void loadDay(date);
-  }, [date, loadDay]);
+  const loadThisDay = useCallback(() => loadDay(date), [loadDay, date]);
+  useLoad(loadThisDay);
 
   // The desktop reloads on tab change for exactly one reason: a booking made
   // on the Book tab otherwise never appears on Today's list until you leave

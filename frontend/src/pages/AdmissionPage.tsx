@@ -12,6 +12,7 @@ import {
 import { useHotkey } from '../shell/hotkeys';
 import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
+import { useLoad } from '../shell/useLoad';
 
 type Tab = 'bill' | 'payments' | 'notes' | 'discharge' | 'details';
 
@@ -37,7 +38,7 @@ export function AdmissionPage() {
     }
   }, [id]);
 
-  useEffect(() => { void load(); }, [load]);
+  useLoad(load);
 
   /** Every action on this screen: run it, show what went wrong in words, reload. */
   const act = useCallback(async (fn: () => Promise<unknown>, done?: string) => {

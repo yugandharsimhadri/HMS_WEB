@@ -9,6 +9,7 @@ import type {
   WhatsAppReminderStatus,
 } from '../api/types';
 import { useGeneralSettings } from '../settings/SettingsContext';
+import { useLoad } from '../shell/useLoad';
 
 /** The desktop's ReminderLeadDayOptions. Editable in the desktop, so the
  * field stays a number input with these as quick picks rather than a
@@ -92,7 +93,8 @@ export function RemindersPage() {
     }
   }, []);
 
-  useEffect(() => { void load(days, filter); }, [days, filter, load]);
+  const loadTheseReminders = useCallback(() => load(days, filter), [load, days, filter]);
+  useLoad(loadTheseReminders);
 
   useEffect(() => {
     void api

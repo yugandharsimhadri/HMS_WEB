@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { api } from '../api/client';
+import { useLoad } from './useLoad';
 
 /**
  * A list from the server, plus whether it actually arrived.
@@ -38,7 +39,7 @@ export function useLoadedList<T>(path: string, enabled = true) {
     }
   }, [path, enabled]);
 
-  useEffect(() => { void reload(); }, [reload]);
+  useLoad(reload);
 
   return { items, failed, loading, reload, setItems };
 }

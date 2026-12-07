@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "//lint:ci": "Fails on any NEW rule violation. --max-warnings is the count that is known about and accounted for, so the number can only come down; lower it whenever it does. The 23 that remain are all one shape: react/set-state-in-effect on `useEffect(() => { void load(); }, [load])`, where the rule reports any effect calling a function whose body sets state, without seeing that the state is set after an await. Loading a screen's data on mount is the one thing an effect is for, so these stay. Anything else the rule reports is real and has been fixed - see the commit that brought this number down from 39.",
-    "lint:ci": "oxlint --max-warnings 23",
+    "//lint:ci": "Fails on any rule violation at all - there are none, so keep it that way. Nothing here is suppressed and there is no eslint-disable comment in the codebase: every warning the rules raised has been fixed in the code. The last family to go was react/set-state-in-effect on `useEffect(() => { void load(); }, [load])`; the rule reports any effect calling a function whose body sets state, and cannot see that the state is set after an await. Loading a screen's data on mount is legitimate, so rather than contort each screen, that one effect now lives in src/shell/useLoad.ts and every screen calls the hook - read its comment before adding a loader.",
+    "lint:ci": "oxlint --max-warnings 0",
     "preview": "vite preview"
   },
   "dependencies": {

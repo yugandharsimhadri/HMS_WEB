@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Bed, IpChargeCategory, IpService, RoomType } from '../api/types';
 import { CATEGORY_LABEL, MANUAL_CATEGORIES } from './ip';
+import { useLoad } from '../shell/useLoad';
 
 /**
  * In-patient masters: room types, beds and the IP service list. Set up once,
@@ -24,7 +25,7 @@ export function IpMastersPanel() {
     setRoomTypes(r); setBeds(b); setServices(s);
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useLoad(load);
 
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setError(null); setStatus('');

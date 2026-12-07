@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { SETTINGS_CHANGED_EVENT, SettingsContext } from './SettingsContext';
 import type { GeneralSettings, WhatsAppStatus } from '../api/types';
+import { useLoad } from '../shell/useLoad';
 
 /** Loads what SettingsContext hands out, once per signed-in session. */
 export function SettingsProvider({ children }: { children: ReactNode }) {
@@ -36,10 +37,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     }
   }, [username]);
 
-  // Only once signed in. Asking before that guarantees a 401, which the API
-  // client now treats as an expired session and redirects on - so an
-  // unauthenticated fetch here would bounce the login screen to itself.
-  useEffect(() => { void load(); }, [load]);
+  // Only once signed in - load() returns at once without a username. Asking
+  // before that guarantees a 401, which the API client now treats as an
+  // expired session and redirects on, so an unauthenticated fetch here would
+  // bounce the login screen to itself.
+  useLoad(load);
 
   useEffect(() => {
     const onChanged = () => void load();

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Gender, LabAnalyte, LabAnalyteReferenceRange } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { useLoad } from '../shell/useLoad';
 
 interface Props {
   existing: LabAnalyte | null;
@@ -84,7 +85,7 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
     } catch { /* the analyte is still editable without them */ }
   }, [existing]);
 
-  useEffect(() => { void loadRanges(); }, [loadRanges]);
+  useLoad(loadRanges);
 
   const save = async (e: FormEvent) => {
     e.preventDefault();

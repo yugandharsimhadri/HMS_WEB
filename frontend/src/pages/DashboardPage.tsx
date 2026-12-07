@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { DashboardResponse } from '../api/types';
@@ -6,6 +6,7 @@ import { DateRange } from '../shell/DateRange';
 import { rangeLabel, todayInput, type Range } from '../shell/dates';
 import { useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { useLoad } from '../shell/useLoad';
 
 const money = (n: number) => `₹${n.toFixed(2)}`;
 
@@ -69,7 +70,7 @@ export function DashboardPage() {
     }
   }, [range]);
 
-  useEffect(() => { void load(); }, [load]);
+  useLoad(load);
 
   /** Segments, gaps and percentages — computed once so the donut and its
    * legend can never disagree. */

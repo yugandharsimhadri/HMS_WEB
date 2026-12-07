@@ -22,6 +22,7 @@ import { TestEditorDialog } from '../diagnostics/TestEditorDialog';
 import { TestPickerDialog } from '../diagnostics/TestPickerDialog';
 import { PackageEditorDialog } from '../diagnostics/PackageEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
+import { useLoad } from '../shell/useLoad';
 
 /** One line on the bill being built. `testId` is null for a test requested
  * as free text during a consultation — one we do not run in-house, still
@@ -183,10 +184,8 @@ export function DiagnosticsPage() {
     return () => clearTimeout(handle);
   }, [masterSearch, loadTests]);
 
-  useEffect(() => {
-    void loadPending();
-    void loadTodaysBills();
-  }, [loadPending, loadTodaysBills]);
+  useLoad(loadPending);
+  useLoad(loadTodaysBills);
 
   // ── Patient search ─────────────────────────────────────────────────────
 

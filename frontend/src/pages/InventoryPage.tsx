@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Batch, Product } from '../api/types';
 import { unitsFromPacking, unitWordFor } from '../pharmacy/packing';
@@ -7,6 +7,7 @@ import { CorrectStockDialog } from '../pharmacy/CorrectStockDialog';
 import { ImportBillDialog } from '../pharmacy/ImportBillDialog';
 import { useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { useLoad } from '../shell/useLoad';
 
 interface StockAdjustment {
   id: string;
@@ -27,11 +28,18 @@ interface StockAdjustment {
  * people at different times — the catalogue is set up once, stock moves every
  * delivery.
  */
+const NO_BATCHES: Batch[] = [];
+
 export function InventoryPage() {
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState<Product[]>([]);
   const [selected, setSelected] = useState<Product | null>(null);
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const selectedId = selected?.id ?? '';
+  /** The shelf for one medicine, tagged with which. Read as empty for any
+   *  other, so the panel never shows the last medicine's batches - with its
+   *  expiry dates and prices - under this one's name. */
+  const [shelf, setShelf] = useState<{ productId: string; rows: Batch[] }>({ productId: '', rows: [] });
+  const batches = shelf.productId === selectedId ? shelf.rows : NO_BATCHES;
   const [adjustments, setAdjustments] = useState<StockAdjustment[]>([]);
 
   const [receiving, setReceiving] = useState(false);
@@ -63,7 +71,7 @@ export function InventoryPage() {
   }, []);
 
   const loadBatches = useCallback(async (productId: string) => {
-    setBatches(await api.get<Batch[]>(`/api/pharmacy/products/${productId}/batches`));
+    setShelf({ productId, rows: await api.get<Batch[]>(`/api/pharmacy/products/${productId}/batches`) });
   }, []);
 
   const loadAdjustments = useCallback(async () => {
@@ -72,15 +80,17 @@ export function InventoryPage() {
     } catch { /* the trail is informative, not load-bearing */ }
   }, []);
 
-  useEffect(() => {
-    void find('');
-    void loadAdjustments();
-  }, [find, loadAdjustments]);
+  /** Everything, which is what the screen opens on: its own function so the
+   *  hook below has something stable to depend on. */
+  const findAll = useCallback(() => find(''), [find]);
+  useLoad(findAll);
+  useLoad(loadAdjustments);
 
-  useEffect(() => {
-    if (selected) void loadBatches(selected.id);
-    else setBatches([]);
-  }, [selected, loadBatches]);
+  const loadTheShelf = useCallback(
+    () => (selectedId ? loadBatches(selectedId) : undefined),
+    [loadBatches, selectedId],
+  );
+  useLoad(loadTheShelf);
 
   /**
    * Says so when a medicine's pack size and its units-per-pack disagree.

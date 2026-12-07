@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError, downloadFile, openPdf } from '../api/client';
 import { useGeneralSettings } from '../settings/SettingsContext';
@@ -6,6 +6,7 @@ import { DateRange } from '../shell/DateRange';
 import { todayInput, type Range } from '../shell/dates';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
+import { useLoad } from '../shell/useLoad';
 import type {
   CollectionsSummary, DayBookSummary,
   DiagnosticsReport,
@@ -243,8 +244,9 @@ export function ReportsPage() {
     }
   }, [from, to, isCollections]);
 
-  useEffect(() => { void load(tab); }, [tab, load]);
-  useEffect(() => { void loadSummary(); }, [loadSummary]);
+  const loadThisTab = useCallback(() => load(tab), [load, tab]);
+  useLoad(loadThisTab);
+  useLoad(loadSummary);
 
   const findBill = async () => {
     setError(null);
