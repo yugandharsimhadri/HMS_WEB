@@ -6,12 +6,13 @@ import { awaitingPharmacy, type CounterCustomer } from '../pharmacy/counterCusto
 import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { useGeneralSettings } from '../settings/SettingsContext';
-import { nextBatchMrp } from '../api/types';
-import { billAmounts, gross, lineAmounts, lineAmountsWithDiscount, spreadConcession, unitPrice } from '../clinical/gst';
+import { batchUnitPrice, counterUnitPrice, sellableBatches, sellablePrices } from '../api/types';
+import { billAmounts, gross, lineAmounts, lineAmountsWithDiscount, spreadConcession } from '../clinical/gst';
 import { ConcessionFields } from '../shell/ConcessionFields';
 import { describePacks } from '../clinical/doseMath';
 import { medicineDisplayName, unitWordFor } from '../pharmacy/packing';
 import { QuickStockDialog } from '../pharmacy/QuickStockDialog';
+import { ChooseBatchDialog } from '../pharmacy/ChooseBatchDialog';
 import { EditQuantityDialog } from '../pharmacy/EditQuantityDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
@@ -100,6 +101,12 @@ export function PharmacyCounterPage() {
   const [savedSale, setSavedSale] = useState<Sale | null>(null);
 
   const [quickStockFor, setQuickStockFor] = useState<Product | null>(null);
+
+  /** A batch the counter chose by hand for the medicine in the box, instead of
+   * the nearest expiry. Cleared whenever the medicine changes - it belongs to
+   * this choice of medicine, not to the bill. */
+  const [batchFor, setBatchFor] = useState<string | null>(null);
+  const [choosingBatch, setChoosingBatch] = useState(false);
   const [editingLine, setEditingLine] = useState<number | null>(null);
 
   // The counter's keyboard. The search box is where the hands live, so it
@@ -152,6 +159,7 @@ export function PharmacyCounterPage() {
 
   const pick = (product: Product) => {
     setSelected(product);
+    setBatchFor(null);
 
     // Offer the units this medicine can actually be sold in: a syrup is
     // bottles and nothing else; a strip of ten is tablets, or strips of 10.
@@ -183,13 +191,31 @@ export function PharmacyCounterPage() {
     const stock = selected.stockOnHand;
     if (stock <= 0) return `${selected.name} · out of stock`;
 
-    // What one unit costs from the batch that would actually be dispensed.
-    const packMrp = nextBatchMrp(selected);
-    const price = selected.unitsPerPack > 1 ? unitPrice(packMrp, selected.unitsPerPack) : packMrp;
+    const batches = sellableBatches(selected);
+    // The batch chosen by hand, or the one the allocator would take anyway.
+    const taking = (batchFor ? batches.find((b) => b.id === batchFor) : null) ?? batches[0];
+    if (!taking) return `${selected.name} · nothing in stock that can be sold`;
 
-    return `${selected.name} · ${stock} ${unitWord(selected, stock)} in stock` +
-      (price > 0 ? ` · ₹${price.toFixed(2)} each` : '');
-  }, [selected]);
+    const price = batchUnitPrice(taking);
+    const expires = new Date(taking.expiryDate)
+      .toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+
+    // Which batch, not just how much: with two prices on the shelf the figure
+    // alone does not say what is being handed over, and the batch number is
+    // what the customer's strip is printed with.
+    let line = `${selected.name} · ₹${price.toFixed(2)} each from batch ${taking.batchNo || '—'}` +
+      ` (exp ${expires}) · ${taking.qtyOnHand} of ${stock} ${unitWord(selected, stock)} at this price`;
+
+    if (batchFor) line += ' · chosen by hand';
+
+    // Say the other prices out loud. A quantity larger than this batch runs
+    // straight into them, and the bill then carries two lines at two rates.
+    const others = sellablePrices(selected).filter((p) => p !== price);
+    if (others.length > 0)
+      line += `, then ${others.map((p) => `₹${p.toFixed(2)}`).join(', ')}`;
+
+    return line;
+  }, [selected, batchFor]);
 
   /** Replaces every line for one medicine from a fresh allocation, so a
    * second Add of the same medicine does not double-count against the
@@ -249,6 +275,7 @@ export function PharmacyCounterPage() {
       const result = await api.post<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
         productId: product.id,
         units: alreadyOnBill + adding,
+        preferBatchId: batchFor,
       });
 
       if (result.shortfall > 0) {
@@ -299,6 +326,7 @@ export function PharmacyCounterPage() {
       // instead of adding the next medicine.
       setQuantity(1);
       setSelected(null);
+      setBatchFor(null);
       setSearch('');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not allocate stock.');
@@ -479,6 +507,7 @@ export function PharmacyCounterPage() {
     setDoctorName('');
     setTransactionNo('');
     setSelected(null);
+    setBatchFor(null);
     setCustomer(null);
     setLoadWarning('');
     setChargeToIp(false);
@@ -554,10 +583,27 @@ export function PharmacyCounterPage() {
 
   // One list, used by both the arrow keys and the markup. Deriving it twice
   // is how the highlighted row and the row Enter picks drift apart.
-  const visibleMatches = useMemo(
-    () => (!selected && search.trim() ? matches.slice(0, 12) : []),
-    [selected, search, matches],
-  );
+  const visibleMatches = useMemo(() => {
+    if (selected || !search.trim()) return [];
+
+    // Cheapest first, as the counter asked.
+    //
+    // The twelve are taken *before* the sort, not after: which rows are
+    // candidates has to follow what was typed, the way it always has. Sorting
+    // the whole result and then cutting would quietly drop a dear medicine off
+    // the end of a long list, and "it is not in the list" is a worse failure
+    // at a counter than "it is further down".
+    //
+    // Nothing sellable prices at zero, and zero would otherwise make every
+    // empty shelf look like the best offer going, so those sort to the bottom.
+    return matches.slice(0, 12).sort((a, b) => {
+      const pa = counterUnitPrice(a);
+      const pb = counterUnitPrice(b);
+      if ((pa > 0) !== (pb > 0)) return pa > 0 ? -1 : 1;
+      if (pa !== pb) return pa - pb;
+      return a.name.localeCompare(b.name);
+    });
+  }, [selected, search, matches]);
 
   // A new search starts with nothing chosen.
   useEffect(() => { setHighlight(-1); }, [search, selected]);
@@ -589,9 +635,20 @@ export function PharmacyCounterPage() {
   useHotkey('f6', 'Load an OPD prescription', G, () => {
     if (selectedVisitId) void loadPrescription();
   }, { whileTyping: true });
+  // whileTyping for the same reason as F10 below: choosing a medicine with
+  // Enter leaves the cursor in the search box, so without it this key worked
+  // only when the medicine had been picked with the mouse.
   useHotkey('f7', 'Quick stock for this medicine', G, () => {
     if (selected) setQuickStockFor(selected);
-  });
+  }, { whileTyping: true });
+  // Only when there is a choice to make. Bound with a `when` so that on the
+  // ordinary single-batch medicine the key is never claimed at all.
+  // whileTyping, like save and load: choosing a medicine with Enter leaves the
+  // cursor in the search box, and a key that is ignored exactly where the
+  // keyboard flow leaves you is a key nobody can reach. It types nothing there.
+  useHotkey('f10', 'Choose which batch to sell from', G, () => {
+    setChoosingBatch(true);
+  }, { whileTyping: true, when: () => !!selected && sellableBatches(selected).length > 1 });
   useHotkey('f4', 'Save the bill', G, () => {
     if (!saving && lines.length > 0) void completeSale(false);
   }, { whileTyping: true });
@@ -684,7 +741,7 @@ export function PharmacyCounterPage() {
               ref={searchRef}
               placeholder="Medicine name"
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setSelected(null); }}
+              onChange={(e) => { setSearch(e.target.value); setSelected(null); setBatchFor(null); }}
             />
           </label>
           <label className="field qty">
@@ -721,6 +778,14 @@ export function PharmacyCounterPage() {
           >
             Quick stock
           </button>
+          {/* Only where there is more than one batch to choose between -
+              otherwise it is a button that can only confirm what is already
+              happening. */}
+          {selected && sellableBatches(selected).length > 1 && (
+            <button type="button" className="ghost" onClick={() => setChoosingBatch(true)}>
+              Choose batch <span className="kbd">{describeCombo('f10')}</span>
+            </button>
+          )}
         </form>
 
         {selectedSummary && <p className="hint">{selectedSummary}</p>}
@@ -743,7 +808,22 @@ export function PharmacyCounterPage() {
                       than a wrong price. */}
                   {p.name}
                   {p.strength && <strong> {p.strength}</strong>}
-                  {p.packSize ? ` (${p.packSize})` : ''} — stock {p.stockOnHand}
+                  {p.packSize ? ` (${p.packSize})` : ''}
+                  {/* The price the next unit would be sold at. Shown on every
+                      row, not only the ambiguous ones: at a counter the price
+                      is half of what is being chosen between, and leaving it
+                      until after the medicine is picked is leaving it until
+                      after the decision. */}
+                  {counterUnitPrice(p) > 0
+                    ? <> — <strong>₹{counterUnitPrice(p).toFixed(2)}</strong></>
+                    : ' — no price'}
+                  {` · ${p.stockOnHand} left`}
+                  {/* More than one price in sellable stock: the pack decides
+                      what is charged, so say so here rather than letting the
+                      bill be the first time anyone notices. */}
+                  {sellablePrices(p).length > 1 && (
+                    <span className="hint"> · {sellablePrices(p).length} prices</span>
+                  )}
                   {p.schedule !== 'None' && <span className="hint"> · Schedule {p.schedule}</span>}
                 </button>
               </li>
@@ -868,7 +948,16 @@ export function PharmacyCounterPage() {
         </div>
       </section>
 
-      <ShortcutHints keys={[['f2', 'new bill'], ['f9', 'patient'], ['f3', 'find medicine'], ['arrowup arrowdown enter', 'choose'], ['f6', 'load prescription'], ['f7', 'quick stock'], ['f4', 'save'], ['f8', 'save & print']]} />
+      <ShortcutHints keys={[['f2', 'new bill'], ['f9', 'patient'], ['f3', 'find medicine'], ['arrowup arrowdown enter', 'choose'], ['f6', 'load prescription'], ['f7', 'quick stock'], ['f10', 'choose batch'], ['f4', 'save'], ['f8', 'save & print']]} />
+
+      {choosingBatch && selected && (
+        <ChooseBatchDialog
+          product={selected}
+          chosen={batchFor}
+          onClose={() => setChoosingBatch(false)}
+          onChoose={setBatchFor}
+        />
+      )}
 
       {quickStockFor && (
         <QuickStockDialog

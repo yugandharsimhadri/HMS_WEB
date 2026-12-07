@@ -30,6 +30,23 @@ public class DuplicateMedicineException(Product existing, string message) : Inva
     public Product Existing { get; } = existing;
 }
 
+/// <summary>
+/// Raised when a medicine looks like one already in the catalogue without
+/// being identical to it - "syp seez cold" against "syp Seezcold".
+///
+/// Not a refusal. The two really can be different products, so this is a
+/// question for whoever is typing, and <c>allowSimilar</c> is them answering
+/// it. What it is for: a price rise entered as a second medicine instead of a
+/// second batch, which then splits the stock, the reorder level, the expiry
+/// tracking and every report in two, and puts two prices on the counter's
+/// screen under one name.
+/// </summary>
+public class SimilarMedicineException(IReadOnlyList<Product> similar, string message)
+    : InvalidOperationException(message)
+{
+    public IReadOnlyList<Product> Similar { get; } = similar;
+}
+
 /// <summary>What re-counting a medicine's existing batches would do.</summary>
 public class RepackPreview
 {
@@ -161,7 +178,13 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
             .ToListAsync();
     }
 
-    public async Task SaveProductAsync(Product product)
+    /// <param name="allowSimilar">
+    /// The person typing has been shown what this resembles and said it is a
+    /// different medicine. Only silences <see cref="SimilarMedicineException"/>;
+    /// an exact duplicate is still refused, because that one is a database
+    /// constraint and not an opinion.
+    /// </param>
+    public async Task SaveProductAsync(Product product, bool allowSimilar = false)
     {
         await using var db = await factory.CreateDbContextAsync();
 
@@ -179,7 +202,27 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
                 $"two records split the stock and both appear at the counter.");
         }
 
+        var nearKey = product.BuildNearKey();
+
+        if (!allowSimilar)
+        {
+            var similar = await db.Products.AsNoTracking()
+                .Where(p => !p.IsDeleted && p.NearKey == nearKey && p.Id != product.Id)
+                .OrderBy(p => p.Name)
+                .ToListAsync();
+
+            if (similar.Count > 0)
+            {
+                var names = string.Join(", ", similar.Select(p => $"\"{p.Name}\""));
+                throw new SimilarMedicineException(similar,
+                    $"{names} {(similar.Count == 1 ? "is" : "are")} already in the catalogue, spelled " +
+                    $"differently. If this is the same medicine at a new price, add a batch to it instead - " +
+                    $"a second record splits the stock and puts two prices on the counter under one name.");
+            }
+        }
+
         product.SearchKey = key;
+        product.NearKey = nearKey;
 
         // Kept in step here rather than computed on read, because the database
         // has to be able to sort by it and SQLite cannot order by a C#
@@ -190,6 +233,7 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         {
             var existing = await db.Products.FirstAsync(p => p.Id == product.Id);
             existing.SearchKey = key;
+            existing.NearKey = nearKey;
             existing.Name = product.Name;
             existing.GenericName = product.GenericName;
             existing.Manufacturer = product.Manufacturer;
@@ -220,6 +264,91 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         await db.SaveChangesAsync();
     }
 
+    /// <summary>What a merge moved, so the screen can say it rather than claim success.</summary>
+    public sealed record MergeResult(
+        string FromName, string IntoName, int Batches, int Units,
+        int StockEntryLines, int SoldLines, int Adjustments, int VendorCodes);
+
+    /// <summary>
+    /// Folds one medicine into another: the same drug entered twice.
+    ///
+    /// Everything that pointed at the first points at the second afterwards -
+    /// its batches and their stock, the receiving lines, the adjustments, the
+    /// vendor codes, and the lines of bills already issued. The first is then
+    /// removed.
+    ///
+    /// Past bills are untouched in substance: a SaleItem carries its own
+    /// ProductName, BatchNo, expiry and MRP, so a reprint shows what was
+    /// handed over on the day whatever happens to the catalogue afterwards.
+    /// Moving its ProductId only means the stock report stops counting one
+    /// medicine as two.
+    ///
+    /// The surviving record's own fields win - its GST rate, pack size,
+    /// schedule and rack. Batches keep the units-per-pack they were received
+    /// with, as they always do, so old stock still prices against the pack it
+    /// actually came in.
+    /// </summary>
+    public async Task<MergeResult> MergeProductsAsync(Guid fromId, Guid intoId)
+    {
+        if (fromId == intoId)
+            throw new InvalidOperationException("That is the same medicine on both sides.");
+
+        await using var db = await factory.CreateDbContextAsync();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var from = await db.Products.FirstOrDefaultAsync(p => p.Id == fromId && !p.IsDeleted)
+                   ?? throw new InvalidOperationException("The medicine being merged no longer exists.");
+        var into = await db.Products.FirstOrDefaultAsync(p => p.Id == intoId && !p.IsDeleted)
+                   ?? throw new InvalidOperationException("The medicine to merge into no longer exists.");
+
+        var batches = await db.Batches.Where(x => x.ProductId == fromId).ToListAsync();
+        var entryLines = await db.StockEntryItems.Where(x => x.ProductId == fromId).ToListAsync();
+        var soldLines = await db.SaleItems.Where(x => x.ProductId == fromId).ToListAsync();
+        var adjustments = await db.StockAdjustments.Where(x => x.ProductId == fromId).ToListAsync();
+        var vendorCodes = await db.VendorProductCodes.Where(x => x.ProductId == fromId).ToListAsync();
+
+        foreach (var x in batches) x.ProductId = intoId;
+        foreach (var x in entryLines) x.ProductId = intoId;
+        foreach (var x in soldLines) x.ProductId = intoId;
+        foreach (var x in adjustments) x.ProductId = intoId;
+        foreach (var x in vendorCodes) x.ProductId = intoId;
+
+        var units = batches.Where(x => !x.IsDeleted).Sum(x => x.QtyOnHand);
+
+        // Soft-deleted, like everything else here. The unique index on
+        // SearchKey is filtered on IsDeleted, so the name it was using is free
+        // again straight away - which matters, because the usual next step
+        // after a merge is renaming the survivor to the spelling that was kept.
+        from.IsDeleted = true;
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        return new MergeResult(from.Name, into.Name, batches.Count, units,
+            entryLines.Count, soldLines.Count, adjustments.Count, vendorCodes.Count);
+    }
+
+    /// <summary>
+    /// Medicines that look like one another - the catalogue's existing
+    /// duplicates, which detection at save time cannot help with because they
+    /// are already there.
+    /// </summary>
+    public async Task<List<List<Product>>> FindSimilarGroupsAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var all = await db.Products.AsNoTracking().Include(p => p.Batches)
+            .Where(p => !p.IsDeleted)
+            .OrderBy(p => p.Name)
+            .ToListAsync();
+
+        return all.GroupBy(p => string.IsNullOrEmpty(p.NearKey) ? p.BuildNearKey() : p.NearKey)
+            .Where(g => g.Count() > 1)
+            .OrderBy(g => g.First().Name)
+            .Select(g => g.ToList())
+            .ToList();
+    }
+
     // ── Stock ──────────────────────────────────────────────────────────────
 
     /// <summary>Batches with stock left, nearest expiry first — the order stock is dispensed in.</summary>
@@ -245,13 +374,28 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
     /// bill line because the batch number and expiry of what was actually handed
     /// over has to appear on the invoice.
     /// </summary>
-    public async Task<(List<Allocation> Allocations, int Shortfall)> AllocateAsync(Guid productId, int units)
+    /// <param name="preferBatchId">
+    /// A batch the counter chose by hand, which goes first; the rest of the
+    /// quantity still falls to nearest expiry behind it. Null is the normal
+    /// path and nearest expiry throughout.
+    ///
+    /// Only the order changes. Expired stock is still never dispensed and a
+    /// batch with nothing in it still gives nothing, so a stale or invented
+    /// id quietly costs nothing - it simply is not in the list to move.
+    /// </param>
+    public async Task<(List<Allocation> Allocations, int Shortfall)> AllocateAsync(
+        Guid productId, int units, Guid? preferBatchId = null)
     {
         var allocations = new List<Allocation>();
         if (units <= 0) return (allocations, 0);
 
         // Expired stock is never dispensed, whatever else happens.
         var sellable = (await GetSellableBatchesAsync(productId)).Where(b => !b.IsExpired).ToList();
+
+        // The chosen batch to the front, everything else in the order it was
+        // read - which GetSellableBatchesAsync already put at nearest expiry.
+        if (preferBatchId is { } chosen && sellable.Any(b => b.Id == chosen))
+            sellable = sellable.OrderByDescending(b => b.Id == chosen).ToList();
 
         var taken = new Dictionary<Guid, int>();
         var remaining = units;

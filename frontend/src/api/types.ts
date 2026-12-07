@@ -488,13 +488,85 @@ export interface Product {
   batches: Batch[];
 }
 
+/**
+ * A medicine named by the duplicate check — either one a save was stopped
+ * over, or one of a group already in the catalogue that resemble each other.
+ */
+export interface SimilarMedicine {
+  id: string;
+  name: string;
+  manufacturer: string | null;
+  strength: string | null;
+  packSize: string | null;
+  stockOnHand: number;
+}
+
+/** What a merge moved. */
+export interface MergeResult {
+  fromName: string;
+  intoName: string;
+  batches: number;
+  units: number;
+  stockEntryLines: number;
+  soldLines: number;
+  adjustments: number;
+  vendorCodes: number;
+}
+
+/**
+ * The batches this medicine can actually be dispensed from, nearest expiry
+ * first — the same set, in the same order, that the server allocates from
+ * (PharmacyService.AllocateAsync).
+ *
+ * Expired stock is excluded here as it is there. Quoting the price of a
+ * batch that will never leave the shelf is worse than quoting nothing, and
+ * it is the first row of this list that the counter charges.
+ */
+export function sellableBatches(product: Product): Batch[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  return (product.batches ?? [])
+    .filter((b) => !b.isDeleted && b.qtyOnHand > 0 && new Date(b.expiryDate) >= today)
+    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+}
+
 /** What one unit costs from the batch that would actually be dispensed —
  * the desktop's SaleViewModel.UnitPriceOf. */
 export function nextBatchMrp(product: Product): number {
-  const next = (product.batches ?? [])
-    .filter((b) => !b.isDeleted && b.qtyOnHand > 0)
-    .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0];
-  return next?.mrp ?? 0;
+  return sellableBatches(product)[0]?.mrp ?? 0;
+}
+
+/**
+ * What one unit of a batch costs.
+ *
+ * Against the *batch's* pack size, not the product's: that field is
+ * snapshotted at receiving precisely because a manufacturer changes pack
+ * size between consignments, and old stock has to price against the pack it
+ * came in.
+ */
+export function batchUnitPrice(batch: Batch): number {
+  const perPack = Math.max(1, batch.unitsPerPack);
+  return perPack <= 1 ? batch.mrp : Math.round((batch.mrp / perPack) * 100) / 100;
+}
+
+/** What the next unit sold will cost. Zero when there is nothing to sell. */
+export function counterUnitPrice(product: Product): number {
+  const next = sellableBatches(product)[0];
+  return next ? batchUnitPrice(next) : 0;
+}
+
+/**
+ * The distinct unit prices sitting in sellable stock, cheapest first.
+ *
+ * More than one is the ordinary consequence of a price rise between
+ * consignments: the MRP is printed on the pack, so what the customer pays
+ * depends on which batch is handed over, and the counter has to be able to
+ * see that before it quotes.
+ */
+export function sellablePrices(product: Product): number[] {
+  const prices = sellableBatches(product).map(batchUnitPrice);
+  return [...new Set(prices)].sort((a, b) => a - b);
 }
 
 /** The price this medicine was last received at — what Quick stock

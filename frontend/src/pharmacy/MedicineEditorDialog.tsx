@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { DispensingUnit, DrugSchedule, Product } from '../api/types';
+
+/** The 409 body of a near-duplicate, as opposed to the plain string of an exact one. */
+function isSimilarResponse(body: unknown): body is { message: string; similar: SimilarMedicine[] } {
+  return !!body && typeof body === 'object' && Array.isArray((body as { similar?: unknown }).similar);
+}
+import type { DispensingUnit, DrugSchedule, Product, SimilarMedicine } from '../api/types';
 import { DISPENSING_UNITS, unitsFromPacking, unitWordFor } from './packing';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 
@@ -61,6 +66,8 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
   const [dispensingUnit, setDispensingUnit] = useState<DispensingUnit>(existing?.dispensingUnit ?? 'Tablet');
 
   const [error, setError] = useState<string | null>(null);
+  /** Medicines the server stopped the save over; null when it has not. */
+  const [similar, setSimilar] = useState<SimilarMedicine[] | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Stock already on the shelf is counted against an existing medicine's
@@ -99,9 +106,18 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
     };
   }, [unitsPerPack, packSize, dispensingUnit]);
 
-  const onSubmit = async (e: FormEvent) => {
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
+    void save(false);
+  };
+
+  /**
+   * @param allowSimilar The server has already asked whether this is the same
+   * medicine under another spelling, and the answer was no.
+   */
+  const save = async (allowSimilar: boolean) => {
     setError(null);
+    setSimilar(null);
 
     if (!name.trim()) { setError('The brand name is required.'); return; }
 
@@ -129,6 +145,7 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
         // clue why.
         allowLooseSale,
         dispensingUnit,
+        allowSimilar,
       };
 
       await api.post('/api/pharmacy/products', body);
@@ -173,7 +190,14 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
     } catch (err) {
       // A duplicate is not a failure — it is a wrong turn worth offering a
       // way out of. Nobody adds one on purpose; they could not find the first.
-      if (err instanceof ApiError && err.status === 409) {
+      //
+      // The looser case — same medicine, different spelling — comes back with
+      // the medicines it means, so it can be a question with answers rather
+      // than a sentence the person has to act on themselves.
+      if (err instanceof ApiError && err.status === 409 && isSimilarResponse(err.body)) {
+        setSimilar(err.body.similar);
+        setError(err.message);
+      } else if (err instanceof ApiError && err.status === 409) {
         setError(err.message);
       } else {
         setError(err instanceof ApiError ? err.message : 'Could not save the medicine.');
@@ -277,6 +301,32 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
           )}
 
           {error && <p className="auth-error">{error}</p>}
+
+          {similar && (
+            <div className="hint warn">
+              <p>Already in the catalogue:</p>
+              <ul>
+                {similar.map((m) => (
+                  <li key={m.id}>
+                    <strong>{m.name}</strong>
+                    {m.strength ? ` ${m.strength}` : ''}
+                    {m.packSize ? ` (${m.packSize})` : ''}
+                    {m.manufacturer ? ` · ${m.manufacturer}` : ''}
+                    {` · ${m.stockOnHand} in stock`}
+                  </li>
+                ))}
+              </ul>
+              <p>
+                If this is the same medicine at a new price, close this and add a batch to it —
+                a second record splits the stock and shows two prices at the counter.
+              </p>
+              <div className="inline-form">
+                <button type="button" className="ghost" disabled={busy} onClick={() => void save(true)}>
+                  No, this is a different medicine — add it
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>

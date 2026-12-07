@@ -270,6 +270,11 @@ public class AppDbContext : DbContext
              .IsUnique()
              .HasFilter("\"IsDeleted\" = false");
 
+            // The loose key beside the strict one. Not unique on purpose - see
+            // Product.NearKeyFor. It only has to be quick to look up, because
+            // every save asks it "is there already something like this?".
+            e.HasIndex(x => new { x.TenantId, x.NearKey });
+
             e.Ignore(x => x.StockOnHand);
             e.Ignore(x => x.PackDescription);
             e.Ignore(x => x.UnitPriceLabel);

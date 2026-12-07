@@ -585,6 +585,39 @@ public class Product : BaseEntity
 
     public string BuildKey() => KeyFor(Name, Manufacturer, PackSize, Strength);
 
+    /// <summary>
+    /// A looser key than <see cref="SearchKey"/>, for *noticing* a medicine
+    /// that has been entered twice rather than forbidding it.
+    ///
+    /// Same four parts, but with every space and mark removed instead of
+    /// whitespace merely collapsed, so "syp Seezcold" and "syp seez cold"
+    /// land on the same value. The real catalogue that prompted this held
+    /// both, at two prices, because a price rise was entered as a new
+    /// medicine instead of a new batch - and the strict key could not see it,
+    /// since one spacebar makes two different strings.
+    ///
+    /// Deliberately NOT unique and deliberately not the stored constraint.
+    /// Squashing is a guess: "Vitamin D3" and "VitaminD3" could in principle
+    /// be two real products, and a clinic that already holds such a pair
+    /// could not be migrated into a unique index at all. A guess belongs in a
+    /// question to the person typing, never in a constraint.
+    /// </summary>
+    public static string NearKeyFor(string? name, string? manufacturer, string? packSize, string? strength)
+    {
+        static string Squash(string? value) =>
+            new((value ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+        return $"{Squash(name)}|{Squash(manufacturer)}|{Squash(packSize)}|{Squash(strength)}";
+    }
+
+    public string BuildNearKey() => NearKeyFor(Name, Manufacturer, PackSize, Strength);
+
+    /// <summary>
+    /// <see cref="NearKeyFor"/>, kept in step by the save. Indexed, not
+    /// unique: it is how the screen finds what to ask about.
+    /// </summary>
+    public string NearKey { get; set; } = "";
+
     public ICollection<Batch> Batches { get; set; } = [];
 
     public int StockOnHand => Batches.Where(b => !b.IsDeleted).Sum(b => b.QtyOnHand);

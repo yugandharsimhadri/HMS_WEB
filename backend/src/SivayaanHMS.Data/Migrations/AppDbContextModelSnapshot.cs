@@ -3549,6 +3549,10 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("NearKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("PackSize")
                         .HasColumnType("text");
 
@@ -3595,6 +3599,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Name");
+
+                    b.HasIndex("TenantId", "NearKey");
 
                     b.HasIndex("TenantId", "SearchKey")
                         .IsUnique()

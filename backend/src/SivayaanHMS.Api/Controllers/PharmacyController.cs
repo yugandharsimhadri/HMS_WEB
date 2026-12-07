@@ -6,7 +6,9 @@ using SivayaanHMS.Data;
 
 namespace SivayaanHMS.Api.Controllers;
 
-public record AllocateRequest(Guid ProductId, int Units);
+/// <param name="PreferBatchId">Set when the counter chose a batch itself, rather
+/// than taking the nearest expiry the allocator would pick.</param>
+public record AllocateRequest(Guid ProductId, int Units, Guid? PreferBatchId = null);
 
 /// <summary>The bill header the counter may set. Every amount on the saved
 /// Sale is recomputed server-side from the lines, so none of them appear
@@ -30,7 +32,14 @@ public record SaveProductRequest(
     Guid? Id, string Name, string? GenericName, string? Manufacturer, string? Composition,
     string? Storage, string? Strength, string? PackSize, string HsnCode, decimal GstRate,
     DrugSchedule Schedule, string? RackLocation, int ReorderLevel, bool IsActive, int UnitsPerPack,
-    bool AllowLooseSale, DispensingUnit DispensingUnit);
+    bool AllowLooseSale, DispensingUnit DispensingUnit, bool AllowSimilar = false);
+
+/// <summary>One of the medicines a save was stopped over, as the screen needs to show it.</summary>
+public record SimilarMedicine(Guid Id, string Name, string? Manufacturer, string? Strength,
+    string? PackSize, int StockOnHand);
+
+/// <summary>A 409 the screen can act on rather than only print: which medicines, and why.</summary>
+public record SimilarMedicineResponse(string Message, IReadOnlyList<SimilarMedicine> Similar);
 public record QuickAddStockRequest(int Packs, decimal Mrp, string? BatchNo, DateTime? Expiry, decimal PurchaseRate);
 
 /// <summary>One delivery line going onto the shelf — what a delivery note
@@ -113,14 +122,49 @@ public class PharmacyController(
 
         try
         {
-            await pharmacy.SaveProductAsync(product);
+            await pharmacy.SaveProductAsync(product, request.AllowSimilar);
             return NoContent();
         }
         catch (DuplicateMedicineException ex)
         {
             return Conflict(ex.Message);
         }
+        catch (SimilarMedicineException ex)
+        {
+            // Structured, unlike the exact-duplicate case above: this one is a
+            // question, and the screen has to be able to offer the medicines it
+            // is asking about rather than name them in a sentence.
+            return Conflict(new SimilarMedicineResponse(ex.Message, ex.Similar.Select(Describe).ToList()));
+        }
     }
+
+    /// <summary>
+    /// Folds one medicine into another - the same drug entered twice, usually
+    /// because a price rise was entered as a new medicine rather than a new
+    /// batch. Everything the first owned moves to the second.
+    /// </summary>
+    [HttpPost("products/{id:guid}/merge-into/{targetId:guid}")]
+    public async Task<IActionResult> MergeProduct(Guid id, Guid targetId)
+    {
+        try
+        {
+            return Ok(await pharmacy.MergeProductsAsync(id, targetId));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>Medicines already in the catalogue that look like one another.</summary>
+    [HttpGet("products/similar")]
+    public async Task<IActionResult> Similar()
+        => Ok((await pharmacy.FindSimilarGroupsAsync())
+            .Select(g => g.Select(Describe).ToList())
+            .ToList());
+
+    private static SimilarMedicine Describe(Product p) =>
+        new(p.Id, p.Name, p.Manufacturer, p.Strength, p.PackSize, p.StockOnHand);
 
     /// <summary>Puts stock on the shelf for a medicine that is physically
     /// there but not yet in the system - the counter's own path, distinct
@@ -151,7 +195,7 @@ public class PharmacyController(
     [HttpPost("allocate")]
     public async Task<IActionResult> Allocate(AllocateRequest request)
     {
-        var (allocations, shortfall) = await pharmacy.AllocateAsync(request.ProductId, request.Units);
+        var (allocations, shortfall) = await pharmacy.AllocateAsync(request.ProductId, request.Units, request.PreferBatchId);
         return Ok(new
         {
             allocations = allocations.Select(a => new { batch = a.Batch, units = a.Units }),

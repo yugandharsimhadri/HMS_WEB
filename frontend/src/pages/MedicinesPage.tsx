@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Product } from '../api/types';
+import type { MergeResult, Product, SimilarMedicine } from '../api/types';
 import { MedicineEditorDialog } from '../pharmacy/MedicineEditorDialog';
 import { useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
@@ -20,6 +20,10 @@ export function MedicinesPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  /** Medicines already in the catalogue that resemble one another, grouped. */
+  const [duplicates, setDuplicates] = useState<SimilarMedicine[][]>([]);
+  const [merging, setMerging] = useState(false);
+
   const searchRef = useRef<HTMLInputElement>(null);
 
   const G = 'Medicines';
@@ -37,7 +41,60 @@ export function MedicinesPage() {
     }
   }, []);
 
-  useEffect(() => { void find(''); }, [find]);
+  const findDuplicates = useCallback(async () => {
+    try {
+      setDuplicates(await api.get<SimilarMedicine[][]>('/api/pharmacy/products/similar'));
+    } catch {
+      // Optional: the catalogue below is the screen's job, and this panel
+      // failing to load is not a reason to show nothing.
+    }
+  }, []);
+
+  useEffect(() => { void find(''); void findDuplicates(); }, [find, findDuplicates]);
+
+  /**
+   * Folds a group of duplicates into the one chosen to survive.
+   *
+   * One call per medicine being folded in, in sequence rather than at once:
+   * each is its own transaction on the server, and a half-finished group is
+   * recoverable - the ones that moved stay moved and the rest are still
+   * listed here - whereas a race between them would not be.
+   */
+  const mergeInto = async (group: SimilarMedicine[], keep: SimilarMedicine) => {
+    const others = group.filter((m) => m.id !== keep.id);
+    const moving = others.reduce((sum, m) => sum + m.stockOnHand, 0);
+
+    const agreed = window.confirm(
+      `Fold ${others.map((m) => `"${m.name}"`).join(', ')} into "${keep.name}"?
+
+` +
+      `${moving} unit(s) of stock, their batches, receiving lines and past bill lines ` +
+      `move across. Bills already issued still print exactly as they did - each line ` +
+      `carries its own name, batch and price.
+
+` +
+      `"${keep.name}" keeps its own pack size, GST rate and schedule. ` +
+      `The others are removed from the catalogue.`,
+    );
+    if (!agreed) return;
+
+    setMerging(true);
+    setError(null);
+    try {
+      let units = 0;
+      for (const m of others) {
+        const result = await api.post<MergeResult>(`/api/pharmacy/products/${m.id}/merge-into/${keep.id}`, {});
+        units += result.units;
+      }
+      setStatus(`${others.length} medicine(s) folded into ${keep.name} — ${units} unit(s) of stock moved.`);
+      await find(search);
+      await findDuplicates();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not merge the medicines.');
+    } finally {
+      setMerging(false);
+    }
+  };
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -62,6 +119,45 @@ export function MedicinesPage() {
 
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
+
+      {duplicates.length > 0 && (
+        <section className="card">
+          <h2>Possible duplicates <span className="hint">· {duplicates.length} group(s)</span></h2>
+          <p className="hint">
+            These differ only in spacing or capitals, so the catalogue is holding one medicine twice.
+            It usually happens when a price rise is entered as a new medicine instead of a new batch —
+            which splits the stock, the reorder level and every report in two, and puts two prices at
+            the counter under one name. Choose the spelling to keep.
+          </p>
+          {duplicates.map((group) => (
+            <table key={group.map((m) => m.id).join('-')}>
+              <thead>
+                <tr>
+                  <th>Name</th><th>Strength</th><th>Maker</th><th>Pack</th>
+                  <th className="num">In stock</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {group.map((m) => (
+                  <tr key={m.id}>
+                    <td>{m.name}</td>
+                    <td>{m.strength ?? '—'}</td>
+                    <td>{m.manufacturer ?? '—'}</td>
+                    <td>{m.packSize ?? '—'}</td>
+                    <td className="num">{m.stockOnHand}</td>
+                    <td className="row-actions">
+                      <button type="button" className="ghost" disabled={merging}
+                              onClick={() => void mergeInto(group, m)}>
+                        Keep this one
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ))}
+        </section>
+      )}
 
       <section className="card">
         <table>
