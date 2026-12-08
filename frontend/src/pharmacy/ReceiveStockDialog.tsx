@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { Product } from '../api/types';
 import { unitWordFor } from './packing';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   product: Product;
@@ -46,6 +47,22 @@ export function ReceiveStockDialog({ product, onClose, onReceived }: Props) {
       ? `${total} pack(s) × ${perPack} = ${units} ${word} onto the shelf`
       : `${units} ${word} onto the shelf`;
   }, [packs, freePacks, perPack, product.dispensingUnit]);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setBatchNo('');
+    setPacks('');
+    setFreePacks('');
+    setPurchaseRate('');
+    setMrp('');
+    setSupplierName('');
+    setSupplierInvoiceNo('');
+    setError(null);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -125,7 +142,7 @@ export function ReceiveStockDialog({ product, onClose, onReceived }: Props) {
 
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>{busy ? 'Receiving…' : 'Receive'}</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

@@ -465,7 +465,19 @@ public class ReminderLog : BaseEntity
     public DateTime? ActionedOn { get; set; }
     public string? ActionedBy { get; set; }
 
+    /// <summary>
+    /// When the desk decided this one is not worth chasing — set only for a
+    /// dose that was already overdue when it appeared. Skipping is not the
+    /// same as reminding: a reminded row stays on the screen showing who was
+    /// called and when, whereas a skipped one leaves it, and the patient's
+    /// next dose takes its place. Nothing is deleted, so a skip can be
+    /// accounted for afterwards.
+    /// </summary>
+    public DateTime? SkippedOn { get; set; }
+    public string? SkippedBy { get; set; }
+
     public bool IsActioned => ActionedOn is not null;
+    public bool IsSkipped => SkippedOn is not null;
 }
 
 // ── Pharmacy ───────────────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { ClinicUser, TemporaryPasswordResponse, UserRole } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: ClinicUser | null;
@@ -38,6 +39,21 @@ export function StaffEditorDialog({ existing, clinicCode, onClose, onSaved }: Pr
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setLocalPart(initialLocal);
+    setDisplayName(existing?.displayName ?? '');
+    setRole(existing?.role ?? 'Pharmacy');
+    setIsActive(existing?.isActive ?? true);
+    setPhone(existing?.phone ?? '');
+    setPassword('');
+    setError(null);
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -157,7 +173,7 @@ export function StaffEditorDialog({ existing, clinicCode, onClose, onSaved }: Pr
 
           <div className="overlay-actions">
             <button type="submit" className="primary" disabled={busy}>Save</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

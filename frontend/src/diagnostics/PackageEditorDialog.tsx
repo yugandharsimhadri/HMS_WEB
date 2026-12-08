@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { DiagnosticTest, Doctor, HealthPackage } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: HealthPackage | null;
@@ -49,6 +50,24 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
     return tests.filter((t) => !testIds.includes(t.id)
       && (t.name.toLowerCase().includes(term) || t.category.toLowerCase().includes(term))).slice(0, 8);
   }, [search, tests, testIds]);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setName(existing?.name ?? '');
+    setPrice(existing ? String(existing.price) : '');
+    setConsultation(existing?.includesConsultation ?? true);
+    setDoctorId(existing?.consultationDoctorId ?? '');
+    setValidDays(existing ? String(existing.validDays) : '30');
+    setDescription(existing?.description ?? '');
+    setActive(existing?.active ?? true);
+    setTestIds(existing?.tests.map((t) => t.testId) ?? []);
+    setSearch('');
+    setError(null);
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -180,6 +199,7 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
           <div className="settings-actions">
             <button type="submit" className="primary" disabled={busy}>Save</button>
             {existing && <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>Delete</button>}
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

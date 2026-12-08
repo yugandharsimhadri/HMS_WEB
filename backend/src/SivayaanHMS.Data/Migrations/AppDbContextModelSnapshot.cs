@@ -3644,6 +3644,12 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired()
                         .HasColumnType("bytea");
 
+                    b.Property<string>("SkippedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SkippedOn")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
 

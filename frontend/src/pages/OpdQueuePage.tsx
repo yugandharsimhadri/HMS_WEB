@@ -158,14 +158,20 @@ export function OpdQueuePage() {
     return line;
   }, [waiting.length, completed.length, date, session, clinic, hidden]);
 
+  /** True when the action went through. Callers that go somewhere afterwards
+   *  have to know: a refused status change used to leave the error on screen
+   *  and open the consultation anyway. */
   const act = async (fn: () => Promise<void>, ok: string) => {
     setError(null);
     try {
       await fn();
       await refresh(date);
       setStatus(ok);
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That did not work.');
+      await refresh(date);
+      return false;
     }
   };
 
@@ -189,12 +195,18 @@ export function OpdQueuePage() {
 
   const consult = async (visit: Visit) => {
     // Moving to InConsultation before opening is what takes the tile out of
-    // the "not started" state for anyone else looking at the queue.
-    await act(
+    // the "not started" state for anyone else looking at the queue. A visit
+    // already in consultation is simply reopened — the doctor coming back to
+    // their own patient is not a second consultation.
+    if (visit.status === 'InConsultation') { navigate(`/consultation/${visit.id}`); return; }
+
+    // The server refuses a second patient for the same doctor; without this
+    // check the refusal was shown and the consultation opened regardless.
+    const started = await act(
       () => api.post(`/api/visits/${visit.id}/status`, { status: 'InConsultation' }),
       `Token ${visit.tokenNo} in consultation.`,
     );
-    navigate(`/consultation/${visit.id}`);
+    if (started) navigate(`/consultation/${visit.id}`);
   };
 
   const collectFee = (visit: Visit) => {
@@ -255,6 +267,18 @@ export function OpdQueuePage() {
       )}
       {isWaiting(visit) && (
         <button type="button" onClick={() => consult(visit)}>Consult</button>
+      )}
+      {/* The way out of a consultation that was started by mistake, or on the
+          wrong token. Without it the doctor stayed "busy" on that patient and
+          the queue refused to start anyone else — the one thing the new
+          one-at-a-time rule could have made worse rather than better. */}
+      {visit.status === 'InConsultation' && (
+        <button
+          type="button"
+          onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenNo} sent back to waiting.`)}
+        >
+          Back to waiting
+        </button>
       )}
       {isWaiting(visit) && (
         <button

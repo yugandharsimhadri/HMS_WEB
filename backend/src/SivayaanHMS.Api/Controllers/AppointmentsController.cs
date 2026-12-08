@@ -38,6 +38,9 @@ public record ToggleReminderRequest(
     ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, bool IsReminded, int? LeadDays = null,
     ReminderFilter Filter = ReminderFilter.All);
 
+/// <summary>One overdue dose the desk has decided not to chase.</summary>
+public record SkipReminderRequest(ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn);
+
 /// <summary>What a check-in produced, so the desk can read the token back.</summary>
 public record CheckInResult(Guid VisitId, int TokenNo, string PatientName, bool IsReview = false, string? PackageName = null);
 
@@ -260,6 +263,27 @@ public class AppointmentsController(
             actionedBy: User.Identity?.Name, filter: request.Filter);
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Takes one overdue dose off the call list for good. The patient's next
+    /// dose then becomes their row, which is the point: the desk clears what
+    /// it cannot act on and is left looking at what it can.
+    /// </summary>
+    [HttpPost("reminders/skip")]
+    public async Task<IActionResult> SkipReminder(SkipReminderRequest request)
+    {
+        try
+        {
+            await appointments.SkipReminderAsync(
+                request.SourceKind, request.SourceId, request.PatientId, request.DueOn,
+                skippedBy: User.Identity?.Name);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     /// <summary>Whether the WhatsApp reminder button can send for this clinic,

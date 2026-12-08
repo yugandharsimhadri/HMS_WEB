@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { VaccineMaster } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { describeAgeDays } from './vaccineAge';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: VaccineMaster | null;
@@ -49,6 +50,22 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
       // correctness, and no screen states anything about it being empty.
     });
   }, []);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setName(existing?.name ?? '');
+    setDoseNumber(String(existing?.doseNumber ?? 1));
+    setAgeDays(String(existing?.recommendedAgeDays ?? 0));
+    setCategory(existing?.category ?? '');
+    setSequenceOrder(String(existing?.sequenceOrder ?? 0));
+    setActive(existing?.active ?? true);
+    setNameMissing(false);
+    setError(null);
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -180,7 +197,7 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
                 Delete
               </button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

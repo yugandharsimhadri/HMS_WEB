@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
   DiagnosticBill,
@@ -23,6 +24,7 @@ import { TestPickerDialog } from '../diagnostics/TestPickerDialog';
 import { PackageEditorDialog } from '../diagnostics/PackageEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 /** One line on the bill being built. `testId` is null for a test requested
  * as free text during a consultation — one we do not run in-house, still
@@ -77,6 +79,7 @@ const STATUS_LABELS: Record<DiagnosticBillStatus, string> = {
 type Tab = 'billing' | 'master' | 'packages';
 
 export function DiagnosticsPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('billing');
 
   // ── Billing ────────────────────────────────────────────────────────────
@@ -718,7 +721,10 @@ export function DiagnosticsPage() {
                 </button>
               )}
               <WhatsAppSendButton kind="DiagnosticBill" id={billId} />
-              <button type="button" className="ghost" onClick={newBill}>New bill</button>
+              {/* This button was "New bill"; clearing the form and starting
+                  a new one are the same act, and Clear is what it is called
+                  everywhere else. F2 still does it. */}
+              <ClearAndCancel onClear={newBill} onCancel={() => navigate(-1)} busy={busy} />
             </div>
 
             {!canEdit && (

@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { Batch, Product } from '../api/types';
 import { lastReceivedMrp } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   product: Product;
@@ -44,6 +45,19 @@ export function QuickStockDialog({ product, onClose, onAdded }: Props) {
       ? `${n} pack(s) × ${perPack} = ${units} onto the shelf`
       : `${units} onto the shelf`;
   }, [packs, perPack]);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setPacks('');
+    setPurchaseRate('');
+    setBatchNo('');
+    setExpiry('');
+    setError(null);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -120,7 +134,7 @@ export function QuickStockDialog({ product, onClose, onAdded }: Props) {
 
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add stock'}</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

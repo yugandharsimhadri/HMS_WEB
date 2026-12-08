@@ -506,6 +506,31 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
                 $"Token {visit.TokenNo} cannot be cancelled — {why}.");
         }
 
+        // A doctor sees one patient at a time. The queue used to let a second
+        // tile be moved to In consultation while the first was still open, and
+        // the board then claimed something that cannot physically happen —
+        // with both patients' notes reachable at once and no way to tell which
+        // consultation a prescription belonged to. Refused in the service so
+        // it holds for a second receptionist on another machine too, not only
+        // for the screen that happens to be showing the first one.
+        if (status == VisitStatus.InConsultation && visit.Status != VisitStatus.InConsultation)
+        {
+            var day = visit.ScheduledOn.Date;
+            var busy = await db.Visits
+                .Where(v => !v.IsDeleted
+                         && v.Id != visit.Id
+                         && v.DoctorId == visit.DoctorId
+                         && v.ScheduledOn >= day && v.ScheduledOn < day.AddDays(1)
+                         && v.Status == VisitStatus.InConsultation)
+                .Select(v => new { v.TokenNo, PatientName = v.Patient.Name })
+                .FirstOrDefaultAsync();
+
+            if (busy is not null)
+                throw new InvalidOperationException(
+                    $"That doctor is already in consultation with {busy.PatientName} (token {busy.TokenNo}). " +
+                    "Complete that consultation, or send it back to waiting, before starting this one.");
+        }
+
         visit.Status = status;
         await db.SaveChangesAsync();
     }

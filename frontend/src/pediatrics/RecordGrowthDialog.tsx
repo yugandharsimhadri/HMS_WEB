@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 export interface GrowthDraft {
   measuredOn: string;
@@ -28,6 +29,19 @@ export function RecordGrowthDialog({ onClose, onSave }: Props) {
   const [height, setHeight] = useState('');
   const [head, setHead] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setMeasuredOn(today);
+    setWeight('');
+    setHeight('');
+    setHead('');
+    setError(null);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -81,7 +95,7 @@ export function RecordGrowthDialog({ onClose, onSave }: Props) {
 
           <div className="overlay-actions">
             <button type="submit">Save</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} />
           </div>
         </form>
       </div>

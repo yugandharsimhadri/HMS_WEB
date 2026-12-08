@@ -1164,6 +1164,20 @@ th > button.th-sort:hover { color: var(--c-accent); }
 th > button.th-sort:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: 3px; }
 /* The reasons are the point of the row: they get the room, the dates do not. */
 td.reminder-what { min-width: 240px; width: 40%; }
+
+/* Overdue against upcoming, told apart at a glance so the desk can work the
+   list by eye instead of reading every date. Carried on a left edge and a
+   faint wash rather than on the text, which has to stay legible either way
+   — and in existing tokens, so both themes are already answered. */
+tr.reminder-overdue > td:first-child { box-shadow: inset 3px 0 0 var(--c-crit); }
+tr.reminder-overdue > td { background: var(--c-crit-weak); }
+tr.reminder-overdue .hint { color: var(--c-crit); font-weight: 600; }
+
+tr.reminder-upcoming > td:first-child { box-shadow: inset 3px 0 0 var(--c-ok); }
+tr.reminder-upcoming td:nth-child(2) .hint { color: var(--c-ok); font-weight: 600; }
+
+/* A ticked row still has to read as ticked over either wash. */
+tr.selected-row > td { background: var(--c-accent-weak); }
 .kpi-delta.up { color: var(--c-ok); }
 .kpi-delta.down { color: var(--c-crit); }
 

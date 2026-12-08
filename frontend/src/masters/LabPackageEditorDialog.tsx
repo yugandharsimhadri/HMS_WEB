@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, useRef } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Doctor, LabPackageMaster, LabReport } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: LabPackageMaster | null;
@@ -29,6 +30,8 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
 
   const [allReports, setAllReports] = useState<LabReport[]>([]);
   const [chosen, setChosen] = useState<LabReport[]>([]);
+  /** What the server sent for this record, so Clear puts it back. */
+  const pristine = useRef<LabReport[]>([]);
   const [picked, setPicked] = useState('');
 
   const [nameMissing, setNameMissing] = useState(false);
@@ -48,7 +51,7 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (!existing) return;
-    void api.get<LabReport[]>(`/api/lab/packages/${existing.id}/reports`).then(setChosen).catch(() => {
+    void api.get<LabReport[]>(`/api/lab/packages/${existing.id}/reports`).then((rows) => { pristine.current = rows; setChosen(rows); }).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
@@ -56,6 +59,27 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
 
   const listPrice = useMemo(() => chosen.reduce((sum, r) => sum + r.price, 0), [chosen]);
   const price = Number(packagePrice) || 0;
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    // The contents as they were loaded, not empty: these three dialogs read
+    // their list from the server when editing, so clearing to [] and saving
+    // would have quietly emptied a package that is not actually empty.
+    setChosen(pristine.current);
+    setName(existing?.name ?? '');
+    setPackagePrice(existing ? String(existing.packagePrice) : '');
+    setActive(existing?.active ?? true);
+    setConsultation(existing?.includesConsultation ?? false);
+    setDoctorId(existing?.consultationDoctorId ?? '');
+    setValidDays(String(existing?.validDays ?? 30));
+    setPicked('');
+    setNameMissing(false);
+    setError(null);
+  };
 
   const add = () => {
     const report = allReports.find((r) => r.id === picked);
@@ -229,7 +253,7 @@ export function LabPackageEditorDialog({ existing, onClose, onSaved }: Props) {
                 Delete
               </button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

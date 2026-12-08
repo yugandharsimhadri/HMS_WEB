@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, useRef } from 'react';
 import { api, ApiError } from '../api/client';
 import type { DentalPackageItem, DentalPackageMaster, Procedure } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: DentalPackageMaster | null;
@@ -30,6 +31,9 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
   const [packagePrice, setPackagePrice] = useState(existing ? String(existing.packagePrice) : '');
   const [active, setActive] = useState(existing?.active ?? true);
   const [items, setItems] = useState<ItemDraft[]>([]);
+  /** The contents the server sent for this package, so Clear restores
+   * them instead of emptying a package that is not empty. */
+  const pristine = useRef<ItemDraft[]>([]);
 
   const [procedures, setProcedures] = useState<Procedure[]>([]);
   const [picked, setPicked] = useState('');
@@ -50,11 +54,15 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
   useEffect(() => {
     if (!existing) return;
     void api.get<DentalPackageItem[]>(`/api/dentist/packages/${existing.id}/items`)
-      .then((rows) => setItems(rows.map((r) => ({
-        procedureId: r.procedureId,
-        procedureName: r.procedureName,
-        quantity: r.quantity,
-      }))))
+      .then((rows) => {
+        const loaded = rows.map((r) => ({
+          procedureId: r.procedureId,
+          procedureName: r.procedureName,
+          quantity: r.quantity,
+        }));
+        pristine.current = loaded;
+        setItems(loaded);
+      })
       .catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
@@ -84,6 +92,22 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
       setItems([...items, { procedureId: procedure.id, procedureName: procedure.name, quantity: 1 }]);
     }
     setPicked('');
+  };
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setItems(pristine.current);
+    setName(existing?.name ?? '');
+    setDescription(existing?.description ?? '');
+    setPackagePrice(existing ? String(existing.packagePrice) : '');
+    setActive(existing?.active ?? true);
+    setPicked('');
+    setNameMissing(false);
+    setError(null);
   };
 
   const save = async (e: FormEvent) => {
@@ -246,7 +270,7 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
                 Delete
               </button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

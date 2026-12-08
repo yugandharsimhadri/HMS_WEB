@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { Gender, LabAnalyte, LabAnalyteReferenceRange } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { useLoad } from '../shell/useLoad';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: LabAnalyte | null;
@@ -86,6 +87,24 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
   }, [existing]);
 
   useLoad(loadRanges);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setName(existing?.name ?? '');
+    setCategory(existing?.category ?? '');
+    setUnits(existing?.units ?? '');
+    setDecimalPlaces(String(existing?.decimalPlaces ?? 1));
+    setSequenceOrder(String(existing?.sequenceOrder ?? 0));
+    setActive(existing?.active ?? true);
+    setDraft({ ...BLANK_RANGE });
+    setEditingRangeId(null);
+    setNameMissing(false);
+    setError(null);
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -246,7 +265,7 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
                 Delete
               </button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
 

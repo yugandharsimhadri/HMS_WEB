@@ -206,12 +206,21 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
         await using (var db = _db.CreateContext(_tenant.Id))
         {
             // Due tomorrow: six weeks old then.
-            db.Patients.Add(new Patient
+            var baby = new Patient
             {
                 Id = child, PatientNo = "P00003", Name = "Baby Aarav", Phone = "98765 40002",
                 DateOfBirth = _clock.Now.Date.AddDays(1 - 42), Age = 0,
-            });
+            };
+            db.Patients.Add(baby);
             db.VaccineMasters.Add(new VaccineMaster { Id = vaccine, Name = "Pentavalent", DoseNumber = 1, RecommendedAgeDays = 42, Active = true });
+            await db.SaveChangesAsync();
+
+            // Registered at birth. Reminders only cover doses falling due on
+            // or after the day the patient joined, so when they joined is now
+            // part of the setup - and CreatedAt is stamped by the context's
+            // own clock on insert, which here is the real one rather than
+            // this test's fixed date, so it is backdated explicitly.
+            baby.CreatedAt = baby.DateOfBirth!.Value;
             await db.SaveChangesAsync();
         }
         await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppReminders = true, PediatricsEnabled = true });
@@ -236,11 +245,12 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
         var child = Guid.NewGuid();
         await using (var db = _db.CreateContext(_tenant.Id))
         {
-            db.Patients.Add(new Patient
+            var baby = new Patient
             {
                 Id = child, PatientNo = "P00004", Name = "Baby Diya", Phone = "98765 40004",
                 DateOfBirth = _clock.Now.Date.AddDays(1 - 42), Age = 0,
-            });
+            };
+            db.Patients.Add(baby);
             db.VaccineMasters.AddRange(
                 new VaccineMaster { Name = "Pentavalent", DoseNumber = 1, RecommendedAgeDays = 42, Active = true, SequenceOrder = 1 },
                 new VaccineMaster { Name = "OPV", DoseNumber = 1, RecommendedAgeDays = 42, Active = true, SequenceOrder = 2 },
@@ -250,6 +260,10 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
                 VisitNo = "V00001", PatientId = child, DoctorId = _doctor, ScheduledOn = _clock.Now.AddDays(-7),
                 Status = VisitStatus.Completed, FollowUpOn = _clock.Now.Date.AddDays(1),
             });
+            await db.SaveChangesAsync();
+
+            // Registered at birth - see the note on Baby Aarav above.
+            baby.CreatedAt = baby.DateOfBirth!.Value;
             await db.SaveChangesAsync();
         }
         await new SettingsService(_db.CreateFactory(_tenant.Id)).SaveGeneralAsync(new GeneralSettings { WhatsAppReminders = true, PediatricsEnabled = true });

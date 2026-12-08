@@ -273,11 +273,24 @@ public class PediatricsService(IDbContextFactory<AppDbContext> factory, IClock c
         foreach (var patient in patients)
         {
             var dob = patient.DateOfBirth!.Value.Date;
+
+            // A clinic can only remind about doses it could have given. A
+            // three-year-old registering today has a dozen doses in their
+            // past that this clinic never saw and cannot call anyone about;
+            // listing them buried the doses actually coming up and made the
+            // screen read as if the clinic had neglected a year of care.
+            // The schedule from the day they joined onwards is what the desk
+            // can act on, so that is what the reminders are built from. The
+            // Immunization tab still shows the whole schedule, missed doses
+            // and all — that is a clinical record, not a call list.
+            var joined = patient.CreatedAt.Date;
+
             foreach (var vaccine in vaccines)
             {
                 if (givenLookup.Contains((patient.Id, vaccine.Id))) continue;
 
                 var dueOn = dob.AddDays(vaccine.RecommendedAgeDays);
+                if (dueOn < joined) continue;
                 if (dueOn >= cutoff) continue;
 
                 due.Add(new DueVaccine

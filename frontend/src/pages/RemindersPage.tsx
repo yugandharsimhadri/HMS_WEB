@@ -40,6 +40,22 @@ const viaLabel = (via: ReminderItem['remindedVia']) => (via === 'Whatsapp' ? 'Wh
 type SortKey = 'due' | 'lastVisit';
 type Sort = { key: SortKey; desc: boolean } | null;
 
+/** Midnight today, so "overdue" means a date genuinely past and not merely
+ * earlier this morning. */
+const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+
+const isOverdue = (iso: string) => new Date(iso) < startOfToday();
+
+/** The reminders in a row: a combined row carries its parts, a plain one is
+ * its own only part. */
+const partsOf = (r: ReminderItem): ReminderItem[] => (r.parts.length > 0 ? r.parts : [r]);
+
+/** The overdue vaccine doses in a row — the only thing that can be skipped.
+ * A follow-up or an appointment that has passed is a different conversation
+ * and is left alone. */
+const skippableParts = (r: ReminderItem) =>
+  partsOf(r).filter((p) => p.sourceKind === 'VaccineDue' && isOverdue(p.dueOn));
+
 /** Sorted by the chosen column; a patient never seen goes last either way. */
 function sortRows(rows: ReminderItem[], sort: Sort): ReminderItem[] {
   if (!sort) return rows;
@@ -127,6 +143,40 @@ export function RemindersPage() {
       await load(days, filter);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update the reminder.');
+    }
+  };
+
+  /**
+   * Takes the row's overdue doses off the call list. Every overdue dose in
+   * the row goes at once rather than one press each: a child who missed
+   * three doses is one decision at the desk, not three, and clearing them
+   * together is what leaves the next dose actually due showing in its place.
+   */
+  const skipOverdue = async (r: ReminderItem) => {
+    const doses = skippableParts(r);
+    if (doses.length === 0) return;
+
+    const what = doses.length === 1
+      ? doses[0].description
+      : `${doses.length} overdue doses`;
+    if (!window.confirm(
+      `Stop reminding ${r.patientName} about ${what}?\n\n` +
+      'It comes off the call list for good. Their next dose takes its place.',
+    )) return;
+
+    setError(null);
+    try {
+      for (const dose of doses) {
+        await api.post('/api/appointments/reminders/skip', {
+          sourceKind: dose.sourceKind,
+          sourceId: dose.sourceId,
+          patientId: dose.patientId,
+          dueOn: dose.dueOn,
+        });
+      }
+      await load(days, filter);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not skip that reminder.');
     }
   };
 
@@ -335,8 +385,20 @@ export function RemindersPage() {
             </tr>
           </thead>
           <tbody>
-            {sortRows(reminders, sort).map((r) => (
-              <tr key={reminderKey(r)} className={picked.has(reminderKey(r)) ? 'selected-row' : undefined}>
+            {sortRows(reminders, sort).map((r) => {
+              const overdue = isOverdue(r.dueOn);
+              const canSkip = skippableParts(r).length > 0;
+              return (
+              <tr
+                key={reminderKey(r)}
+                className={[
+                  picked.has(reminderKey(r)) ? 'selected-row' : '',
+                  // Which way the date falls decides how hard the row reads:
+                  // something already missed is a different job from
+                  // something coming up, and the desk sorts by eye first.
+                  overdue ? 'reminder-overdue' : 'reminder-upcoming',
+                ].filter(Boolean).join(' ')}
+              >
                 <td>
                   <input
                     type="checkbox"
@@ -347,7 +409,10 @@ export function RemindersPage() {
                     title={r.patientPhone ? undefined : 'No phone number on file'}
                   />
                 </td>
-                <td className="nowrap">{shortDate(r.dueOn)}</td>
+                <td className="nowrap">
+                  {shortDate(r.dueOn)}
+                  <div className="hint">{overdue ? 'Overdue' : 'Upcoming'}</div>
+                </td>
                 <td>
                   <strong>{r.patientName}</strong>
                   <div className="hint">{[r.patientAge, r.patientPhone || 'No phone'].filter(Boolean).join(' · ')}</div>
@@ -370,9 +435,20 @@ export function RemindersPage() {
                   <button type="button" onClick={() => void toggleReminder(r)}>
                     {r.isReminded ? 'Mark not reminded' : 'Mark reminded'}
                   </button>
+                  {canSkip && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      title="Take the overdue dose(s) off the call list; the next dose takes their place"
+                      onClick={() => void skipOverdue(r)}
+                    >
+                      Skip overdue
+                    </button>
+                  )}
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {reminders.length === 0 && <tr><td colSpan={7}>Nothing due in this window.</td></tr>}
           </tbody>
         </table>

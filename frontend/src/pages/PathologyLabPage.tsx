@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
   LabAnalyte,
@@ -20,6 +21,7 @@ import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
 
@@ -57,6 +59,7 @@ interface ResultRow {
 const money = (n: number) => `₹${n.toFixed(2)}`;
 
 export function PathologyLabPage() {
+  const navigate = useNavigate();
   // ── Patient ────────────────────────────────────────────────────────────
   const [patient, setPatient] = useState<Patient | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
@@ -529,7 +532,7 @@ export function PathologyLabPage() {
 
         <div className="settings-actions">
           <button type="button" disabled={busy} onClick={() => void saveOrder()}>Save order</button>
-          <button type="button" className="ghost" onClick={newOrderForm}>Clear</button>
+          <ClearAndCancel onClear={newOrderForm} onCancel={() => navigate(-1)} busy={busy} />
         </div>
       </section>
 

@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { Gender, Patient } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { agePartsFromDob, parseMonths } from './age';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: Patient | null;
@@ -50,6 +51,25 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
     const years = Number(age) || 0;
     return years < 18;
   }, [age, months]);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setName(existing?.name ?? '');
+    setPhone(existing?.phone ?? '');
+    setTypedAge(existing && (existing.age > 0 || existing.ageMonths > 0) ? String(existing.age) : '');
+    setTypedMonths(existing && existing.ageMonths > 0 ? String(existing.ageMonths) : '');
+    setDateOfBirth(existing?.dateOfBirth?.slice(0, 10) ?? '');
+    setBloodGroup(existing?.bloodGroup ?? '');
+    setGuardianName(existing?.guardianName ?? '');
+    setGender(existing?.gender ?? 'Male');
+    setAddress(existing?.address ?? '');
+    setAllergies(existing?.allergies ?? '');
+    setError(null);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -194,7 +214,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
             {existing && (
               <button type="button" className="danger" onClick={remove} disabled={busy}>Remove</button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

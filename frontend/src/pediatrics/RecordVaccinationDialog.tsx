@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { nextBatchMrp, type Product, type VaccineMaster } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 /** What the form hands back: enough to both record the dose and charge for
  * it. The vaccine is the clinical "type" from Vaccine Master; everything
@@ -76,6 +77,23 @@ export function RecordVaccinationDialog({ vaccines, preselectVaccineId, onClose,
   }, [search, find, product]);
 
   const batch = product ? nextBatch(product) : undefined;
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setVaccineId(preselectVaccineId ?? '');
+    setGivenOn(today);
+    setSite('');
+    setAdministeredBy('');
+    setSearch('');
+    setProduct(null);
+    setVaccineMissing(false);
+    setProductMissing(false);
+    setError(null);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -199,7 +217,7 @@ export function RecordVaccinationDialog({ vaccines, preselectVaccineId, onClose,
 
           <div className="overlay-actions">
             <button type="submit">Add to bill</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} />
           </div>
 
           {/* Said out loud, because it is the whole design: there is no

@@ -513,6 +513,17 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
             .ToDictionary(g => g.Key, g => g.MaxBy(a => a.ActionedOn)!);
         var isActioned = log.Keys.ToHashSet();
 
+        // Doses the desk has decided not to chase. Dropped outright rather
+        // than shown as handled: the point of skipping an overdue dose is
+        // that the patient's next one moves up and becomes the row the desk
+        // actually works from.
+        var skipped = (await db.ReminderLogs.AsNoTracking()
+                .Where(r => r.SkippedOn != null)
+                .Select(r => new { r.SourceKind, r.SourceId })
+                .ToListAsync())
+            .Select(r => (r.SourceKind, r.SourceId))
+            .ToHashSet();
+
         var items = new List<ReminderItem>();
         var general = await settings.GetGeneralAsync();
         var now = clock.Now;
@@ -599,7 +610,9 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
             var phones = await db.Patients.AsNoTracking().Where(p => ids.Contains(p.Id))
                 .Select(p => new { p.Id, p.Phone }).ToDictionaryAsync(p => p.Id, p => p.Phone);
 
-            items.AddRange(doses.Select(d =>
+            items.AddRange(doses
+                .Where(d => !skipped.Contains((ReminderSourceKind.VaccineDue, VaccineDueId(d.PatientId, d.VaccineId))))
+                .Select(d =>
             {
                 var id = VaccineDueId(d.PatientId, d.VaccineId);
                 return new ReminderItem
@@ -690,6 +703,46 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
 
         log.ActionedOn = clock.Now;
         log.ActionedBy = actionedBy;
+
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Drops one overdue dose off the call list, so the patient's next dose
+    /// becomes the row the desk works from.
+    /// </summary>
+    /// <remarks>
+    /// Only an overdue dose can be skipped, and the check is here rather than
+    /// only on the button: skipping something not yet due would hide a dose
+    /// the clinic still intends to give, which is the opposite of what this
+    /// is for. A row is written rather than anything deleted — the dose is
+    /// computed from the schedule on every read, so without a row it would
+    /// simply reappear on the next refresh.
+    /// </remarks>
+    public async Task SkipReminderAsync(
+        ReminderSourceKind sourceKind, Guid sourceId, Guid patientId, DateTime dueOn, string? skippedBy)
+    {
+        if (dueOn.Date >= clock.Now.Date)
+            throw new InvalidOperationException(
+                "Only a dose that is already overdue can be skipped — this one is not due yet.");
+
+        await using var db = await factory.CreateDbContextAsync();
+
+        var log = await db.ReminderLogs.FirstOrDefaultAsync(
+            r => r.SourceKind == sourceKind && r.SourceId == sourceId);
+
+        if (log is null)
+        {
+            log = new ReminderLog
+            {
+                SourceKind = sourceKind, SourceId = sourceId, PatientId = patientId,
+                DueOn = dueOn, Channel = ReminderChannel.OnScreen
+            };
+            db.ReminderLogs.Add(log);
+        }
+
+        log.SkippedOn = clock.Now;
+        log.SkippedBy = skippedBy;
 
         await db.SaveChangesAsync();
     }

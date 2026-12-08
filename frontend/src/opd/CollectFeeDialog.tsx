@@ -3,6 +3,7 @@ import { api, ApiError, openPdf } from '../api/client';
 import type { PaymentMode, Visit } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   visit: Visit;
@@ -38,6 +39,20 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
   // A reference number only means anything once money moved electronically —
   // cash has nothing to reconcile against.
   const showTransactionNo = mode === 'Upi' || mode === 'Card';
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setConcession('0');
+    setReason('');
+    setMode('Cash');
+    setTransactionNo('');
+    setPrintReceipt(true);
+    setError(null);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -149,7 +164,7 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
 
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>{busy ? 'Taking…' : 'Take fee'}</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

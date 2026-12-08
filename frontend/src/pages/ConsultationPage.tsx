@@ -10,6 +10,7 @@ import { medicineDisplayName } from '../pharmacy/packing';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { useHotkey } from '../shell/hotkeys';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface RxLine {
   /**
@@ -75,6 +76,8 @@ export function ConsultationPage() {
   const [followUpOn, setFollowUpOn] = useState('');
 
   const [lines, setLines] = useState<RxLine[]>([]);
+  /** The prescription and tests the visit opened with, for Clear. */
+  const pristine = useRef<{ lines: RxLine[]; tests: TestLine[] }>({ lines: [], tests: [] });
   const [requestedTests, setRequestedTests] = useState<TestLine[]>([]);
 
   // ── The medicine entry row ────────────────────────────────────────────
@@ -129,8 +132,7 @@ export function ConsultationPage() {
         const catalogue = await api.get<CatalogueEntry[]>('/api/pharmacy/catalogue');
         setProducts(catalogue);
 
-        setLines(
-          v.prescription.map((p) => {
+        const loadedLines = v.prescription.map((p) => {
             const product = p.productId ? catalogue.find((c) => c.id === p.productId) : undefined;
             return {
               key: crypto.randomUUID(),
@@ -144,15 +146,47 @@ export function ConsultationPage() {
               unitsPerPack: product?.unitsPerPack ?? 1,
               packLabel: product?.packSize ?? null,
             };
-          }),
-        );
-        setRequestedTests(v.diagnosticRequests.map((r) => ({ testId: r.testId, testName: r.testName })));
+        });
+        const loadedTests = v.diagnosticRequests.map((r) => ({ testId: r.testId, testName: r.testName }));
+        setLines(loadedLines);
+        setRequestedTests(loadedTests);
+
+        // What was on the visit when it opened, for Clear to put back. The
+        // rows carry generated keys, so they cannot simply be rebuilt.
+        pristine.current = { lines: loadedLines, tests: loadedTests };
 
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Could not load the consultation.');
       }
     })();
   }, [visitId, seesHistory]);
+
+  /**
+   * Everything typed since the consultation opened, undone: the notes and
+   * vitals go back to what was saved on the visit, and the prescription to
+   * the medicines it already had. Nothing is written, so a Clear by mistake
+   * costs only what had not been saved anyway.
+   */
+  const clearConsultation = () => {
+    const v = visit;
+    if (!v) return;
+    setComplaint(v.complaint ?? '');
+    setDiagnosis(v.diagnosis ?? '');
+    setNotes(v.notes ?? '');
+    setCaseNotes(v.caseNotes ?? '');
+    setWeight(v.weightKg?.toString() ?? '');
+    setBloodPressure(v.bloodPressure ?? '');
+    setTemperature(v.temperatureF?.toString() ?? '');
+    setHeight(v.heightCm?.toString() ?? '');
+    setHeartRate(v.heartRateBpm?.toString() ?? '');
+    setSpo2(v.spo2Percent?.toString() ?? '');
+    setFee(String(v.fee));
+    setFollowUpOn(v.followUpOn ? v.followUpOn.slice(0, 10) : '');
+    setLines(pristine.current.lines.map((l) => ({ ...l, key: crypto.randomUUID() })));
+    setRequestedTests([...pristine.current.tests]);
+    clearEntryRow();
+    setError(null);
+  };
 
   /** Copies an earlier visit's medicines into today's prescription, skipping any already on it. */
   const repeatPrescription = (from: HistoryVisit) => {
@@ -496,6 +530,9 @@ export function ConsultationPage() {
             <button type="button" className="primary" onClick={save} disabled={saving}>Save <kbd>F4</kbd></button>
             <button type="button" onClick={print} disabled={saving}>Save &amp; print <kbd>F8</kbd></button>
             <button type="button" onClick={complete} disabled={saving}>Complete <kbd>F9</kbd></button>
+            {/* Clear here empties the whole consultation being written; the
+                Clear beside the prescription row empties only that row. */}
+            <ClearAndCancel onClear={clearConsultation} onCancel={() => navigate(-1)} busy={saving} />
           </div>
           <div className="consult-actions-more">
             <WhatsAppSendButton kind="Prescription" id={visitId} label="Send on WhatsApp" prepare={() => persist(false)} />

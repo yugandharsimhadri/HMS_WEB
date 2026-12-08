@@ -16,6 +16,8 @@ import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { WhatsAppWelcomeButton } from '../shell/WhatsAppSendButton';
 import { useLoad } from '../shell/useLoad';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { useNavigate } from 'react-router-dom';
 
 /** Today as a naive local date, deliberately NOT `toISOString().slice(0,10)`
  * — that converts to UTC first, so anywhere east of Greenwich the date
@@ -49,6 +51,7 @@ const timeOf = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export function AppointmentsPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('today');
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
@@ -496,7 +499,7 @@ export function AppointmentsPage() {
             <div className="settings-actions">
               <button type="button" className="primary" disabled={busy} onClick={() => void book(false)}>Book appointment</button>
               <button type="button" disabled={busy} onClick={() => void book(true)}>Book &amp; print</button>
-              <button type="button" className="ghost" onClick={resetBooking}>Clear</button>
+              <ClearAndCancel onClear={resetBooking} onCancel={() => navigate(-1)} busy={busy} />
             </div>
           </section>
         </>

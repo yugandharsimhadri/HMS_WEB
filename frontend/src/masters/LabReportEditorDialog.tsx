@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, useRef } from 'react';
 import { api, ApiError } from '../api/client';
 import type { LabAnalyte, LabReport } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: LabReport | null;
@@ -26,6 +27,8 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
 
   const [allAnalytes, setAllAnalytes] = useState<LabAnalyte[]>([]);
   const [chosen, setChosen] = useState<LabAnalyte[]>([]);
+  /** What the server sent for this record, so Clear puts it back. */
+  const pristine = useRef<LabAnalyte[]>([]);
   const [picked, setPicked] = useState('');
 
   const [nameMissing, setNameMissing] = useState(false);
@@ -41,11 +44,31 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (!existing) return;
-    void api.get<LabAnalyte[]>(`/api/lab/reports/${existing.id}/analytes`).then(setChosen).catch(() => {
+    void api.get<LabAnalyte[]>(`/api/lab/reports/${existing.id}/analytes`).then((rows) => { pristine.current = rows; setChosen(rows); }).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
   }, [existing]);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    // The contents as they were loaded, not empty: these three dialogs read
+    // their list from the server when editing, so clearing to [] and saving
+    // would have quietly emptied a package that is not actually empty.
+    setChosen(pristine.current);
+    setName(existing?.name ?? '');
+    setCategory(existing?.category ?? '');
+    setPrice(existing ? String(existing.price) : '');
+    setSequenceOrder(String(existing?.sequenceOrder ?? 0));
+    setActive(existing?.active ?? true);
+    setPicked('');
+    setNameMissing(false);
+    setError(null);
+  };
 
   const add = () => {
     const analyte = allAnalytes.find((a) => a.id === picked);
@@ -214,7 +237,7 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
                 Delete
               </button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { AnesthesiaTypeMaster } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: AnesthesiaTypeMaster | null;
@@ -17,6 +18,19 @@ export function AnesthesiaTypeEditorDialog({ existing, onClose, onSaved }: Props
   const [nameMissing, setNameMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setName(existing?.name ?? '');
+    setDefaultCost(existing ? String(existing.defaultCost) : '');
+    setActive(existing?.active ?? true);
+    setNameMissing(false);
+    setError(null);
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,7 +107,7 @@ export function AnesthesiaTypeEditorDialog({ existing, onClose, onSaved }: Props
               picker actually requires. */}
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>Save</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

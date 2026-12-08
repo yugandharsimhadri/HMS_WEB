@@ -6,6 +6,9 @@ interface Props {
   product: Product;
   /** The batch currently forced, or null while the counter is taking the default. */
   chosen: string | null;
+  /** Opened by Add to bill because the prices differ, rather than by F10.
+   * Choosing finishes the add, so the buttons say so. */
+  forAdding?: boolean;
   onClose: () => void;
   onChoose: (batchId: string | null) => void;
 }
@@ -27,8 +30,15 @@ const expiry = (b: Batch) =>
  * price rise between consignments means the customer pays a different amount
  * depending on which box is handed over, and sometimes the person at the
  * counter has a reason to decide that themselves.
+ *
+ * Add to bill opens it by itself in exactly that case — when the sellable
+ * batches carry more than one price — and then the choice is not advisory:
+ * it decides what the customer is about to be charged, so the dialog says
+ * "Use this & add" and the line goes on the bill as soon as it is answered.
+ * Several batches at one price still do not open it; there is nothing to
+ * decide and a busy counter should not be stopped to confirm it.
  */
-export function ChooseBatchDialog({ product, chosen, onClose, onChoose }: Props) {
+export function ChooseBatchDialog({ product, chosen, forAdding = false, onClose, onChoose }: Props) {
   const cardRef = useModalBehaviour(onClose);
   const batches = sellableBatches(product);
   const defaultBatch = batches[0];
@@ -47,8 +57,10 @@ export function ChooseBatchDialog({ product, chosen, onClose, onChoose }: Props)
           ) : (
             <>
               <p className="hint">
-                Nearest expiry is taken first unless you choose otherwise. A quantity larger than the
-                batch you pick still falls to the rest in expiry order.
+                {forAdding
+                  ? `${product.name} is on the shelf at more than one price — pick the batch being handed over. `
+                  : 'Nearest expiry is taken first unless you choose otherwise. '}
+                A quantity larger than the batch you pick still falls to the rest in expiry order.
               </p>
 
               <table>
@@ -69,15 +81,20 @@ export function ChooseBatchDialog({ product, chosen, onClose, onChoose }: Props)
                         <td className="num">₹{batchUnitPrice(b).toFixed(2)}</td>
                         <td className="num">{b.qtyOnHand}</td>
                         <td className="row-actions">
-                          {isChosen
+                          {/* While adding, every row needs its own button —
+                              including the default one. Showing that row as a
+                              bare "Default" badge left the one batch the
+                              counter picks most often with nothing to click. */}
+                          {isChosen && !forAdding
                             ? <span className="badge">{isDefault ? 'Default' : 'Chosen'}</span>
                             : (
                               <button
                                 type="button"
-                                className="ghost"
+                                className={forAdding && isDefault ? 'primary' : 'ghost'}
                                 onClick={() => { onChoose(isDefault ? null : b.id); onClose(); }}
                               >
-                                Use this
+                                {forAdding ? 'Use this & add' : 'Use this'}
+                                {forAdding && isDefault ? ' (nearest expiry)' : ''}
                               </button>
                             )}
                         </td>

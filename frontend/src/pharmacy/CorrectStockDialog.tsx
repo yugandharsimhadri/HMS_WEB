@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Batch, Product } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   product: Product;
@@ -57,6 +58,19 @@ export function CorrectStockDialog({ product, batches, onClose, onCorrected }: P
   // the box showing the previous batch's count for one render.
   const chosen = batches.find((b) => b.id === batchId);
   const corrected = typed?.batchId === batchId ? typed.value : (chosen ? String(chosen.qtyOnHand) : '');
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setBatchId(batches.length === 1 ? batches[0].id : '');
+    setTyped(null);
+    setReason('Recount');
+    setNotes('');
+    setError(null);
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -132,7 +146,7 @@ export function CorrectStockDialog({ product, batches, onClose, onCorrected }: P
 
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>{busy ? 'Correcting…' : 'Correct'}</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

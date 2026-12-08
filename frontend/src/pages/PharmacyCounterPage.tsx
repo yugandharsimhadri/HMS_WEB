@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type { AdmissionRow, Batch, CounterVisit, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
 import { CounterPatientBox } from '../pharmacy/CounterPatientBox';
@@ -17,6 +18,7 @@ import { EditQuantityDialog } from '../pharmacy/EditQuantityDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Allocation {
   batch: Batch;
@@ -58,6 +60,7 @@ const daysToExpiry = (iso: string) =>
   Math.floor((new Date(iso).getTime() - Date.now()) / 86_400_000);
 
 export function PharmacyCounterPage() {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [matches, setMatches] = useState<Product[]>([]);
   const [selected, setSelected] = useState<Product | null>(null);
@@ -107,6 +110,9 @@ export function PharmacyCounterPage() {
    * this choice of medicine, not to the bill. */
   const [batchFor, setBatchFor] = useState<string | null>(null);
   const [choosingBatch, setChoosingBatch] = useState(false);
+  /** True when the popup was opened by Add to bill rather than by F10, so
+   * choosing a batch finishes the add instead of just remembering it. */
+  const [addAfterChoosing, setAddAfterChoosing] = useState(false);
   const [editingLine, setEditingLine] = useState<number | null>(null);
 
   // The counter's keyboard. The search box is where the hands live, so it
@@ -254,6 +260,32 @@ export function PharmacyCounterPage() {
     if (quantity <= 0) { setWarning('Quantity must be at least 1.'); return; }
 
     const product = selected;
+
+    // The shelf holds this medicine at two different prices, so which box is
+    // handed over decides what the customer pays. Ask before it goes on the
+    // bill rather than after: once the line is there the operator has already
+    // quoted a figure. Only when the prices actually differ — several batches
+    // at one price are the ordinary case for a fast mover and the counter
+    // should not be stopped for them. A batch already forced with F10 is an
+    // answer to this question, so it does not get asked again.
+    if (batchFor === null && sellablePrices(product).length > 1) {
+      setAddAfterChoosing(true);
+      setChoosingBatch(true);
+      return;
+    }
+
+    await commitAdd(product, batchFor);
+  };
+
+  /**
+   * Puts the medicine on the bill. Split from addLine so the batch popup can
+   * finish an add the operator already asked for, instead of making them
+   * press Add to bill a second time after choosing.
+   */
+  const commitAdd = async (product: Product, preferBatchId: string | null) => {
+    setError(null);
+    setWarning('');
+
     const adding = inBaseUnits(product, quantity);
 
     // Some things cannot be broken open — a sealed bottle, a sachet strip
@@ -275,7 +307,7 @@ export function PharmacyCounterPage() {
       const result = await api.post<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
         productId: product.id,
         units: alreadyOnBill + adding,
-        preferBatchId: batchFor,
+        preferBatchId,
       });
 
       if (result.shortfall > 0) {
@@ -945,6 +977,9 @@ export function PharmacyCounterPage() {
           <button type="button" onClick={() => completeSale(true)} disabled={saving || lines.length === 0}>
             Save &amp; print <span className="kbd">{describeCombo('f8')}</span>
           </button>
+          {/* Clear empties this bill and stays here; New bill at the top does
+              the same and then puts the cursor in the patient box. */}
+          <ClearAndCancel onClear={newBill} onCancel={() => navigate(-1)} busy={saving} />
         </div>
       </section>
 
@@ -954,8 +989,14 @@ export function PharmacyCounterPage() {
         <ChooseBatchDialog
           product={selected}
           chosen={batchFor}
-          onClose={() => setChoosingBatch(false)}
-          onChoose={setBatchFor}
+          forAdding={addAfterChoosing}
+          onClose={() => { setChoosingBatch(false); setAddAfterChoosing(false); }}
+          onChoose={(batchId) => {
+            setBatchFor(batchId);
+            // Opened by Add to bill: the operator has answered the only
+            // question that was holding the line up, so put it on the bill.
+            if (addAfterChoosing) { setAddAfterChoosing(false); void commitAdd(selected, batchId); }
+          }}
         />
       )}
 

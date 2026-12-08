@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type { DiagnosticTest } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: DiagnosticTest | null;
@@ -31,6 +32,20 @@ export function TestEditorDialog({ existing, onClose, onSaved }: Props) {
       // correctness, and no screen states anything about it being empty.
     });
   }, []);
+
+  /**
+   * Back to how this opened — empty for a new record, the saved values for
+   * one being edited. Nothing is written, so Clear can lose only what has
+   * been typed since.
+   */
+  const clear = () => {
+    setName(existing?.name ?? '');
+    setCategory(existing?.category ?? '');
+    setPrice(existing ? String(existing.price) : '');
+    setActive(existing?.active ?? true);
+    setNameMissing(false);
+    setError(null);
+  };
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -129,7 +144,7 @@ export function TestEditorDialog({ existing, onClose, onSaved }: Props) {
                 Delete
               </button>
             )}
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>
