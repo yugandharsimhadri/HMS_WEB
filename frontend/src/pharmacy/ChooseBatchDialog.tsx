@@ -1,7 +1,7 @@
 import type { Batch, Product } from '../api/types';
-import { batchUnitPrice, sellableBatches } from '../api/types';
+import { sellableBatches } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
-import { medicineDisplayName } from './packing';
+import { describePrice, medicineDisplayName } from './packing';
 
 interface Props {
   product: Product;
@@ -71,13 +71,14 @@ export function ChooseBatchDialog({ product, chosen, forAdding = false, onClose,
                 <thead>
                   <tr>
                     <th>Batch</th><th>Expiry</th>
-                    <th className="num">Price each</th><th className="num">Left</th><th></th>
+                    <th className="num">MRP</th><th className="num">Left</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
                   {batches.map((b) => {
                     const isDefault = b.id === defaultBatch?.id;
                     const isChosen = chosen ? b.id === chosen : isDefault;
+                    const price = describePrice(b.mrp, b.unitsPerPack, product.dispensingUnit);
                     return (
                       <tr key={b.id} className={isChosen ? 'selected-row' : undefined}>
                         <td>{b.batchNo || '—'}</td>
@@ -85,7 +86,10 @@ export function ChooseBatchDialog({ product, chosen, forAdding = false, onClose,
                           {expiry(b)}
                           {isDefault && <span className="badge batch-tag">nearest expiry</span>}
                         </td>
-                        <td className="num"><strong>₹{batchUnitPrice(b).toFixed(2)}</strong></td>
+                        <td className="num">
+                          <strong>{price.pack}</strong>
+                          {price.each && <div className="hint">{price.each}</div>}
+                        </td>
                         <td className="num">{b.qtyOnHand}</td>
                         <td className="row-actions">
                           {/* While adding, every row needs its own button — including the

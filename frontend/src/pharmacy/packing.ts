@@ -44,6 +44,35 @@ export function unitWordFor(unit: DispensingUnit, count = 2): string {
   return count === 1 ? base : `${base}s`;
 }
 
+/** What a whole pack of this unit is called: "strip" for tablets, "box" for sachets. */
+export function packNounFor(unit: DispensingUnit, count = 1): string {
+  switch (unit) {
+    case 'Tablet': case 'Capsule': return count === 1 ? 'strip' : 'strips';
+    case 'Sachet': return count === 1 ? 'box' : 'boxes';
+    default: return count === 1 ? 'pack' : 'packs';
+  }
+}
+
+/**
+ * A price the counter can read without doing sums: "₹30.90 / strip of 15", with
+ * "₹2.06 per tablet" under it. The MRP is printed per pack but a bill line is counted in
+ * tablets, so a pack price on its own beside "4" never explains the amount. A bottle or a
+ * tube is one thing, so it is just "₹85.00 / bottle" and has no second line.
+ */
+export function describePrice(
+  packMrp: number,
+  unitsPerPack: number,
+  unit: DispensingUnit,
+): { pack: string; each: string | null } {
+  const per = Math.max(1, unitsPerPack);
+  if (per <= 1) return { pack: `₹${packMrp.toFixed(2)} / ${unitWordFor(unit, 1)}`, each: null };
+  const each = Math.round((packMrp / per) * 100) / 100;
+  return {
+    pack: `₹${packMrp.toFixed(2)} / ${packNounFor(unit)} of ${per}`,
+    each: `₹${each.toFixed(2)} per ${unitWordFor(unit, 1)}`,
+  };
+}
+
 /** Every dispensing unit, in the order the enum declares them — what the
  * medicine editor offers. */
 export const DISPENSING_UNITS: DispensingUnit[] = [

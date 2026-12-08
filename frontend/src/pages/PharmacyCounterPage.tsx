@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { AdmissionRow, Batch, CounterVisit, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
+import type { AdmissionRow, Batch, CounterVisit, DispensingUnit, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
 import { CounterPatientBox } from '../pharmacy/CounterPatientBox';
 import { awaitingPharmacy, type CounterCustomer } from '../pharmacy/counterCustomer';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
@@ -11,10 +11,10 @@ import { batchUnitPrice, counterUnitPrice, sellableBatches, sellablePrices } fro
 import { billAmounts, gross, lineAmounts, lineAmountsWithDiscount, spreadConcession } from '../clinical/gst';
 import { ConcessionFields } from '../shell/ConcessionFields';
 import { describePacks } from '../clinical/doseMath';
-import { medicineDisplayName, unitWordFor } from '../pharmacy/packing';
+import { describePrice, medicineDisplayName, packNounFor, unitWordFor } from '../pharmacy/packing';
 import { QuickStockDialog } from '../pharmacy/QuickStockDialog';
 import { ChooseBatchDialog } from '../pharmacy/ChooseBatchDialog';
-import { EditQuantityDialog } from '../pharmacy/EditQuantityDialog';
+import { BillLineDialog } from '../pharmacy/BillLineDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
@@ -43,19 +43,24 @@ export interface SaleRow {
   quantity: number;
   mrp: number;
   discountPercent: number;
+  /** What the doctor prescribed of this medicine, in the same units as quantity, when the
+   * line came from a prescription - shown beside the quantity, which the patient may cut
+   * down ("6 prescribed", 4 taken). */
+  prescribed?: number;
+  /** What one of it is, for "₹30.90 / strip of 15 · ₹2.06 per tablet". */
+  dispensingUnit: DispensingUnit;
+  /** Sealed packs that are never broken open: – and + then step a whole pack at a time. */
+  wholePacksOnly: boolean;
 }
+
+/** One bill line's identity across re-allocations - a batch is on the bill at most once. */
+const lineKey = (l: SaleRow) => l.batchId;
 
 /** What one of a medicine is called, so "9 loose" reads "9 tablets". */
 const unitWord = (product: Product, count: number) => unitWordFor(product.dispensingUnit, count);
 
 /** "strips of 15" for tablets, "boxes" for sachets — the desktop's PackWord. */
-function packWord(product: Product): string {
-  switch (product.dispensingUnit) {
-    case 'Tablet': case 'Capsule': return 'strips';
-    case 'Sachet': return 'boxes';
-    default: return 'packs';
-  }
-}
+const packWord = (product: Product): string => packNounFor(product.dispensingUnit, 2);
 
 const daysToExpiry = (iso: string) =>
   Math.floor((new Date(iso).getTime() - Date.now()) / 86_400_000);
@@ -123,7 +128,6 @@ export function PharmacyCounterPage() {
   /** True when the popup was opened by Add to bill rather than by F10, so
    * choosing a batch finishes the add instead of just remembering it. */
   const [addAfterChoosing, setAddAfterChoosing] = useState(false);
-  const [editingLine, setEditingLine] = useState<number | null>(null);
 
   // The counter's keyboard. The search box is where the hands live, so it
   // gets a ref: every shortcut that ends an action returns focus here rather
@@ -230,7 +234,8 @@ export function PharmacyCounterPage() {
     // Which batch, not just how much: with two prices on the shelf the figure
     // alone does not say what is being handed over, and the batch number is
     // what the customer's strip is printed with.
-    let line = `${selected.name} · ₹${price.toFixed(2)} each from batch ${taking.batchNo || '—'}` +
+    const shown = describePrice(taking.mrp, taking.unitsPerPack, selected.dispensingUnit);
+    let line = `${selected.name} · ${shown.each ?? shown.pack}${shown.each ? ` (${shown.pack})` : ''} from batch ${taking.batchNo || '—'}` +
       ` (exp ${expires}) · ${taking.qtyOnHand} of ${stock} ${unitWord(selected, stock)} at this price`;
 
     if (batchFor) line += ' · chosen by hand';
@@ -248,9 +253,15 @@ export function PharmacyCounterPage() {
    * second Add of the same medicine does not double-count against the
    * same batch. */
   const relay = (product: Product, allocations: Allocation[]) => {
-    setLines((prev) => [
-      ...prev.filter((l) => l.productId !== product.id),
-      ...allocations.map((a) => ({
+    setLines((prev) => {
+      // What the doctor prescribed stays with the medicine however its lines are re-laid.
+      const prescribed = prev.find((l) => l.productId === product.id)?.prescribed;
+      // Back where the medicine already was, not at the bottom: a line being edited must not
+      // jump away from under the cursor every time its quantity changes.
+      const at = prev.findIndex((l) => l.productId === product.id);
+      const rest = prev.filter((l) => l.productId !== product.id);
+      const before = at < 0 ? rest.length : prev.slice(0, at).filter((l) => l.productId !== product.id).length;
+      const relaid: SaleRow[] = allocations.map((a) => ({
         productId: product.id,
         batchId: a.batch.id,
         productName: medicineDisplayName(product),
@@ -268,8 +279,12 @@ export function PharmacyCounterPage() {
         quantity: a.units,
         mrp: a.batch.mrp,
         discountPercent: 0,
-      })),
-    ]);
+        prescribed,
+        dispensingUnit: product.dispensingUnit,
+        wholePacksOnly: !product.allowLooseSale && a.batch.unitsPerPack > 1,
+      }));
+      return [...rest.slice(0, before), ...relaid, ...rest.slice(before)];
+    });
   };
 
   const addLine = async (e: FormEvent) => {
@@ -395,18 +410,31 @@ export function PharmacyCounterPage() {
    * holds needs another batch, and lowering it should give the rest back.
    * Without this the line stays pinned to one batch and only fails on save.
    */
-  const changeQuantity = async (index: number, newQuantity: number) => {
-    const row = lines[index];
+  /** Resolves false when the change was refused, so the box can put the old number back. */
+  const changeQuantity = async (key: string, newQuantity: number): Promise<boolean> => {
+    const row = lines.find((l) => lineKey(l) === key);
+    if (!row) return false;
+    setWarning('');
+    // The medicine's total with this one line changed - its other batches stay as they are.
     const wanted = lines
       .filter((l) => l.productId === row.productId)
-      .reduce((s, l, i) => s + (i === lines.filter((x) => x.productId === row.productId).indexOf(row) ? newQuantity : l.quantity), 0);
+      .reduce((s, l) => s + (lineKey(l) === key ? newQuantity : l.quantity), 0);
 
     // One product by id. This used to fetch the whole catalogue and search
     // it here, which at three hundred medicines meant downloading 1.7 MB to
     // answer a question about a single row — on every quantity edit.
     const product = matches.find((p) => p.id === row.productId)
       ?? await api.get<Product>(`/api/pharmacy/products/${row.productId}`).catch(() => null);
-    if (!product) return;
+    if (!product) return false;
+
+    // The same rule as adding: a sealed pack cannot be cut to 4 tablets here either.
+    if (!product.allowLooseSale && product.unitsPerPack > 1 && wanted % product.unitsPerPack !== 0) {
+      setWarning(
+        `${product.name} is not sold loose — it goes out in whole packs of ${product.unitsPerPack}. ` +
+        `The line stays at ${row.quantity}.`,
+      );
+      return false;
+    }
 
     try {
       const result = await api.post<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
@@ -422,9 +450,55 @@ export function PharmacyCounterPage() {
         );
       }
       relay(product, result.allocations);
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not re-take stock.');
+      return false;
     }
+  };
+
+  // The bill line open in its popup - clicked, or Enter on it - by batch, not position, so
+  // it is still the same line after a re-allocation.
+  const [editingLine, setEditingLine] = useState<string | null>(null);
+  const editingRow = editingLine ? lines.find((l) => lineKey(l) === editingLine) ?? null : null;
+  const billRef = useRef<HTMLTableSectionElement>(null);
+  /** Puts the keyboard on a bill line, so ↑ ↓ Enter and Delete work from there. */
+  const focusLine = (key: string) => {
+    setTimeout(() => billRef.current?.querySelector<HTMLElement>(`tr[data-line="${CSS.escape(key)}"]`)?.focus(), 0);
+  };
+  const moveLine = (from: string, by: -1 | 1) => {
+    const at = lines.findIndex((l) => lineKey(l) === from);
+    const to = lines[at + by];
+    if (to) focusLine(lineKey(to));
+  };
+
+  /** The line just removed, with where it stood - an Undo for a few seconds, since a
+   * Delete key that takes a line off the bill should be easy to take back. */
+  const [removed, setRemoved] = useState<{ line: SaleRow; at: number } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const t = setTimeout(() => setRemoved(null), 6000);
+    return () => clearTimeout(t);
+  }, [removed]);
+  const removeLine = (key: string) => {
+    const at = lines.findIndex((l) => lineKey(l) === key);
+    if (at < 0) return;
+    setRemoved({ line: lines[at], at });
+    setLines((prev) => prev.filter((l) => lineKey(l) !== key));
+    setEditingLine(null);
+    // On to the line that took its place, so a run of Deletes clears from here down.
+    const next = lines[at + 1] ?? lines[at - 1];
+    if (next) focusLine(lineKey(next)); else focusSearch();
+  };
+  const undoRemove = () => {
+    if (!removed) return;
+    const { line, at } = removed;
+    // Unless that batch has gone back on the bill some other way meanwhile.
+    setLines((prev) => prev.some((l) => lineKey(l) === lineKey(line))
+      ? prev
+      : [...prev.slice(0, at), line, ...prev.slice(at)]);
+    setRemoved(null);
+    focusLine(lineKey(line));
   };
 
   const loadPrescription = async (visitId = selectedVisitId) => {
@@ -446,13 +520,30 @@ export function PharmacyCounterPage() {
           if (p) wanted.set(p.id, p);
         }
         if (!item.productId) {
-          const found = await api
-            .get<Product[]>(`/api/pharmacy/products?term=${encodeURIComponent(item.medicineName)}&take=5`)
-            .catch(() => [] as Product[]);
-          for (const p of found) if (!wanted.has(p.id)) wanted.set(p.id, p);
+          // Written by hand ("Dolo 650 mg"), not picked from the catalogue: search for it as
+          // written, and by its first word too, since the strength is its own field here.
+          const firstWord = item.medicineName.trim().split(/\s+/)[0] ?? '';
+          for (const term of [item.medicineName, firstWord]) {
+            if (!term) continue;
+            const found = await api
+              .get<Product[]>(`/api/pharmacy/products?term=${encodeURIComponent(term)}&take=10`)
+              .catch(() => [] as Product[]);
+            for (const p of found) if (!wanted.has(p.id)) wanted.set(p.id, p);
+          }
         }
       }
       const catalogue = [...wanted.values()];
+
+      // Name and strength together, the way the doctor writes it: "Dolo 650 mg" is the
+      // medicine "Dolo" at strength "650 mg", never its 500 mg sibling.
+      const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+      const byName = (written: string) => {
+        const w = norm(written);
+        const shown = (p: Product) => norm(medicineDisplayName(p));
+        return catalogue.find((p) => shown(p) === w)
+          ?? catalogue.find((p) => w.startsWith(`${shown(p)} `) || shown(p).startsWith(`${w} `))
+          ?? catalogue.find((p) => p.name.toLowerCase().includes(w));
+      };
 
       const missing: string[] = [];
       const partial: string[] = [];
@@ -460,7 +551,7 @@ export function PharmacyCounterPage() {
 
       for (const item of visit.prescription) {
         let product = item.productId ? catalogue.find((p) => p.id === item.productId) : undefined;
-        product ??= catalogue.find((p) => p.name.toLowerCase().includes(item.medicineName.toLowerCase()));
+        product ??= byName(item.medicineName);
 
         if (!product) { missing.push(item.medicineName); continue; }
 
@@ -483,6 +574,9 @@ export function PharmacyCounterPage() {
             available: a.batch.qtyOnHand, unitsPerPack: a.batch.unitsPerPack,
             packLabel: p.packSize, unitName: unitWord(p, 2),
             quantity: a.units, mrp: a.batch.mrp, discountPercent: 0,
+            prescribed: wanted,
+            dispensingUnit: p.dispensingUnit,
+            wholePacksOnly: !p.allowLooseSale && a.batch.unitsPerPack > 1,
           })),
         ];
       }
@@ -558,6 +652,8 @@ export function PharmacyCounterPage() {
 
   const newBill = () => {
     setLines([]);
+    setEditingLine(null);
+    setRemoved(null);
     setSearch('');
     setQuantity(1);
     setCustomerName('Guest');
@@ -811,7 +907,8 @@ export function PharmacyCounterPage() {
               {visibleMatches.length > 0 && (
                 <ul className="picker-results counter-medicine-list" role="listbox">
                   {visibleMatches.map((p, i) => {
-                    const price = counterUnitPrice(p);
+                    const next = sellableBatches(p)[0];
+                    const price = next && next.mrp > 0 ? describePrice(next.mrp, next.unitsPerPack, p.dispensingUnit) : null;
                     const prices = sellablePrices(p).length;
                     const detail = [
                       p.genericName, p.manufacturer,
@@ -838,7 +935,10 @@ export function PharmacyCounterPage() {
                               {p.name}{p.strength && <strong> {p.strength}</strong>}
                               {p.packSize && <span className="hint"> ({p.packSize})</span>}
                             </span>
-                            <span className="med-option-price">{price > 0 ? `₹${price.toFixed(2)}` : 'no price'}</span>
+                            <span className="med-option-price">
+                              {price ? price.pack : 'no price'}
+                              {price?.each && <span className="med-option-each">{price.each}</span>}
+                            </span>
                             <span className="med-option-detail">{detail}</span>
                           </span>
                         </button>
@@ -902,44 +1002,78 @@ export function PharmacyCounterPage() {
         <table>
           <thead>
             <tr>
-              <th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Qty</th><th className="num">MRP</th><th className="num">Amount</th><th></th>
+              <th>Medicine</th><th>Batch</th><th>Expiry</th><th className="num">Qty</th><th className="num">MRP</th><th className="num">Amount</th>
             </tr>
           </thead>
-          <tbody>
+          {/* The rows only show what is being sold. Click one - or ↑ ↓ to it and Enter - for a
+              popup that changes the quantity or takes it off; Delete removes it straight away. */}
+          <tbody ref={billRef}>
             {lines.map((l, i) => {
+              const key = lineKey(l);
               const amount = lineAmounts(l.mrp, l.unitsPerPack, l.quantity, l.discountPercent, l.gstRate).net;
+              const price = describePrice(l.mrp, l.unitsPerPack, l.dispensingUnit);
+              // Said once per medicine, on its first line, even when it comes from two batches.
+              const firstOfMedicine = lines.findIndex((x) => x.productId === l.productId) === i;
+              const takenOfMedicine = lines.filter((x) => x.productId === l.productId).reduce((s, x) => s + x.quantity, 0);
               return (
-                <tr key={`${l.batchId}-${i}`}>
+                <tr
+                  key={key}
+                  data-line={key}
+                  tabIndex={0}
+                  className={editingLine === key ? 'bill-line selected-row' : 'bill-line'}
+                  title="Click to change the quantity or remove"
+                  onClick={() => setEditingLine(key)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    switch (e.key) {
+                      case 'Enter': case ' ': e.preventDefault(); setEditingLine(key); break;
+                      case 'ArrowUp': e.preventDefault(); moveLine(key, -1); break;
+                      case 'ArrowDown': e.preventDefault(); moveLine(key, 1); break;
+                      case 'Delete': e.preventDefault(); removeLine(key); break;
+                    }
+                  }}
+                >
                   <td>
                     {l.productName}
                     {l.schedule === 'H1' && <span className="hint"> · Schedule H1</span>}
+                    {firstOfMedicine && l.prescribed !== undefined && (
+                      <div className={takenOfMedicine < l.prescribed ? 'hint warn' : 'hint'}>
+                        {l.prescribed} {l.unitName} prescribed
+                        {takenOfMedicine < l.prescribed && ` · ${takenOfMedicine} taken`}
+                      </div>
+                    )}
                   </td>
                   <td>{l.batchNo}</td>
                   <td>{new Date(l.expiryDate).toLocaleDateString(undefined, { month: '2-digit', year: '2-digit' })}</td>
                   <td className="num">
-                    {l.quantity}
+                    <strong>{l.quantity}</strong>
                     {l.unitsPerPack > 1 && (
                       <div className="hint">{describePacks(l.quantity, l.unitsPerPack, l.packLabel, l.unitName)}</div>
                     )}
                   </td>
-                  <td className="num">{l.mrp.toFixed(2)}</td>
-                  <td className="num"><strong>{amount.toFixed(2)}</strong></td>
-                  <td className="row-actions">
-                    <button type="button" className="ghost" onClick={() => setEditingLine(i)}>Qty</button>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() => setLines((prev) => prev.filter((_, j) => j !== i))}
-                    >
-                      Remove
-                    </button>
+                  {/* The pack price is what is printed on the strip; the price of one is what
+                      explains the amount beside it. */}
+                  <td className="num bill-mrp">
+                    <div>{price.pack}</div>
+                    {price.each && <div className="hint">{price.each}</div>}
                   </td>
+                  <td className="num"><strong>{amount.toFixed(2)}</strong></td>
                 </tr>
               );
             })}
-            {lines.length === 0 && <tr><td colSpan={7}>Nothing on the bill yet.</td></tr>}
+            {lines.length === 0 && <tr><td colSpan={6}>Nothing on the bill yet.</td></tr>}
           </tbody>
         </table>
+        {lines.length > 0 && (
+          <p className="hint">Click a line to change its quantity or remove it · ↑ ↓ Enter · Delete removes</p>
+        )}
+
+        {removed && (
+          <p className="hint status-line bill-undo" role="status">
+            Removed {removed.line.productName} ({removed.line.quantity}).{' '}
+            <button type="button" className="ghost" onClick={undoRemove}>Undo</button>
+          </p>
+        )}
 
         {lines.length > 0 && (
           <div className="totals">
@@ -1026,6 +1160,19 @@ export function PharmacyCounterPage() {
         />
       )}
 
+      {editingRow && (
+        <BillLineDialog
+          key={lineKey(editingRow)}
+          row={editingRow}
+          onOtherLines={lines
+            .filter((l) => l.productId === editingRow.productId && lineKey(l) !== lineKey(editingRow))
+            .reduce((s, l) => s + l.quantity, 0)}
+          onApply={(q) => changeQuantity(lineKey(editingRow), q)}
+          onRemove={() => removeLine(lineKey(editingRow))}
+          onClose={() => { setEditingLine(null); focusLine(lineKey(editingRow)); }}
+        />
+      )}
+
       {choosingBatch && selected && (
         <ChooseBatchDialog
           product={selected}
@@ -1052,18 +1199,6 @@ export function PharmacyCounterPage() {
             const again = await api.get<Product>(`/api/pharmacy/products/${quickStockFor.id}`).catch(() => null);
             if (again) pick(again);
             setFlash(message);
-          }}
-        />
-      )}
-
-      {editingLine !== null && lines[editingLine] && (
-        <EditQuantityDialog
-          row={lines[editingLine]}
-          onClose={() => setEditingLine(null)}
-          onConfirm={async (qty) => {
-            const index = editingLine;
-            setEditingLine(null);
-            await changeQuantity(index, qty);
           }}
         />
       )}
