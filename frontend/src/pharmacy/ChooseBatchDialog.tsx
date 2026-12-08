@@ -1,6 +1,7 @@
 import type { Batch, Product } from '../api/types';
 import { batchUnitPrice, sellableBatches } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { medicineDisplayName } from './packing';
 
 interface Props {
   product: Product;
@@ -45,9 +46,9 @@ export function ChooseBatchDialog({ product, chosen, forAdding = false, onClose,
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Choose a batch">
-      <div className="overlay-card" ref={cardRef}>
+      <div className="overlay-card batch-dialog" ref={cardRef}>
         <div className="overlay-head">
-          <h2>{product.name}</h2>
+          <h2>{medicineDisplayName(product)}{product.packSize && <span className="hint"> · {product.packSize}</span>}</h2>
           <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
@@ -58,12 +59,15 @@ export function ChooseBatchDialog({ product, chosen, forAdding = false, onClose,
             <>
               <p className="hint">
                 {forAdding
-                  ? `${product.name} is on the shelf at more than one price — pick the batch being handed over. `
+                  ? 'On the shelf at more than one price — choose the batch being handed over. '
                   : 'Nearest expiry is taken first unless you choose otherwise. '}
-                A quantity larger than the batch you pick still falls to the rest in expiry order.
+                A quantity larger than that batch is made up from the rest, nearest expiry first.
               </p>
 
-              <table>
+              {/* Compact on purpose: a handful of batches should fit without a scroll bar, at the
+                  same small size as every other list of figures. Short buttons; the nearest
+                  expiry is marked with a tag rather than spelled out on its button. */}
+              <table className="batch-table">
                 <thead>
                   <tr>
                     <th>Batch</th><th>Expiry</th>
@@ -75,26 +79,26 @@ export function ChooseBatchDialog({ product, chosen, forAdding = false, onClose,
                     const isDefault = b.id === defaultBatch?.id;
                     const isChosen = chosen ? b.id === chosen : isDefault;
                     return (
-                      <tr key={b.id} className={isChosen ? 'active-match' : undefined}>
+                      <tr key={b.id} className={isChosen ? 'selected-row' : undefined}>
                         <td>{b.batchNo || '—'}</td>
-                        <td>{expiry(b)}</td>
-                        <td className="num">₹{batchUnitPrice(b).toFixed(2)}</td>
+                        <td>
+                          {expiry(b)}
+                          {isDefault && <span className="badge batch-tag">nearest expiry</span>}
+                        </td>
+                        <td className="num"><strong>₹{batchUnitPrice(b).toFixed(2)}</strong></td>
                         <td className="num">{b.qtyOnHand}</td>
                         <td className="row-actions">
-                          {/* While adding, every row needs its own button —
-                              including the default one. Showing that row as a
-                              bare "Default" badge left the one batch the
-                              counter picks most often with nothing to click. */}
+                          {/* While adding, every row needs its own button — including the
+                              default one, which is the batch picked most often. */}
                           {isChosen && !forAdding
                             ? <span className="badge">{isDefault ? 'Default' : 'Chosen'}</span>
                             : (
                               <button
                                 type="button"
-                                className={forAdding && isDefault ? 'primary' : 'ghost'}
+                                className={forAdding && isDefault ? 'primary' : undefined}
                                 onClick={() => { onChoose(isDefault ? null : b.id); onClose(); }}
                               >
-                                {forAdding ? 'Use this & add' : 'Use this'}
-                                {forAdding && isDefault ? ' (nearest expiry)' : ''}
+                                {forAdding ? 'Add' : 'Use'}
                               </button>
                             )}
                         </td>

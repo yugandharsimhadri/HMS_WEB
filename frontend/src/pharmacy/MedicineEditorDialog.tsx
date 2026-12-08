@@ -8,6 +8,7 @@ function isSimilarResponse(body: unknown): body is { message: string; similar: S
 import type { DispensingUnit, DrugSchedule, Product, SimilarMedicine } from '../api/types';
 import { DISPENSING_UNITS, unitsFromPacking, unitWordFor } from './packing';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   existing: Product | null;
@@ -75,6 +76,21 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
   // it looks wrong and let them decide. A brand-new medicine has no stock to
   // protect, so it may follow the pack size as it is typed.
   const [setByHand, setSetByHand] = useState(existing !== null);
+
+  /** Back to how the dialog opened: the saved medicine when editing, the copied details when
+   * adding another strength, empty otherwise. Nothing is written. */
+  const clear = () => {
+    setName(seed?.name ?? ''); setGenericName(seed?.genericName ?? ''); setManufacturer(seed?.manufacturer ?? '');
+    setComposition(seed?.composition ?? ''); setStorage(seed?.storage ?? '');
+    setStrength(existing?.strength ?? ''); setPackSize(existing?.packSize ?? '');
+    setHsnCode(seed?.hsnCode ?? '3004'); setGstRate(String(seed?.gstRate ?? 0));
+    setSchedule(seed?.schedule ?? 'None'); setRackLocation(seed?.rackLocation ?? '');
+    setReorderLevel(String(seed?.reorderLevel ?? 0)); setIsActive(seed?.isActive ?? true);
+    setUnitsByHand(existing?.unitsPerPack ?? 1); setAllowLooseSale(existing?.allowLooseSale ?? true);
+    setDispensingUnit(existing?.dispensingUnit ?? 'Tablet');
+    setSetByHand(existing !== null);
+    setError(null); setSimilar(null);
+  };
 
   // Read off the pack size while rendering rather than copied into the box by
   // an effect, which left the box and the warning below it disagreeing for a
@@ -222,7 +238,6 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
               : basedOn ? `Another strength or pack of ${basedOn.name}`
               : 'New medicine'}
           </h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body" onSubmit={onSubmit}>
@@ -330,7 +345,7 @@ export function MedicineEditorDialog({ existing, basedOn, onClose, onSaved }: Pr
 
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

@@ -530,9 +530,6 @@ export function ConsultationPage() {
             <button type="button" className="primary" onClick={save} disabled={saving}>Save <kbd>F4</kbd></button>
             <button type="button" onClick={print} disabled={saving}>Save &amp; print <kbd>F8</kbd></button>
             <button type="button" onClick={complete} disabled={saving}>Complete <kbd>F9</kbd></button>
-            {/* Clear here empties the whole consultation being written; the
-                Clear beside the prescription row empties only that row. */}
-            <ClearAndCancel onClear={clearConsultation} onCancel={() => navigate(-1)} busy={saving} />
           </div>
           <div className="consult-actions-more">
             <WhatsAppSendButton kind="Prescription" id={visitId} label="Send on WhatsApp" prepare={() => persist(false)} />
@@ -541,7 +538,11 @@ export function ConsultationPage() {
                 admit: '1', patientNo: visit.patient.patientNo, doctor: visit.doctorId, visit: visit.id, reason: diagnosis.trim(),
               })}`)}>Admit</button>
             )}
-            <button type="button" className="ghost" onClick={close}>Close</button>
+            {/* The ways out, together on one row: Clear empties the whole consultation being
+                written (the Clear beside the prescription row empties only that row), and Close
+                leaves - asking first when something is unsaved. A separate Cancel did the same
+                as Close without asking, so it is gone. */}
+            <ClearAndCancel onClear={clearConsultation} onCancel={close} busy={saving} cancelLabel="Close" />
           </div>
         </div>
       </header>

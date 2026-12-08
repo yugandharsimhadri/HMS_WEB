@@ -87,7 +87,6 @@ export function ImportBillDialog({ onClose, onImported }: Props) {
       <div className="overlay-card wide" ref={cardRef}>
         <div className="overlay-head">
           <h2>Import a purchase bill</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <div className="overlay-body settings-form">

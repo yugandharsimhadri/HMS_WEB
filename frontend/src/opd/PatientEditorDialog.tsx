@@ -129,7 +129,6 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
       <div className="overlay-card wide" ref={cardRef}>
         <div className="overlay-head">
           <h2>{existing ? existing.name : 'New patient'}</h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body" onSubmit={onSubmit}>

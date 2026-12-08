@@ -41,7 +41,6 @@ export function EditQuantityDialog({ row, onClose, onConfirm }: Props) {
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>{row.productName}</h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body" onSubmit={onSubmit}>

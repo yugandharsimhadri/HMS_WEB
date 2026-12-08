@@ -70,7 +70,6 @@ export function RecordGrowthDialog({ onClose, onSave }: Props) {
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>Record growth measurement</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body settings-form" onSubmit={submit}>

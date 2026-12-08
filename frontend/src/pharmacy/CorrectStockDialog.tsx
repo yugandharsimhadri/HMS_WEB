@@ -104,7 +104,6 @@ export function CorrectStockDialog({ product, batches, onClose, onCorrected }: P
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>Correct the count — {product.name}</h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body" onSubmit={onSubmit}>

@@ -13,6 +13,7 @@ import { useHotkey } from '../shell/hotkeys';
 import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { useLoad } from '../shell/useLoad';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 type Tab = 'bill' | 'payments' | 'notes' | 'discharge' | 'details';
 
@@ -810,7 +811,7 @@ function TransferDialog({ admissionId, currentBed, onClose, onDone }: {
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Transfer bed">
       <div className="overlay-card">
-        <div className="overlay-head"><h2>Move from {currentBed}</h2><button type="button" className="ghost" onClick={onClose}>Close</button></div>
+        <div className="overlay-head"><h2>Move from {currentBed}</h2></div>
         <form className="overlay-body ip-form" onSubmit={save}>
           <label>To bed
             <select value={bed} onChange={(e) => setBed(e.target.value)} required autoFocus>
@@ -821,7 +822,10 @@ function TransferDialog({ admissionId, currentBed, onClose, onDone }: {
           <label>Moved at<input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} /></label>
           <p className="hint">{currentBed} goes for cleaning. A day spent in two beds is charged at the higher rate.</p>
           {error && <p className="auth-error">{error}</p>}
-          <div className="settings-actions"><button type="submit" disabled={!bed}>Move</button></div>
+          <div className="overlay-actions">
+            <button type="submit" disabled={!bed}>Move</button>
+            <ClearAndCancel onClear={() => { setBed(''); setAt(nowInput()); setError(null); }} onCancel={onClose} />
+          </div>
         </form>
       </div>
     </div>

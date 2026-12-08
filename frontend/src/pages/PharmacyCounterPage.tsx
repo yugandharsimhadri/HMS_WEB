@@ -16,9 +16,10 @@ import { QuickStockDialog } from '../pharmacy/QuickStockDialog';
 import { ChooseBatchDialog } from '../pharmacy/ChooseBatchDialog';
 import { EditQuantityDialog } from '../pharmacy/EditQuantityDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
-import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { BillSavedDialog } from '../shell/BillSavedDialog';
+import { paidByLabel, type SavedBill } from '../shell/savedBill';
 
 interface Allocation {
   batch: Batch;
@@ -97,11 +98,20 @@ export function PharmacyCounterPage() {
 
   const [gstRegistered, setGstRegistered] = useState(false);
   const [status, setStatus] = useState('');
+  /** "Dolo 650 mg added." - said once and gone after a few seconds, or as soon as the next
+   * medicine is typed, so it never sits on screen describing an earlier line. */
+  const [flash, setFlash] = useState('');
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(''), 3500);
+    return () => clearTimeout(t);
+  }, [flash]);
   const [warning, setWarning] = useState('');
   const [loadWarning, setLoadWarning] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [savedSale, setSavedSale] = useState<Sale | null>(null);
+  /** The bill just saved, shown in the "Bill saved" popup until it is closed. */
+  const [saved, setSaved] = useState<SavedBill | null>(null);
 
   const [quickStockFor, setQuickStockFor] = useState<Product | null>(null);
 
@@ -119,17 +129,31 @@ export function PharmacyCounterPage() {
   // gets a ref: every shortcut that ends an action returns focus here rather
   // than leaving the operator to reach for the mouse to start the next line.
   const searchRef = useRef<HTMLInputElement>(null);
+  /** Choosing a medicine moves here, so the next keys typed are the quantity and Enter adds. */
+  const qtyRef = useRef<HTMLInputElement>(null);
+  /** The list under the medicine box: open while typing in it, shut once a medicine is
+   * chosen or the box is left. */
+  const [listOpen, setListOpen] = useState(false);
 
   // Which match the arrow keys are sitting on. -1 is "none yet", which is
   // what a fresh search should be: pressing Enter then adds nothing by
   // accident.
   const [highlight, setHighlight] = useState(-1);
 
+  // Only fetched when the clinic bills medicines to IP; the patient box is handed an empty
+  // list otherwise (see below), so nothing needs emptying here.
   useEffect(() => {
-    if (!linkedBilling) { setAdmitted([]); return; }
+    if (!linkedBilling) return;
     void api.get<AdmissionRow[]>('/api/inpatient/admissions?status=Admitted')
       .then(setAdmitted).catch(() => setAdmitted([]));
   }, [linkedBilling]);
+
+  /** Today's OPD for the patient box - again whenever it is opened, as the doctor finishes more. */
+  const reloadVisits = () => {
+    void api.get<CounterVisit[]>('/api/pharmacy/counter-visits').then(setCounterVisits).catch(() => {
+      // Optional enrichment: the register search and walk-in names still work without it.
+    });
+  };
 
   useEffect(() => {
     void api.get<PharmacyProfile>('/api/settings/pharmacy')
@@ -139,33 +163,30 @@ export function PharmacyCounterPage() {
       // correctness, and no screen states anything about it being empty.
     });
     reloadVisits();
+    // Once, on opening the counter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Today's OPD for the patient box - again whenever it is opened, as the doctor finishes more. */
-  const reloadVisits = () => {
-    void api.get<CounterVisit[]>('/api/pharmacy/counter-visits').then(setCounterVisits).catch(() => {
-      // Optional enrichment: the register search and walk-in names still work without it.
-    });
-  };
-
-  // Filters as the operator types — no button to press.
+  // Filters as the operator types — no button to press. Nothing is chosen for them, even
+  // when one medicine matches: the operator picks from the list, the way the prescription
+  // form works, so what goes on the bill is always the row they saw with its price and
+  // stock - never a guess made from half a name.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       const found = await api.get<Product[]>(`/api/pharmacy/products?term=${encodeURIComponent(search)}&take=40`);
-      if (cancelled) return;
-      setMatches(found);
-      // A single hit is almost always the one wanted — select it so the
-      // operator can go straight to the quantity box.
-      if (found.length === 1) pick(found[0]);
+      if (!cancelled) setMatches(found);
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   const pick = (product: Product) => {
     setSelected(product);
     setBatchFor(null);
+    setListOpen(false);
+    setHighlight(-1);
+    // Chosen: on to the quantity, where Enter adds the line.
+    setTimeout(() => { qtyRef.current?.focus(); qtyRef.current?.select(); }, 0);
 
     // Offer the units this medicine can actually be sold in: a syrup is
     // bottles and nothing else; a strip of ten is tablets, or strips of 10.
@@ -325,8 +346,10 @@ export function PharmacyCounterPage() {
       // The load report named what was out of stock at the time. Once
       // something has actually gone onto the bill it is stale, and a stale
       // "nothing could be billed" sitting above a bill with lines on it is
-      // worse than no message.
+      // worse than no message. So is the last bill's "saved" - this is a new one.
       setLoadWarning('');
+      setStatus('');
+      setSaved(null);
 
       // Nearest expiry goes first, which is right — but handing over
       // something with a fortnight left without saying so is how a customer
@@ -342,15 +365,16 @@ export function PharmacyCounterPage() {
 
       // Two prices for one medicine on a bill looks like a mistake unless
       // the operator knows before the customer asks.
+      // The H1 reminder stays until the bill is saved - it is something still to do.
+      // "Added" is only a confirmation, so it goes by itself.
       const prices = new Set(result.allocations.map((a) => a.batch.mrp)).size;
-      setStatus(
-        product.schedule === 'H1'
-          ? `${product.name} is Schedule H1 — record the prescriber's name on this bill.`
-          : result.allocations.length > 1
-            ? `${product.name}: ${adding} from ${result.allocations.length} batches — ` +
-              result.allocations.map((a) => `${a.units} from ${a.batch.batchNo}`).join(', ') +
-              (prices > 1 ? ' at different prices.' : '.')
-            : `${product.name} added.`,
+      if (product.schedule === 'H1') setStatus(`${product.name} is Schedule H1 — record the prescriber's name on this bill.`);
+      setFlash(
+        result.allocations.length > 1
+          ? `${product.name}: ${adding} from ${result.allocations.length} batches — ` +
+            result.allocations.map((a) => `${a.units} from ${a.batch.batchNo}`).join(', ') +
+            (prices > 1 ? ' at different prices.' : '.')
+          : `${medicineDisplayName(product)} added.`,
       );
 
       // The line is on the bill, so the search that found it goes: left
@@ -360,6 +384,7 @@ export function PharmacyCounterPage() {
       setSelected(null);
       setBatchFor(null);
       setSearch('');
+      focusSearch();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not allocate stock.');
     }
@@ -590,18 +615,28 @@ export function PharmacyCounterPage() {
         concessionReason: concessionValue > 0 ? concessionReason.trim() : null,
       });
 
-      setSavedSale(sale);
-      setStatus(`Bill ${sale.billNo} saved · ₹${sale.netAmount.toFixed(2)}${sale.admissionId ? ' · on the IP bill' : ''}`);
+      // The bill is saved and the screen cleared for the next one; the popup says which bill
+      // it was and offers the print. The cursor goes to the patient box when it is closed.
+      setStatus('');
+      setFlash('');
+      setSaved({
+        billNo: sale.billNo,
+        amount: sale.netAmount,
+        paidBy: paidByLabel(sale.paymentMode, !!sale.admissionId),
+        customer: sale.customerName && sale.customerName !== 'Guest' ? sale.customerName : undefined,
+        printPath: `/api/print/bill/${sale.id}`,
+        printed: print,
+        whatsApp: sale.patientId ? { kind: 'PharmacyBill', id: sale.id } : undefined,
+      });
       newBill();
       reloadVisits();
-      focusPatient();
 
       if (print) {
         try {
           await openPdf(`/api/print/bill/${sale.id}`);
         } catch {
           // The bill is saved and numbered; a blocked pop-up must not read
-          // as a failed sale. It reprints from the patient's record.
+          // as a failed sale. Print again from the popup, or from the patient's record.
         }
       }
     } catch (err) {
@@ -616,7 +651,7 @@ export function PharmacyCounterPage() {
   // One list, used by both the arrow keys and the markup. Deriving it twice
   // is how the highlighted row and the row Enter picks drift apart.
   const visibleMatches = useMemo(() => {
-    if (selected || !search.trim()) return [];
+    if (selected || !search.trim() || !listOpen) return [];
 
     // Cheapest first, as the counter asked.
     //
@@ -635,10 +670,7 @@ export function PharmacyCounterPage() {
       if (pa !== pb) return pa - pb;
       return a.name.localeCompare(b.name);
     });
-  }, [selected, search, matches]);
-
-  // A new search starts with nothing chosen.
-  useEffect(() => { setHighlight(-1); }, [search, selected]);
+  }, [selected, search, matches, listOpen]);
 
   const focusSearch = () => {
     searchRef.current?.focus();
@@ -706,7 +738,7 @@ export function PharmacyCounterPage() {
   // form submits as it always did and the line is added.
   useHotkey('enter', 'Choose the highlighted match', G, () => {
     const product = visibleMatches[highlight];
-    if (product) { pick(product); focusSearch(); }
+    if (product) pick(product);
   }, { whileTyping: true, when: () => walking() && highlight >= 0 });
 
   return (
@@ -746,39 +778,81 @@ export function PharmacyCounterPage() {
         </div>
       </section>
 
-      {savedSale && (
-        <section className="card success">
-          <h2>Bill {savedSale.billNo} saved</h2>
-          <p>
-            Net ₹{savedSale.netAmount.toFixed(2)} ({savedSale.admissionId ? 'on the IP bill' : savedSale.paymentMode}){' '}
-            <button type="button" className="ghost" onClick={() => openPdf(`/api/print/bill/${savedSale.id}?reprint=true`)}>
-              Reprint
-            </button>{' '}
-            {savedSale.patientId && <WhatsAppSendButton kind="PharmacyBill" id={savedSale.id} />}
-          </p>
-        </section>
-      )}
-
       {error && <p className="auth-error">{error}</p>}
       {warning && <p className="hint warn">{warning}</p>}
       {loadWarning && <p className="hint warn">{loadWarning}</p>}
       {status && <p className="hint status-line">{status}</p>}
+      {flash && <p className="hint status-line" role="status">{flash}</p>}
 
-      <section className="card">
+      <section className="card counter-medicine-card">
         <h2>Add a medicine</h2>
         <form className="entry-row" onSubmit={addLine}>
-          <label className="field grow">
-            <span className="field-label">Medicine <span className="field-note">F3 · type to search, ↑ ↓ and Enter to choose</span></span>
-            <input
-              ref={searchRef}
-              placeholder="Medicine name"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setSelected(null); setBatchFor(null); }}
-            />
-          </label>
+          <div className="field grow">
+            <label className="field-label" htmlFor="counter-medicine">
+              Medicine <span className="field-note">F3 · type, then choose from the list (↑ ↓ Enter or click)</span>
+            </label>
+            <div className="patient-picker">
+              {/* Once chosen, the box says exactly what was chosen - name, strength and pack -
+                  rather than the few letters typed to find it. Typing again starts a new search. */}
+              <input
+                id="counter-medicine"
+                ref={searchRef}
+                placeholder="Type a medicine name"
+                autoComplete="off"
+                value={selected ? [medicineDisplayName(selected), selected.packSize ? `(${selected.packSize})` : ''].filter(Boolean).join(' ') : search}
+                onChange={(e) => {
+                  // A new search starts with nothing chosen and nothing highlighted.
+                  setSearch(e.target.value); setSelected(null); setBatchFor(null); setFlash('');
+                  setHighlight(-1); setListOpen(true);
+                }}
+                onFocus={() => { if (!selected) setListOpen(true); }}
+                onBlur={() => setTimeout(() => setListOpen(false), 150)}
+              />
+              {visibleMatches.length > 0 && (
+                <ul className="picker-results counter-medicine-list" role="listbox">
+                  {visibleMatches.map((p, i) => {
+                    const price = counterUnitPrice(p);
+                    const prices = sellablePrices(p).length;
+                    const detail = [
+                      p.genericName, p.manufacturer,
+                      p.stockOnHand > 0 ? `${p.stockOnHand} ${unitWord(p, p.stockOnHand)} left` : 'out of stock',
+                      prices > 1 ? `${prices} prices` : null,
+                      p.schedule !== 'None' ? `Schedule ${p.schedule}` : null,
+                      p.rackLocation ? `rack ${p.rackLocation}` : null,
+                    ].filter(Boolean).join(' · ');
+                    return (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={i === highlight}
+                          className={[i === highlight ? 'active-match' : '', p.stockOnHand > 0 ? '' : 'med-out'].filter(Boolean).join(' ') || undefined}
+                          onMouseEnter={() => setHighlight(i)}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => pick(p)}
+                        >
+                          {/* Strength in bold: it is what tells five Cetirizine rows apart,
+                              and the wrong one is a wrong dose rather than a wrong price. */}
+                          <span className="med-option">
+                            <span className="med-option-name">
+                              {p.name}{p.strength && <strong> {p.strength}</strong>}
+                              {p.packSize && <span className="hint"> ({p.packSize})</span>}
+                            </span>
+                            <span className="med-option-price">{price > 0 ? `₹${price.toFixed(2)}` : 'no price'}</span>
+                            <span className="med-option-detail">{detail}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
           <label className="field qty">
             <span className="field-label">Qty</span>
             <input
+              ref={qtyRef}
               type="number"
               min="1"
               inputMode="numeric"
@@ -821,47 +895,6 @@ export function PharmacyCounterPage() {
         </form>
 
         {selectedSummary && <p className="hint">{selectedSummary}</p>}
-
-        {visibleMatches.length > 0 && (
-          <ul className="picker-results static" role="listbox">
-            {visibleMatches.map((p, i) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={i === highlight}
-                  className={i === highlight ? 'active-match' : undefined}
-                  onMouseEnter={() => setHighlight(i)}
-                  onClick={() => pick(p)}
-                >
-                  {/* Strength in bold and ahead of the pack: it is the one
-                      thing that distinguishes five Cetirizine rows from each
-                      other, and picking the wrong one is a wrong dose rather
-                      than a wrong price. */}
-                  {p.name}
-                  {p.strength && <strong> {p.strength}</strong>}
-                  {p.packSize ? ` (${p.packSize})` : ''}
-                  {/* The price the next unit would be sold at. Shown on every
-                      row, not only the ambiguous ones: at a counter the price
-                      is half of what is being chosen between, and leaving it
-                      until after the medicine is picked is leaving it until
-                      after the decision. */}
-                  {counterUnitPrice(p) > 0
-                    ? <> — <strong>₹{counterUnitPrice(p).toFixed(2)}</strong></>
-                    : ' — no price'}
-                  {` · ${p.stockOnHand} left`}
-                  {/* More than one price in sellable stock: the pack decides
-                      what is charged, so say so here rather than letting the
-                      bill be the first time anyone notices. */}
-                  {sellablePrices(p).length > 1 && (
-                    <span className="hint"> · {sellablePrices(p).length} prices</span>
-                  )}
-                  {p.schedule !== 'None' && <span className="hint"> · Schedule {p.schedule}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       <section className="card">
@@ -985,6 +1018,14 @@ export function PharmacyCounterPage() {
 
       <ShortcutHints keys={[['f2', 'new bill'], ['f9', 'patient'], ['f3', 'find medicine'], ['arrowup arrowdown enter', 'choose'], ['f6', 'load prescription'], ['f7', 'quick stock'], ['f10', 'choose batch'], ['f4', 'save'], ['f8', 'save & print']]} />
 
+      {saved && (
+        <BillSavedDialog
+          bill={saved}
+          onNewBill={() => { setSaved(null); newBill(); setTimeout(focusPatient, 0); }}
+          onClose={() => setSaved(null)}
+        />
+      )}
+
       {choosingBatch && selected && (
         <ChooseBatchDialog
           product={selected}
@@ -1006,13 +1047,11 @@ export function PharmacyCounterPage() {
           onClose={() => setQuickStockFor(null)}
           onAdded={async (message) => {
             setQuickStockFor(null);
-            const refreshed = await api.get<Product[]>(
-              `/api/pharmacy/products?term=${encodeURIComponent(search)}&take=40`,
-            );
-            setMatches(refreshed);
-            const again = refreshed.find((p) => p.id === quickStockFor.id);
+            // The medicine itself, fresh, by id - the box now shows its full name, which
+            // is not a search term that finds it again.
+            const again = await api.get<Product>(`/api/pharmacy/products/${quickStockFor.id}`).catch(() => null);
             if (again) pick(again);
-            setStatus(message);
+            setFlash(message);
           }}
         />
       )}

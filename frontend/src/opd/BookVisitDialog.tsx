@@ -274,7 +274,6 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
           <h2>Book a visit — {new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
             weekday: 'short', day: '2-digit', month: 'short',
           })}</h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body" onSubmit={onBook}>

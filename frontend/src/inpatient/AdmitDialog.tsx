@@ -6,6 +6,7 @@ import { PatientPicker } from '../shell/PatientPicker';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { nowInput } from './ip';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
   /** A bed chosen on the board, or none. */
@@ -64,6 +65,22 @@ export function AdmitDialog({ bedId, patient: initialPatient, doctorId, visitId,
     });
   }, [doctorId]);
 
+  /** Back to how the form opened - the patient, bed and doctor it was opened with, the rest empty. */
+  const clear = () => {
+    setPatient(initialPatient ?? null);
+    setAddingPatient(false);
+    reset();
+    setBed(bedId ?? '');
+    setDoctor(doctorId ?? (doctors.length === 1 ? doctors[0].id : ''));
+    setAdmittedOn(nowInput());
+    setReason(initialReason ?? '');
+    setIsMlc(false);
+    setAttendantName(''); setAttendantRelation(''); setAttendantPhone('');
+    setPayer('Self'); setInsurer(''); setPolicyNo('');
+    setAdvance(''); setMode('Cash'); setReference('');
+    setError(null);
+  };
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -111,7 +128,6 @@ export function AdmitDialog({ bedId, patient: initialPatient, doctorId, visitId,
       <div className="overlay-card wide" ref={cardRef}>
         <div className="overlay-head">
           <h2>Admit patient</h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body ip-form" onSubmit={onSubmit}>
@@ -219,7 +235,7 @@ export function AdmitDialog({ bedId, patient: initialPatient, doctorId, visitId,
           {error && <p className="auth-error">{error}</p>}
           <div className="settings-actions">
             <button type="submit" disabled={busy}>{busy ? 'Admitting…' : 'Admit'}</button>
-            <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
       </div>

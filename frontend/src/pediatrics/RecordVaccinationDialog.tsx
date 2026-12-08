@@ -133,7 +133,6 @@ export function RecordVaccinationDialog({ vaccines, preselectVaccineId, onClose,
       <div className="overlay-card wide" ref={cardRef}>
         <div className="overlay-head">
           <h2>Record vaccination</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body settings-form" onSubmit={submit}>

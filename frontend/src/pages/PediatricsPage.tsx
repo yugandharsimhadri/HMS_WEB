@@ -25,6 +25,10 @@ import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { usePatientSearch } from '../shell/usePatientSearch';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { BillSavedDialog } from '../shell/BillSavedDialog';
+import { paidByLabel, type SavedBill } from '../shell/savedBill';
+import { useNavigate } from 'react-router-dom';
 
 /** One line on the bill being built. A vaccine line carries the draft dose
  * it will record once the bill saves — removing the line drops both, which
@@ -66,6 +70,7 @@ const STATUS_LABELS: Record<ImmunizationStatus, string> = {
 type Tab = 'growth' | 'care' | 'immunization';
 
 export function PediatricsPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('growth');
 
   // ── The one patient, chosen above the tabs ─────────────────────────────
@@ -110,6 +115,8 @@ export function PediatricsPage() {
   const [recordingGrowth, setRecordingGrowth] = useState(false);
 
   const [status, setStatus] = useState('');
+  /** The bill just saved, shown in the "Bill saved" popup until it is closed. */
+  const [savedBill, setSavedBill] = useState<SavedBill | null>(null);
   // The procedure bill just saved - the form clears, so its WhatsApp button lives by the status line.
   const [lastBillId, setLastBillId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -281,16 +288,29 @@ export function PediatricsPage() {
           })),
       });
 
-      setStatus(
-        `Bill ${result.billNo} saved · ₹${result.finalAmount.toFixed(2)}` +
-        (result.vaccinationsRecorded > 0 ? ` · ${result.vaccinationsRecorded} dose(s) recorded` : ''),
-      );
+      // The "Bill saved" popup: number, amount, the doses recorded with it, and
+      // Print / New bill / Close (WhatsApp beside them).
+      setStatus('');
+      setLastBillId(null);
+      setSavedBill({
+        billNo: result.billNo,
+        amount: result.finalAmount,
+        paidBy: paidByLabel(paymentMode, onIpBill),
+        customer: patient.name,
+        printPath: `/api/print/procedure-bill/${result.id}`,
+        printed: print,
+        whatsApp: { kind: 'ProcedureBill', id: result.id },
+        note: result.vaccinationsRecorded > 0
+          ? `${result.vaccinationsRecorded} dose(s) recorded on the immunization card.`
+          : undefined,
+      });
       // A dose that could not be recorded is not a failed bill, but it must
       // not pass quietly — the card is now short a dose the bill charged for.
       if (result.warning) setError(result.warning);
 
-      setLastBillId(result.id);
-      if (print) await openPdf(`/api/print/procedure-bill/${result.id}`);
+      if (print) await openPdf(`/api/print/procedure-bill/${result.id}`).catch(() => {
+        // Blocked pop-up: the bill is saved; Print again from the popup.
+      });
 
       newBill();
       await loadPatientData(patient.id);
@@ -568,7 +588,9 @@ export function PediatricsPage() {
             <div className="settings-actions">
               <button type="button" disabled={busy} onClick={() => void saveBill(false)}>Save bill</button>
               <button type="button" disabled={busy} onClick={() => void saveBill(true)}>Save &amp; print</button>
-              <button type="button" className="ghost" onClick={newBill}>New bill</button>
+              {/* Clear and Cancel, as on every other bill: Clear starts this bill again
+                  (F2 still does), Cancel leaves the screen. */}
+              <ClearAndCancel onClear={newBill} onCancel={() => navigate(-1)} busy={busy} />
             </div>
           </section>
 
@@ -660,7 +682,6 @@ export function PediatricsPage() {
           <div className="overlay-card" ref={addProcedureRef}>
             <div className="overlay-head">
               <h2>Add procedure</h2>
-              <button type="button" onClick={() => setAddingProcedure(false)}>Close</button>
             </div>
             <div className="overlay-body settings-form">
               <div className="settings-row">
@@ -716,6 +737,15 @@ export function PediatricsPage() {
             if (saved) selectPatient(saved);
             setAddingPatient(false);
           }}
+        />
+      )}
+
+      {savedBill && (
+        <BillSavedDialog
+          bill={savedBill}
+          // New bill = this screen's F2: an empty bill for the same child, already cleared on save.
+          onNewBill={() => { setSavedBill(null); newBill(); }}
+          onClose={() => setSavedBill(null)}
         />
       )}
     </div>

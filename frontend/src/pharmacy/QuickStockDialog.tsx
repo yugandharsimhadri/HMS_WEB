@@ -89,7 +89,6 @@ export function QuickStockDialog({ product, onClose, onAdded }: Props) {
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>Add stock — {product.name}</h2>
-          <button type="button" className="ghost" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body" onSubmit={onSubmit}>

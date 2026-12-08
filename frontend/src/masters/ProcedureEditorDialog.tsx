@@ -84,7 +84,6 @@ export function ProcedureEditorDialog({ existing, department, onClose, onSaved }
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>{existing ? existing.name : 'New procedure'}</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body settings-form" onSubmit={save}>

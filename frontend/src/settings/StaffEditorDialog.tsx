@@ -85,7 +85,6 @@ export function StaffEditorDialog({ existing, clinicCode, onClose, onSaved }: Pr
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>{existing ? existing.username : 'Add someone'}</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body settings-form" onSubmit={save}>

@@ -17,6 +17,8 @@ import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { useNavigate } from 'react-router-dom';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoadedList } from '../shell/useLoadedList';
@@ -35,6 +37,7 @@ type Tab = 'cases' | 'treatment' | 'payments';
 const money = (n: number) => `₹${n.toFixed(2)}`;
 
 export function DentistPage() {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('cases');
 
   // ── Patient ────────────────────────────────────────────────────────────
@@ -363,6 +366,10 @@ export function DentistPage() {
             </div>
             <div className="settings-actions">
               <button type="button" onClick={openCase}>Open case</button>
+              <ClearAndCancel
+                onClear={() => { setNewProcedureId(''); setNewPackageId(''); setTooth(''); setNotes(''); setError(null); }}
+                onCancel={() => navigate(-1)}
+              />
             </div>
           </section>
 

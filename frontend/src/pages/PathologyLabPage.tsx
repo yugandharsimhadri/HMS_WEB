@@ -22,6 +22,8 @@ import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { BillSavedDialog } from '../shell/BillSavedDialog';
+import { paidByLabel, type SavedBill } from '../shell/savedBill';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
 
@@ -93,6 +95,8 @@ export function PathologyLabPage() {
   const [resultRows, setResultRows] = useState<ResultRow[]>([]);
 
   const [status, setStatus] = useState('');
+  /** The order just saved, shown in the "Order saved" popup until it is closed. */
+  const [savedBill, setSavedBill] = useState<SavedBill | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -293,7 +297,15 @@ export function PathologyLabPage() {
         lines: lines.map((l) => ({ reportId: l.reportId, reportName: l.reportName, price: l.price })),
       });
 
-      setStatus(`${saved.orderNo} saved — ${money(saved.finalAmount)}.`);
+      // The "Order saved" popup: number, amount, and Print (the receipt) / New bill / Close.
+      setStatus('');
+      setSavedBill({
+        billNo: saved.orderNo,
+        amount: saved.finalAmount,
+        paidBy: paidByLabel(saved.paymentMode, !!saved.admissionId),
+        customer: patient.name,
+        printPath: `/api/print/lab-receipt/${saved.id}`,
+      });
       newOrderForm();
       await loadOrders(patient.id);
       setSelectedOrderId(saved.id);
@@ -647,6 +659,20 @@ export function PathologyLabPage() {
             if (saved) selectPatient(saved);
             setAddingPatient(false);
           }}
+        />
+      )}
+
+      {savedBill && (
+        <BillSavedDialog
+          bill={savedBill}
+          heading="Order saved"
+          // New bill = this screen's F2: a fresh order form, cursor on the patient search.
+          onNewBill={() => {
+            setSavedBill(null);
+            newOrderForm();
+            setTimeout(() => document.querySelector<HTMLInputElement>('.page input[placeholder]')?.focus(), 0);
+          }}
+          onClose={() => setSavedBill(null)}
         />
       )}
     </div>

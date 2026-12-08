@@ -1099,7 +1099,12 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .tile-head > div { flex: 1; min-width: 0; }
 .tile-head > .badge { flex: none; white-space: nowrap; }
 .tile-head strong { font-size: var(--fs-base); font-weight: 600; letter-spacing: -0.01em; }
-.tile .row-actions { margin-top: auto; }
+.tile .row-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+/* The tile's buttons share each line they land on, so every line runs edge to edge
+   instead of ending raggedly wherever the last button happened to fit. */
+.tile .row-actions > * { flex: 1 1 auto; }
+.tile .row-actions > .whatsapp-send { display: flex; }
+.tile .row-actions > .whatsapp-send > button { flex: 1 1 auto; }
 
 .token {
   font-family: var(--font-num);
@@ -1133,6 +1138,10 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   padding: 14px 15px;
   text-align: left;
   height: auto;
+  /* A tile that is a button (on the dashboard) must still wrap its lines and shrink with
+     its grid column - the global button is one fixed-height line that never shrinks. */
+  white-space: normal;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1447,6 +1456,41 @@ tr.reminder-upcoming.selected-row > td:first-child { box-shadow: inset 3px 0 0 v
   font-size: var(--fs-base);
 }
 .picker-results li button:hover { background: var(--c-accent-weak); color: var(--c-accent); border: 0; }
+
+/* Pharmacy counter: the medicine list opens under the box, like the prescription form's,
+   one medicine per row - name, strength and pack, the price on the right, and the details
+   that tell look-alikes apart underneath. */
+.card.counter-medicine-card { overflow: visible; }
+.counter-medicine-list { max-height: 360px; }
+.counter-medicine-list li button { white-space: normal; }
+.med-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 12px; width: 100%; }
+.med-option-name { font-weight: 500; }
+.med-option-price { font-weight: 600; font-variant-numeric: tabular-nums; }
+.med-option-detail { grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--c-text-3); }
+.picker-results li button.active-match .med-option-detail,
+.picker-results li button:hover .med-option-detail { color: inherit; opacity: 0.8; }
+.picker-results li button.med-out .med-option-name,
+.picker-results li button.med-out .med-option-price { color: var(--c-text-3); }
+
+/* "Bill saved": the number and the amount large enough to read across the counter. */
+.overlay-card.bill-saved { width: min(440px, 100%); }
+.bill-saved-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
+.bill-saved-tick {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--c-ok-weak); color: var(--c-ok); font-size: 20px; font-weight: 700;
+}
+.bill-saved-no { font-size: var(--fs-lg, 18px); font-weight: 650; letter-spacing: -0.01em; }
+.bill-saved-amount { font-size: var(--fs-xl); font-weight: 650; font-variant-numeric: tabular-nums; }
+.bill-saved-share:empty { display: none; }
+
+/* The batch popup: a few rows of figures at the size every other list uses, with no scroll bar. */
+.overlay-card.batch-dialog { width: min(600px, 100%); }
+.batch-dialog .overlay-body { overflow-x: hidden; gap: 10px; }
+.batch-table { width: 100%; font-size: var(--fs-sm); }
+.batch-table th, .batch-table td { height: auto; padding: 6px 8px; white-space: nowrap; }
+.batch-table td.row-actions { width: 1%; text-align: right; }
+.batch-table button { height: 28px; min-width: 64px; padding: 0 12px; font-size: var(--fs-sm); }
+.batch-tag { margin-left: 6px; font-size: var(--fs-xs); }
 
 /* Pharmacy counter: one patient box - today's OPD, the register, walk-in. */
 .counter-patient { min-width: min(100%, 420px); }
@@ -1809,6 +1853,13 @@ td.usage-clinic { min-width: 200px; }
 .ip-grid > label, .ip-form > label, .ip-summary > label, .ip-add > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ip-grid .ip-span { grid-column: span 2; }
 .ip-grid .checkbox-label, .ip-add .checkbox-label { flex-direction: row; align-items: center; gap: 8px; }
+/* In a grid of fields a switch is one more field: its caption and the switch together, the
+   height of the boxes beside it, rather than caption on the far left and switch on the far
+   right of a wide cell ("MLC ........ [o]"). */
+:is(.ip-grid, .ip-add, .form-grid, .gyn-grid) .checkbox-label {
+  justify-content: flex-start; width: auto; min-height: var(--ctl-h);
+}
+:is(.ip-grid, .ip-add, .form-grid, .gyn-grid) .checkbox-label input[type='checkbox'] { margin-left: 0; }
 .ip-picked { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 
 /* One-line entry rows: type, Tab, type, Enter. */

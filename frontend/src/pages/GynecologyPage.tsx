@@ -6,6 +6,7 @@ import type {
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { PatientPicker } from '../shell/PatientPicker';
 import { usePatientSearch } from '../shell/usePatientSearch';
+import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 /**
  * Gynecology and antenatal care, for every login. The confidential details -
@@ -379,13 +380,15 @@ function PregnancyCard({ pregnancy: p, act, busy, restricted }: { pregnancy: Pre
 function VisitForm({ pregnancyId, visit, act, busy, restricted, onDone }: {
   pregnancyId: string; visit: AntenatalVisitView | null; act: Act; busy: boolean; restricted: boolean; onDone: () => void;
 }) {
-  const [f, setF] = useState({
+  // As the form opens: the visit being edited, or a blank one dated today. Clear goes back to it.
+  const initial = () => ({
     visitedOn: visit ? dateOnly(visit.visitedOn) : localToday(),
     weightKg: str(visit?.weightKg), bloodPressure: visit?.bloodPressure ?? '', fundalHeightCm: str(visit?.fundalHeightCm),
     fetalHeartRate: str(visit?.fetalHeartRate), presentation: visit?.presentation ?? '', oedema: triOf(visit?.oedema),
     urineAlbumin: visit?.urineAlbumin ?? '', urineSugar: visit?.urineSugar ?? '', hbGdl: str(visit?.hbGdl),
     notes: visit?.notes ?? '', nextVisitOn: dateOnly(visit?.nextVisitOn),
   });
+  const [f, setF] = useState(initial);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   return (
@@ -420,7 +423,7 @@ function VisitForm({ pregnancyId, visit, act, busy, restricted, onDone }: {
       </div>
       <div className="settings-actions">
         <button type="submit" className="primary" disabled={busy}>{visit ? 'Save visit' : 'Add visit'}</button>
-        <button type="button" className="ghost" onClick={onDone}>Cancel</button>
+        <ClearAndCancel onClear={() => setF(initial())} onCancel={onDone} busy={busy} />
       </div>
     </form>
   );
@@ -471,7 +474,11 @@ function OutcomeForm({ pregnancyId, act, busy, restricted, onCancel }: { pregnan
       )}
       <div className="settings-actions">
         <button type="submit" className="primary" disabled={busy}>Record outcome</button>
-        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+        <ClearAndCancel
+          onClear={() => { setOutcomeOn(localToday()); setOutcome('NormalDelivery'); setBabyGender(''); setBabyWeight(''); setNotes(''); setRegisterBaby(true); }}
+          onCancel={onCancel}
+          busy={busy}
+        />
       </div>
     </form>
   );

@@ -120,7 +120,6 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>{existing ? `${existing.name} · dose ${existing.doseNumber}` : 'New vaccine'}</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body settings-form" onSubmit={save}>

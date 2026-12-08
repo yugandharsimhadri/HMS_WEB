@@ -25,6 +25,8 @@ import { PackageEditorDialog } from '../diagnostics/PackageEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { BillSavedDialog } from '../shell/BillSavedDialog';
+import { paidByLabel, type SavedBill } from '../shell/savedBill';
 
 /** One line on the bill being built. `testId` is null for a test requested
  * as free text during a consultation — one we do not run in-house, still
@@ -115,6 +117,8 @@ export function DiagnosticsPage() {
 
   const [picking, setPicking] = useState(false);
   const [status, setStatus] = useState('');
+  /** The bill just saved, shown in the "Bill saved" popup until it is closed. */
+  const [savedBill, setSavedBill] = useState<SavedBill | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -361,11 +365,23 @@ export function DiagnosticsPage() {
         })),
       });
 
-      setStatus(`Bill ${saved.billNo} saved · ₹${saved.finalAmount.toFixed(2)}${saved.admissionId ? ' · on the IP bill' : ''}`);
+      // The "Bill saved" popup: number, amount, and Print / New bill / Close.
+      setStatus('');
+      setSavedBill({
+        billNo: saved.billNo,
+        amount: saved.finalAmount,
+        paidBy: paidByLabel(saved.paymentMode, !!saved.admissionId),
+        customer: patient.name,
+        printPath: `/api/print/diagnostic-bill/${saved.id}`,
+        printed: print,
+        whatsApp: { kind: 'DiagnosticBill', id: saved.id },
+      });
 
       // Printed from the saved bill, never from what was on screen: a bill
       // is a document, and what it says has to come from what was stored.
-      if (print) await openPdf(`/api/print/diagnostic-bill/${saved.id}`);
+      if (print) await openPdf(`/api/print/diagnostic-bill/${saved.id}`).catch(() => {
+        // Blocked pop-up: the bill is saved; Print again from the popup.
+      });
 
       newBill();
       await loadPending();
@@ -930,6 +946,18 @@ export function DiagnosticsPage() {
             setAddingPatient(false);
             resetSearch();
           }}
+        />
+      )}
+
+      {savedBill && (
+        <BillSavedDialog
+          bill={savedBill}
+          onNewBill={() => {
+            setSavedBill(null);
+            newBill();
+            setTimeout(() => document.querySelector<HTMLInputElement>('.page .patient-picker input')?.focus(), 0);
+          }}
+          onClose={() => setSavedBill(null)}
         />
       )}
     </div>

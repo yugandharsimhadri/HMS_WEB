@@ -117,7 +117,6 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
           <h2>{existing ? existing.name : 'New package'}</h2>
-          <button type="button" onClick={onClose}>Close</button>
         </div>
 
         <form className="overlay-body settings-form" onSubmit={save}>
