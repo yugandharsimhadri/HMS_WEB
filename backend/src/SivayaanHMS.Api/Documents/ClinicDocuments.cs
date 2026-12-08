@@ -59,7 +59,7 @@ public sealed class ClinicDocuments(
                 var visit = await opd.GetVisitAsync(id);
                 if (visit is null) return null;
                 if (visit.Prescription.Count == 0 && visit.DiagnosticRequests.Count == 0)
-                    throw new InvalidOperationException($"Token {visit.TokenNo} has no prescription yet.");
+                    throw new InvalidOperationException($"Token {visit.TokenCode} has no prescription yet.");
                 return new(PrescriptionDocument.Generate(visit, await settings.GetClinicAsync(), theme),
                     $"prescription-{visit.VisitNo}.pdf", visit.PatientId)
                     { Number = visit.VisitNo, Date = visit.ScheduledOn, DoctorName = visit.Doctor?.Name };
@@ -73,7 +73,7 @@ public sealed class ClinicDocuments(
                 // paper: the slip names the doctor, the token and the receipt the fee
                 // was actually paid on. A review is never stamped DUPLICATE.
                 if (!visit.FeeSettled)
-                    throw new InvalidOperationException($"Token {visit.TokenNo} has not paid yet — there is no receipt to print.");
+                    throw new InvalidOperationException($"Token {visit.TokenCode} has not paid yet — there is no receipt to print.");
                 SivayaanHMS.Core.PackageConsultationCover? packageBill = null;
                 if (visit.PackageBillId is { } billId)
                 {

@@ -203,6 +203,19 @@ public class PrintController(
         return Inline(DentalCaseSheetDocument.Generate(dentalCase, patient, doctor, clinic, theme), "dental-case-sheet.pdf");
     }
 
+    /// <summary>A treatment plan as the estimate the patient takes home.</summary>
+    [HttpGet("dental-estimate/{planId:guid}")]
+    public async Task<IActionResult> DentalEstimate(Guid planId, [FromServices] DentalRecordsService records)
+    {
+        var plan = await records.GetPlanAsync(planId);
+        if (plan is null) return NotFound();
+        await using var db = await factory.CreateDbContextAsync();
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == plan.PatientId);
+        var doctor = await db.Doctors.AsNoTracking().Where(d => d.Id == plan.DoctorId).Select(d => d.Name).FirstOrDefaultAsync();
+        var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
+        return Inline(DentalEstimateDocument.Generate(plan, patient, doctor, clinic, theme), "dental-estimate.pdf");
+    }
+
     /// <summary>The same receipt by payment alone - what a Collections row carries.</summary>
     [HttpGet("ip-receipt/{paymentId:guid}")]
     public Task<IActionResult> IpReceiptById(Guid paymentId) => Render(ClinicDocumentKind.IpReceipt, paymentId);

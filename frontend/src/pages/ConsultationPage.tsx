@@ -519,7 +519,7 @@ export function ConsultationPage() {
             <p className="consult-meta">
               <span>{visit.patient.ageText} · {visit.patient.gender}</span>
               <span>{visit.patient.patientNo}</span>
-              <span>Token {visit.tokenNo}</span>
+              <span>Token {visit.tokenCode}</span>
               <span>{visit.doctor.name}</span>
               {visit.complaint && !complaint && <span>Booked for: {visit.complaint}</span>}
             </p>

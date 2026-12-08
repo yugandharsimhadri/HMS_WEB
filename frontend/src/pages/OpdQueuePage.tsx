@@ -182,15 +182,15 @@ export function OpdQueuePage() {
     if (!canCancel(visit)) {
       setStatus(
         visit.feePaid
-          ? `Token ${visit.tokenNo} has already been paid and cannot be cancelled.`
-          : `Token ${visit.tokenNo} is already ${visit.status.toLowerCase()}.`,
+          ? `Token ${visit.tokenCode} has already been paid and cannot be cancelled.`
+          : `Token ${visit.tokenCode} is already ${visit.status.toLowerCase()}.`,
       );
       await refresh(date);
       return;
     }
 
-    if (!window.confirm(`Cancel token ${visit.tokenNo} for ${visit.patient.name}?`)) return;
-    await setStatusOf(visit, 'Cancelled', `Token ${visit.tokenNo} cancelled.`);
+    if (!window.confirm(`Cancel token ${visit.tokenCode} for ${visit.patient.name}?`)) return;
+    await setStatusOf(visit, 'Cancelled', `Token ${visit.tokenCode} cancelled.`);
   };
 
   const consult = async (visit: Visit) => {
@@ -204,22 +204,22 @@ export function OpdQueuePage() {
     // check the refusal was shown and the consultation opened regardless.
     const started = await act(
       () => api.post(`/api/visits/${visit.id}/status`, { status: 'InConsultation' }),
-      `Token ${visit.tokenNo} in consultation.`,
+      `Token ${visit.tokenCode} in consultation.`,
     );
     if (started) navigate(`/consultation/${visit.id}`);
   };
 
   const collectFee = (visit: Visit) => {
     if (visit.isReview) {
-      setStatus(`Token ${visit.tokenNo} is a review inside the doctor's OPD validity window — no fee is due.`);
+      setStatus(`Token ${visit.tokenCode} is a review inside the doctor's OPD validity window — no fee is due.`);
       return;
     }
     if (visit.isPackageConsultation) {
-      setStatus(`Token ${visit.tokenNo} is a health package's consultation, paid for on the package bill — no fee is due.`);
+      setStatus(`Token ${visit.tokenCode} is a health package's consultation, paid for on the package bill — no fee is due.`);
       return;
     }
     if (visit.feePaid) {
-      setStatus(`Token ${visit.tokenNo} has already paid — use Receipt to reprint.`);
+      setStatus(`Token ${visit.tokenCode} has already paid — use Receipt to reprint.`);
       return;
     }
     setCollectingFor(visit);
@@ -249,19 +249,19 @@ export function OpdQueuePage() {
   });
   useHotkey('f6', 'Mark arrived', G, () => {
     if (selected && selected.status === 'Booked') {
-      void setStatusOf(selected, 'Waiting', `Token ${selected.tokenNo} marked arrived.`);
+      void setStatusOf(selected, 'Waiting', `Token ${selected.tokenCode} marked arrived.`);
     }
   });
   useHotkey('f8', 'Move to completed', G, () => {
     if (selected && isWaiting(selected)) {
-      void setStatusOf(selected, 'Completed', `Token ${selected.tokenNo} moved to completed.`);
+      void setStatusOf(selected, 'Completed', `Token ${selected.tokenCode} moved to completed.`);
     }
   });
 
   const actions = (visit: Visit) => (
     <div className="row-actions">
       {visit.status === 'Booked' && (
-        <button type="button" onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenNo} marked arrived.`)}>
+        <button type="button" onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} marked arrived.`)}>
           Arrived
         </button>
       )}
@@ -275,7 +275,7 @@ export function OpdQueuePage() {
       {visit.status === 'InConsultation' && (
         <button
           type="button"
-          onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenNo} sent back to waiting.`)}
+          onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} sent back to waiting.`)}
         >
           Back to waiting
         </button>
@@ -283,7 +283,7 @@ export function OpdQueuePage() {
       {isWaiting(visit) && (
         <button
           type="button"
-          onClick={() => setStatusOf(visit, 'Completed', `Token ${visit.tokenNo} moved to completed.`)}
+          onClick={() => setStatusOf(visit, 'Completed', `Token ${visit.tokenCode} moved to completed.`)}
         >
           Complete
         </button>
@@ -291,7 +291,7 @@ export function OpdQueuePage() {
       {visit.status === 'Completed' && (
         <button
           type="button"
-          onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenNo} moved back to waiting.`)}
+          onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} moved back to waiting.`)}
         >
           Reopen
         </button>
@@ -318,7 +318,7 @@ export function OpdQueuePage() {
       <button
         type="button"
         className="ghost"
-        onClick={() => print(`/api/print/prescription/${visit.id}`, `Token ${visit.tokenNo} has no prescription yet.`)}
+        onClick={() => print(`/api/print/prescription/${visit.id}`, `Token ${visit.tokenCode} has no prescription yet.`)}
       >
         Rx
       </button>
@@ -337,7 +337,7 @@ export function OpdQueuePage() {
       onClick={() => setChosenId(visit.id)}
     >
       <div className="tile-head">
-        <span className="token">{visit.tokenNo}</span>
+        <span className="token">{visit.tokenCode}</span>
         <div>
           <strong>{visit.patient.name}</strong>
           <div className="hint">
@@ -379,7 +379,7 @@ export function OpdQueuePage() {
             className={v.id === selectedId ? 'selected-row' : undefined}
             onClick={() => setChosenId(v.id)}
           >
-            <td>{v.tokenNo}</td>
+            <td>{v.tokenCode}</td>
             <td>
               {v.patient.name}
               <span className="hint"> · {v.patient.ageText} {v.patient.gender.charAt(0)}</span>

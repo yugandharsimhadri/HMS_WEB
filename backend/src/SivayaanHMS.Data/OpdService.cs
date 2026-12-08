@@ -192,7 +192,9 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
             .Include(v => v.Patient)
             .Include(v => v.Doctor)
             .Where(v => !v.IsDeleted && v.ScheduledOn >= from && v.ScheduledOn < to)
-            .OrderBy(v => v.TokenNo)
+            // In the order they were booked: tokens number per doctor now, so the number
+            // alone no longer says who came first.
+            .OrderBy(v => v.CreatedAt).ThenBy(v => v.TokenNo)
             .ToListAsync();
     }
 
@@ -355,14 +357,17 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
 
         var from = scheduledOn.Date;
         var to = from.AddDays(1);
+        // Each doctor counts from 1 every day: DRVL-1, DRVL-2 ... beside DRAK-1, DRAK-2.
         var lastToken = await db.Visits
-            .Where(v => v.ScheduledOn >= from && v.ScheduledOn < to)
+            .Where(v => v.DoctorId == doctorId && v.ScheduledOn >= from && v.ScheduledOn < to)
             .MaxAsync(v => (int?)v.TokenNo) ?? 0;
+        var prefix = await TokenPrefixAsync(db, doctorId);
 
         var visit = new Visit
         {
             VisitNo = await NumberService.NextAsync(db, NumberService.Visit),
             TokenNo = lastToken + 1,
+            TokenCode = TokenCodes.Format(prefix, lastToken + 1),
             PatientId = patientId,
             DoctorId = doctorId,
             ScheduledOn = scheduledOn,
@@ -379,9 +384,23 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
         await db.SaveChangesAsync();
 
         logger.LogInformation("Visit {VisitNo} booked, token {Token} for {ScheduledOn}.",
-            visit.VisitNo, visit.TokenNo, scheduledOn);
+            visit.VisitNo, visit.TokenCode, scheduledOn);
 
         return visit;
+    }
+
+    /// <summary>The doctor's token prefix, made from their name (and saved) the first time
+    /// a doctor without one is booked.</summary>
+    private static async Task<string?> TokenPrefixAsync(AppDbContext db, Guid doctorId)
+    {
+        var doctor = await db.Doctors.FirstOrDefaultAsync(d => d.Id == doctorId);
+        if (doctor is null) return null;
+        if (!string.IsNullOrWhiteSpace(doctor.TokenPrefix)) return doctor.TokenPrefix;
+
+        var taken = await db.Doctors.Where(d => d.Id != doctorId && d.TokenPrefix != null)
+            .Select(d => d.TokenPrefix!).ToListAsync();
+        doctor.TokenPrefix = TokenCodes.MakeUnique(TokenCodes.DerivePrefix(doctor.Name), taken);
+        return doctor.TokenPrefix;
     }
 
     /// <summary>
@@ -503,7 +522,7 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
                 : $"it is already {visit.Status.ToString().ToLowerInvariant()}";
 
             throw new InvalidOperationException(
-                $"Token {visit.TokenNo} cannot be cancelled — {why}.");
+                $"Token {visit.TokenCode} cannot be cancelled — {why}.");
         }
 
         // A doctor sees one patient at a time. The queue used to let a second
@@ -522,12 +541,12 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
                          && v.DoctorId == visit.DoctorId
                          && v.ScheduledOn >= day && v.ScheduledOn < day.AddDays(1)
                          && v.Status == VisitStatus.InConsultation)
-                .Select(v => new { v.TokenNo, PatientName = v.Patient.Name })
+                .Select(v => new { v.TokenCode, PatientName = v.Patient.Name })
                 .FirstOrDefaultAsync();
 
             if (busy is not null)
                 throw new InvalidOperationException(
-                    $"That doctor is already in consultation with {busy.PatientName} (token {busy.TokenNo}). " +
+                    $"That doctor is already in consultation with {busy.PatientName} (token {busy.TokenCode}). " +
                     "Complete that consultation, or send it back to waiting, before starting this one.");
         }
 
@@ -566,10 +585,10 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
         // visit — not by collecting afterwards.
         if (visit.IsReview)
             throw new InvalidOperationException(
-                $"Token {visit.TokenNo} is a review inside the doctor's OPD validity window — no fee is due.");
+                $"Token {visit.TokenCode} is a review inside the doctor's OPD validity window — no fee is due.");
         if (visit.IsPackageConsultation)
             throw new InvalidOperationException(
-                $"Token {visit.TokenNo} is a package's consultation, already paid for with the package — no fee is due.");
+                $"Token {visit.TokenCode} is a package's consultation, already paid for with the package — no fee is due.");
 
         // A negative fee is not a concession, it is a typo, and it would print a
         // receipt the clinic owes money on.

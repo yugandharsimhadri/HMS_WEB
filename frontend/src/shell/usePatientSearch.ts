@@ -55,6 +55,19 @@ interface Result {
  *  changing identity on every render. */
 const NO_MATCHES: Patient[] = [];
 
+/**
+ * Whether one match is certainly the patient meant: the whole phone number, or the patient
+ * number, was typed. A name never is - with a short register "R" is already one match, and
+ * taking it then chose the patient (and cleared the box) after the first letter typed.
+ */
+function isWholeKey(term: string, patient: Patient): boolean {
+  const digits = term.replace(/\D/g, '');
+  if (digits.length >= 10 && digits === term.replace(/[\s+-]/g, '')) {
+    return (patient.phone ?? '').replace(/\D/g, '').endsWith(digits.slice(-10));
+  }
+  return term.toLowerCase() === (patient.patientNo ?? '').toLowerCase();
+}
+
 export function usePatientSearch({
   take = 20,
   delay = 250,
@@ -86,7 +99,7 @@ export function usePatientSearch({
             controller.signal,
           );
           setFound(found);
-          if (found.length === 1) {
+          if (found.length === 1 && isWholeKey(term, found[0])) {
             onSingleMatchRef.current?.(found[0]);
             // Clearing the box is what all five screens did for themselves,
             // so it belongs here. An empty box reads as no matches, which is

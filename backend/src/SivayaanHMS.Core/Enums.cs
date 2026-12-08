@@ -231,6 +231,49 @@ public enum DentalCaseStatus
     Cancelled
 }
 
+/// <summary>What the tooth chart records about one tooth. A healthy tooth has no record.</summary>
+public enum DentalToothCondition
+{
+    Decayed = 1,
+    Missing,
+    Filled,
+    RootCanalTreated,
+    Crowned,
+    Implant,
+    Fractured,
+    ToBeExtracted,
+    /// <summary>Nothing to treat yet, but to be looked at again.</summary>
+    Watch
+}
+
+/// <summary>Where a treatment plan (the estimate given to the patient) stands.</summary>
+public enum DentalPlanStatus
+{
+    Proposed = 1,
+    Accepted,
+    Declined
+}
+
+/// <summary>Work sent to an outside dental lab - a crown, a denture - from sending to fitting.</summary>
+public enum DentalLabStatus
+{
+    Sent = 1,
+    Received,
+    Fitted,
+    Cancelled
+}
+
+/// <summary>The kind of image the clinic's own X-ray (or camera) took.</summary>
+public enum DentalXrayType
+{
+    Iopa = 1,
+    Bitewing,
+    Opg,
+    Occlusal,
+    Cbct,
+    Photo
+}
+
 /// <summary>What kind of value an analyte's result is, driving which input
 /// control the result-entry form shows for it.</summary>
 public enum LabResultType

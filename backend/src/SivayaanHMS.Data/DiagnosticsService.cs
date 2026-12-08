@@ -461,7 +461,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             .Where(v => !v.IsDeleted && v.ScheduledOn >= from && v.ScheduledOn < to
                      && v.DiagnosticRequests.Any(r => !r.IsDeleted)
                      && !billedVisitIds.Contains(v.Id))
-            .OrderBy(v => v.TokenNo)
+            .OrderBy(v => v.CreatedAt)
             .ToListAsync();
     }
 

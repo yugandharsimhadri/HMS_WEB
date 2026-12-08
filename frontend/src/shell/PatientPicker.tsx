@@ -33,6 +33,7 @@ export function PatientPicker({
   label = defaultLabel,
   placeholder = 'Name or phone number',
   newPatientLabel = '+ New patient',
+  enterTakesFirst = false,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -44,6 +45,9 @@ export function PatientPicker({
   label?: (patient: Patient) => ReactNode;
   placeholder?: string;
   newPatientLabel?: string;
+  /** Enter with nothing highlighted chooses the first match. For a picker that is not
+   *  inside a form, where Enter has nothing else to do. */
+  enterTakesFirst?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   // Kept with the search it was made on. A new search starts on nothing, so
@@ -76,9 +80,9 @@ export function PatientPicker({
   // Only claims Enter once a row is actually highlighted; otherwise the key
   // belongs to whatever form the picker is sitting in.
   useHotkey('enter', 'Choose the highlighted patient', group, () => {
-    const patient = matches[highlight];
+    const patient = matches[highlight >= 0 ? highlight : 0];
     if (patient) onPick(patient);
-  }, { whileTyping: true, when: () => walking() && highlight >= 0 });
+  }, { whileTyping: true, when: () => walking() && (highlight >= 0 || enterTakesFirst) });
 
   return (
     <div className="patient-picker">
@@ -102,7 +106,7 @@ export function PatientPicker({
                 type="button"
                 role="option"
                 aria-selected={i === highlight}
-                className={i === highlight ? 'active-match' : undefined}
+                className={i === highlight || (enterTakesFirst && highlight < 0 && i === 0) ? 'active-match' : undefined}
                 onMouseEnter={() => setHighlight(i)}
                 onClick={() => onPick(p)}
               >

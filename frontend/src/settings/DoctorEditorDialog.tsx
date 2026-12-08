@@ -30,6 +30,11 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
   const [qualification, setQualification] = useState(existing?.qualification ?? '');
   const [opdValidDays, setOpdValidDays] = useState(existing ? String(existing.opdValidDays ?? 0) : '0');
   const [isActive, setIsActive] = useState(existing?.isActive ?? true);
+  const [tokenPrefix, setTokenPrefix] = useState(existing?.tokenPrefix ?? '');
+  // What an empty box becomes - the same rule as the server: DR and the name's initials.
+  const derivedPrefix = 'DR' + name.split(/[s.,-]+/).filter((w) => /^[a-z]/i.test(w))
+    .filter((w, i) => !(i === 0 && w.toLowerCase() === 'dr')).map((w) => w[0].toUpperCase()).join('');
+  const prefixShown = (tokenPrefix.replace(/[^a-z0-9]/gi, '').toUpperCase() || derivedPrefix).slice(0, 8);
 
   // Says back what the number means, because "7" on its own does not tell the
   // person typing it whether they have just made reviews free for a week or
@@ -55,6 +60,7 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
     setQualification(existing?.qualification ?? '');
     setOpdValidDays(existing ? String(existing.opdValidDays ?? 0) : '0');
     setIsActive(existing?.isActive ?? true);
+    setTokenPrefix(existing?.tokenPrefix ?? '');
     setNameMissing(false);
     setError(null);
   };
@@ -89,6 +95,8 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
         qualification: qualification.trim(),
         opdValidDays: validDays,
         isActive,
+        // Empty asks the server to make one from the name.
+        tokenPrefix: tokenPrefix.trim(),
       });
       onSaved(`${saved.name} saved.`);
     } catch (err) {
@@ -170,6 +178,20 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
               title="0 charges every visit. 7 means one fee covers this doctor for seven days."
             />
             <p className="hint" id="opd-valid-hint">{validDaysNote}</p>
+          </div>
+
+          <div className="settings-row">
+            <label>Token prefix</label>
+            <input
+              value={tokenPrefix}
+              onChange={(e) => setTokenPrefix(e.target.value.toUpperCase())}
+              placeholder={derivedPrefix}
+              maxLength={8}
+              aria-describedby="token-prefix-hint"
+            />
+            <p className="hint" id="token-prefix-hint">
+              Tokens read {prefixShown}-1, {prefixShown}-2 … counting from 1 for this doctor each day. Leave empty to use the initials.
+            </p>
           </div>
 
           <label className="checkbox-label">

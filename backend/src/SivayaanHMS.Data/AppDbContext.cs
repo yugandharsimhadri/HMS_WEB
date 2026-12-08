@@ -61,10 +61,18 @@ public class AppDbContext : DbContext
     public DbSet<DentalSitting> DentalSittings => Set<DentalSitting>();
     public DbSet<DentalReplacementMaster> DentalReplacementMasters => Set<DentalReplacementMaster>();
     public DbSet<DentalCaseReplacement> DentalCaseReplacements => Set<DentalCaseReplacement>();
+    public DbSet<DentalCaseProcedure> DentalCaseProcedures => Set<DentalCaseProcedure>();
     public DbSet<AnesthesiaTypeMaster> AnesthesiaTypeMasters => Set<AnesthesiaTypeMaster>();
     public DbSet<DentalPackageMaster> DentalPackageMasters => Set<DentalPackageMaster>();
     public DbSet<DentalPackageItem> DentalPackageItems => Set<DentalPackageItem>();
     public DbSet<DentalPayment> DentalPayments => Set<DentalPayment>();
+    public DbSet<DentalToothRecord> DentalToothRecords => Set<DentalToothRecord>();
+    public DbSet<PatientMedicalHistory> PatientMedicalHistories => Set<PatientMedicalHistory>();
+    public DbSet<DentalTreatmentPlan> DentalTreatmentPlans => Set<DentalTreatmentPlan>();
+    public DbSet<DentalTreatmentPlanItem> DentalTreatmentPlanItems => Set<DentalTreatmentPlanItem>();
+    public DbSet<DentalLabWork> DentalLabWorks => Set<DentalLabWork>();
+    public DbSet<DentalXray> DentalXrays => Set<DentalXray>();
+    public DbSet<DentalXrayImage> DentalXrayImages => Set<DentalXrayImage>();
 
     public DbSet<LabAnalyte> LabAnalytes => Set<LabAnalyte>();
     public DbSet<LabAnalyteReferenceRange> LabAnalyteReferenceRanges => Set<LabAnalyteReferenceRange>();
@@ -595,6 +603,8 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.ProcedureId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<DentalPackageMaster>().WithMany()
                 .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Procedures).WithOne()
+                .HasForeignKey(p => p.DentalCaseId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Sittings).WithOne(s => s.DentalCase)
                 .HasForeignKey(s => s.DentalCaseId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Replacements).WithOne(r => r.DentalCase)
@@ -616,6 +626,12 @@ public class AppDbContext : DbContext
         });
 
         b.Entity<DentalReplacementMaster>(e => e.HasIndex(x => x.Name));
+
+        b.Entity<DentalCaseProcedure>(e =>
+        {
+            e.HasOne<Procedure>().WithMany()
+                .HasForeignKey(x => x.ProcedureId).OnDelete(DeleteBehavior.SetNull);
+        });
 
         b.Entity<DentalCaseReplacement>(e =>
         {
@@ -639,6 +655,56 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(x => new { x.TenantId, x.ReceiptNo }).IsUnique();
             e.HasIndex(x => x.PaidOn);
+        });
+
+        b.Entity<DentalToothRecord>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.PatientId, x.Tooth });
+            e.Property(x => x.Tooth).HasMaxLength(4);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PatientMedicalHistory>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.PatientId });
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<DentalTreatmentPlan>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Doctor>().WithMany().HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Items).WithOne(i => i.Plan).HasForeignKey(i => i.PlanId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(x => x.Total);
+        });
+
+        b.Entity<DentalTreatmentPlanItem>(e =>
+        {
+            e.HasOne<Procedure>().WithMany().HasForeignKey(x => x.ProcedureId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<DentalCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<DentalLabWork>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.HasIndex(x => x.Status);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DentalCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<DentalXray>(e =>
+        {
+            e.HasIndex(x => x.PatientId);
+            e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<DentalCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.SetNull);
+            e.Ignore(x => x.HasImage);
+        });
+
+        b.Entity<DentalXrayImage>(e =>
+        {
+            e.HasIndex(x => x.XrayId);
+            e.HasOne<DentalXray>().WithMany().HasForeignKey(x => x.XrayId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<LabAnalyte>(e => e.HasIndex(x => x.Name));

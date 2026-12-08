@@ -63,11 +63,21 @@ const IP_TABS: Tab[] = [
 
 const IP_KINDS: ReportKind[] = ['IpCensus', 'IpRegister', 'IpBills', 'IpDues', 'BedOccupancy'];
 
+/** Shown only when the Dentist module is on. Dues and lab work are about now; sittings due
+ * and takings are read over the From/To range. */
+const DENTAL_TABS: Tab[] = [
+  { id: 'dental-dues', label: 'Dental dues', kind: 'DentalDues' },
+  { id: 'dental-sittings', label: 'Sittings due', kind: 'DentalSittingsDue' },
+  { id: 'dental-takings', label: 'Dental takings', kind: 'DentalTakings' },
+  { id: 'dental-lab', label: 'Lab work pending', kind: 'DentalLabPending' },
+];
+const SNAPSHOT_KINDS: ReportKind[] = ['IpCensus', 'IpDues', 'DentalDues', 'DentalLabPending'];
+
 /** Every report about what happened is read over From/To; the stock views, the census and
  * the dues are about now and take no dates. */
 const RANGE_KINDS: ReportKind[] = [
   'DayBook', 'GstSummary', 'OpdRegister', 'ScheduleH1', 'Collections', 'OpdByDoctor',
-  'IpRegister', 'IpBills', 'BedOccupancy', 'Concessions',
+  'IpRegister', 'IpBills', 'BedOccupancy', 'Concessions', 'DentalSittingsDue', 'DentalTakings',
 ];
 
 const EXPIRING_DAY_OPTIONS = [30, 60, 90, 180];
@@ -148,9 +158,13 @@ export function ReportsPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
 
-  const tabs = useMemo(() => (general?.inpatientEnabled ? [...TABS, ...IP_TABS] : TABS), [general?.inpatientEnabled]);
+  const tabs = useMemo(() => [
+    ...TABS,
+    ...(general?.inpatientEnabled ? IP_TABS : []),
+    ...(general?.dentistEnabled ? DENTAL_TABS : []),
+  ], [general?.inpatientEnabled, general?.dentistEnabled]);
   // ?tab=ip-register opens straight onto a report - the dashboard's tiles link here.
-  const [tab, setTab] = useState<Tab>(() => [...TABS, ...IP_TABS].find((t) => t.id === params.get('tab')) ?? TABS[0]);
+  const [tab, setTab] = useState<Tab>(() => [...TABS, ...IP_TABS, ...DENTAL_TABS].find((t) => t.id === params.get('tab')) ?? TABS[0]);
 
   const [range, setRange] = useState<Range>(() => ({ from: todayInput(), to: todayInput() }));
   const { from, to } = range;
@@ -298,6 +312,8 @@ export function ReportsPage() {
       if (tab.kind === 'IpBills') await openPdf(`/api/print/ip/${id}/bill?reprint=true`);
       else if (IP_KINDS.includes(tab.kind)) navigate(`/ip/${id}`);
       else if (tab.kind === 'DayBook') await openPdf(`/api/print/bill/${id}?reprint=true`);
+      else if (tab.kind === 'DentalTakings') await openPdf(`/api/print/dental-receipt/${id}?reprint=true`);
+      else if (tab.kind === 'DentalDues' || tab.kind === 'DentalSittingsDue') await openPdf(`/api/print/dental-case/${id}`);
       else if (tab.kind === 'OpdRegister') await openPdf(`/api/print/receipt/${id}?reprint=true`);
       else if (tab.id === 'diagnostics') await openPdf(`/api/print/diagnostic-bill/${id}?reprint=true`);
       else if (tab.kind === 'Collections') {
@@ -326,6 +342,8 @@ export function ReportsPage() {
     : tab.kind === 'Collections' ? 'Reprint selected'
     : tab.kind === 'IpBills' ? 'Reprint selected bill'
     : tab.kind === 'IpCensus' || tab.kind === 'IpRegister' || tab.kind === 'IpDues' ? 'Open IP file'
+    : tab.kind === 'DentalTakings' ? 'Reprint selected receipt'
+    : tab.kind === 'DentalDues' || tab.kind === 'DentalSittingsDue' ? 'Print case sheet'
     : null;
 
   const selectedId = selectedRow !== null ? (table?.rows[selectedRow]?.id ?? null) : null;
@@ -379,7 +397,7 @@ export function ReportsPage() {
           day book would imply a range it does not use. */}
       <div className="inline-form">
         {isRangeBased && <DateRange value={range} onChange={setRange} />}
-        {(tab.kind === 'IpCensus' || tab.kind === 'IpDues') && <span className="hint">As of now</span>}
+        {SNAPSHOT_KINDS.includes(tab.kind) && <span className="hint">As of now</span>}
 
         {/* Cash gives the till to count; UPI gives the list to check a bank
             statement against. "All" keeps the per-mode split in the totals. */}

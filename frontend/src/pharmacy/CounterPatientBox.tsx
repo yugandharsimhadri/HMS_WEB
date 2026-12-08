@@ -26,6 +26,8 @@ function visitMatches(v: CounterVisit, term: string) {
   if (!t) return true;
   const d = digits(t);
   if (d && d === t && d.length <= 3 && String(v.tokenNo) === d) return true;
+  // The whole token as called, "DRVL-3" (the dash may be left out: "drvl3").
+  if (v.tokenCode && t.replace(/[^a-z0-9]/g, '') === v.tokenCode.toLowerCase().replace(/[^a-z0-9]/g, '')) return true;
   return v.patientName.toLowerCase().includes(t)
     || v.patientNo.toLowerCase().includes(t)
     || (d.length >= 4 && digits(v.phone).includes(d));
@@ -191,7 +193,7 @@ function OptionText({ option: o }: { option: Option }) {
     const v = o.visit;
     return (
       <span className="counter-option">
-        <strong>Token {v.tokenNo}</strong> · {v.patientName}
+        <strong>Token {v.tokenCode}</strong> · {v.patientName}
         <span className="hint"> · {[v.patientNo, v.phone, v.doctorName].filter(Boolean).join(' · ')}</span>
         {v.billedNo
           ? <span className="badge paid">Billed {v.billedNo}</span>
@@ -222,11 +224,11 @@ function describe(c: CounterCustomer): string {
   switch (c.kind) {
     case 'visit': {
       const v = c.visit;
-      return [v.patientName, v.patientNo, v.phone, `Token ${v.tokenNo}`, v.doctorName].filter(Boolean).join(' · ');
+      return [v.patientName, v.patientNo, v.phone, `Token ${v.tokenCode}`, v.doctorName].filter(Boolean).join(' · ');
     }
     case 'patient': {
       const p = c.patient;
-      return [p.name, p.patientNo, p.phone, c.visit ? `Token ${c.visit.tokenNo}` : null, c.visit?.doctorName]
+      return [p.name, p.patientNo, p.phone, c.visit ? `Token ${c.visit.tokenCode}` : null, c.visit?.doctorName]
         .filter(Boolean).join(' · ');
     }
     case 'admitted':

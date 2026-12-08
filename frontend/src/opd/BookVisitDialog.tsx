@@ -236,10 +236,10 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
 
       onBooked(
         visit.isReview
-          ? `Token ${visit.tokenNo} booked for ${patient.name} — review, no fee due.`
+          ? `Token ${visit.tokenCode} booked for ${patient.name} — review, no fee due.`
           : visit.isPackageConsultation
-            ? `Token ${visit.tokenNo} booked for ${patient.name} — package consultation, no fee due.`
-            : `Token ${visit.tokenNo} booked for ${patient.name}.`,
+            ? `Token ${visit.tokenCode} booked for ${patient.name} — package consultation, no fee due.`
+            : `Token ${visit.tokenCode} booked for ${patient.name}.`,
       );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not book the visit.');

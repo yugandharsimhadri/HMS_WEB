@@ -527,7 +527,7 @@ export function DiagnosticsPage() {
                   <option value="">Choose a patient…</option>
                   {pendingVisits.map((v) => (
                     <option key={v.id} value={v.id}>
-                      Token {v.tokenNo} · {v.patient.name} · {v.diagnosticRequests.length} test(s)
+                      Token {v.tokenCode} · {v.patient.name} · {v.diagnosticRequests.length} test(s)
                     </option>
                   ))}
                 </select>
@@ -548,6 +548,7 @@ export function DiagnosticsPage() {
               </div>
             ) : (
               <PatientPicker
+                enterTakesFirst
                 group={G}
                 search={search}
                 onSearchChange={setSearch}

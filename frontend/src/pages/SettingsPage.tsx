@@ -570,12 +570,13 @@ function DoctorsTab() {
         <button type="button" className="primary" onClick={() => setEditing(null)}>+ Add doctor</button>
       </div>
 
-      <table className="rc-4">
+      <table className="rc-5">
         <thead>
           <tr>
             <th>Name</th>
             <th>Speciality</th>
             <th>Registration no.</th>
+            <th>Token</th>
             <th>Fee</th>
             <th></th>
           </tr>
@@ -589,6 +590,7 @@ function DoctorsTab() {
               </td>
               <td>{d.speciality ?? ''}</td>
               <td>{d.registrationNo ?? ''}</td>
+              <td>{d.tokenPrefix ? `${d.tokenPrefix}-1` : <span className="hint">set at the first visit</span>}</td>
               <td>{d.consultationFee.toFixed(2)}</td>
               <td className="row-actions">
                 <button type="button" className="ghost" onClick={() => setEditing(d)}>Edit</button>
@@ -597,7 +599,7 @@ function DoctorsTab() {
           ))}
           {doctors.length === 0 && (
             <tr>
-              <td colSpan={5}>No doctors yet.</td>
+              <td colSpan={6}>No doctors yet.</td>
             </tr>
           )}
         </tbody>

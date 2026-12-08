@@ -67,7 +67,7 @@ public static class FeeReceiptDocument
             ("Receipt No", receiptNo),
             ("Date & time", $"{when:dd/MM/yyyy}  {when:hh\\:mm tt}"),
             ("Visit", visit.VisitKind),
-            ("Token No", visit.TokenNo.ToString())));
+            ("Token No", string.IsNullOrEmpty(visit.TokenCode) ? visit.TokenNo.ToString() : visit.TokenCode)));
 
         // Degrees beside the name and the registration under its own label — a
         // receipt is a medico-legal document, and who gave the consultation is

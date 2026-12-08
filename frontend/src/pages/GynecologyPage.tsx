@@ -114,6 +114,7 @@ export function GynecologyPage() {
           </div>
         ) : (
           <PatientPicker
+            enterTakesFirst
             group="Gynecology"
             search={search}
             onSearchChange={setSearch}

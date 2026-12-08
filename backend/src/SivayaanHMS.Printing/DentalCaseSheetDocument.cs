@@ -28,9 +28,22 @@ public static class DentalCaseSheetDocument
         head.Rows.Add(IdentityRow(
             ("Started", $"{c.StartedOn:dd/MM/yyyy}"),
             ("Completed", c.CompletedOn is { } done ? $"{done:dd/MM/yyyy}" : "-"),
-            ("Status", c.Status.ToString())));
+            ("Status", c.Status == DentalCaseStatus.InProgress ? "In progress" : c.Status.ToString())));
         doc.Add(head);
         doc.Add(Rule());
+
+        // A case combining several procedures lists each with its teeth and price.
+        var procedures = c.Procedures.Where(p => !p.IsDeleted).OrderBy(p => p.Sequence).ToList();
+        if (procedures.Count > 1)
+        {
+            doc.Add(Text("Procedures", 10, Weight.Bold, role: SizeRole.Body));
+            var lines = NewTable(3.2, 1.2, 1.2);
+            lines.Rows.Add(Row(true, "PROCEDURE", "TEETH", "AMOUNT"));
+            foreach (var p in procedures)
+                lines.Rows.Add(Row(false, p.ProcedureName, string.IsNullOrWhiteSpace(p.Teeth) ? "-" : p.Teeth, p.Price.ToString("0.00")));
+            doc.Add(lines);
+            doc.Add(Rule());
+        }
 
         if (!string.IsNullOrWhiteSpace(c.Notes))
         {

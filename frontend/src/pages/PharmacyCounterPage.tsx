@@ -591,7 +591,7 @@ export function PharmacyCounterPage() {
 
       setStatus(
         notes.length === 0
-          ? `Loaded ${visit.prescription.length} item(s) from token ${visit.tokenNo}.`
+          ? `Loaded ${visit.prescription.length} item(s) from token ${visit.tokenCode}.`
           : `Loaded. ${notes.join('. ')}.`,
       );
 
@@ -632,8 +632,8 @@ export function PharmacyCounterPage() {
 
     const visit = c.kind === 'visit' ? c.visit : c.kind === 'patient' ? c.visit : null;
     if (visit && awaitingPharmacy(visit)) void loadPrescription(visit.visitId);
-    else if (visit?.billedNo) setStatus(`Token ${visit.tokenNo} was already billed on ${visit.billedNo}. Load the prescription (F6) only to bill it again.`);
-    else if (visit) setStatus(`Token ${visit.tokenNo} has no prescription yet. Add the medicines below.`);
+    else if (visit?.billedNo) setStatus(`Token ${visit.tokenCode} was already billed on ${visit.billedNo}. Load the prescription (F6) only to bill it again.`);
+    else if (visit) setStatus(`Token ${visit.tokenCode} has no prescription yet. Add the medicines below.`);
     setTimeout(focusSearch, 0);
   };
   const admission = useActiveAdmission(billPatientId);

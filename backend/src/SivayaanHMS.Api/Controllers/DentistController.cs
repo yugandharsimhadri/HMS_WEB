@@ -18,12 +18,23 @@ namespace SivayaanHMS.Api.Controllers;
 /// </summary>
 public record OpenDentalCaseRequest(
     Guid PatientId, Guid DoctorId, Guid? ProcedureId, Guid? PackageId,
-    string? ToothNumber, string? Notes);
+    string? ToothNumber, string? Notes, List<CaseProcedureRequest>? Procedures = null);
+
+/// <summary>One procedure on a case; a null price takes the master price.</summary>
+public record CaseProcedureRequest(Guid? ProcedureId, string? Teeth, decimal? Price, string? Name = null);
+
+public record UpdateCaseProcedureRequest(string? Teeth, decimal Price);
 
 public record SetDentalCaseStatusRequest(DentalCaseStatus Status);
 
+/// <summary><c>NextSittingOn</c> may carry the time ("2026-12-15T10:30"); a date alone books 10:00.
+/// <c>BookAppointment</c> puts the next sitting on the appointment book.</summary>
 public record AddSittingRequest(
-    string? WorkDone, Guid? AnesthesiaTypeId, decimal? AnesthesiaCost, DateTime? NextSittingOn);
+    string? WorkDone, Guid? AnesthesiaTypeId, decimal? AnesthesiaCost, DateTime? NextSittingOn,
+    bool BookAppointment = true);
+
+/// <summary>The sitting added, and the appointment booked for the next one (or why not).</summary>
+public record AddSittingResult(Guid Id, int SittingNumber, DateTime? NextSittingOn, string? AppointmentNo, DateTime? AppointmentOn, string? AppointmentNote);
 
 public record AddReplacementRequest(Guid ReplacementId, int Quantity);
 
@@ -74,6 +85,7 @@ public record SaveAnesthesiaTypeRequest(Guid? Id, string Name, decimal DefaultCo
 [Route("api/dentist")]
 public class DentistController(
     DentistService dentist,
+    AppointmentsService appointments,
     ProcedureBillsService bills,
     IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
@@ -274,12 +286,33 @@ public class DentistController(
                 PackageId = request.PackageId,
                 ToothNumber = NullIfBlank(request.ToothNumber),
                 Notes = NullIfBlank(request.Notes)
-            }));
+            }, procedures: request.Procedures?.Select(p => new DentistService.CaseProcedureLine(p.ProcedureId, p.Teeth, p.Price, p.Name)).ToList()));
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(ex.Message);
         }
+    }
+
+    [HttpPost("cases/{id:guid}/procedures")]
+    public async Task<ActionResult<DentalCase>> AddProcedure(Guid id, CaseProcedureRequest request)
+    {
+        try { return Ok(await dentist.AddCaseProcedureAsync(id, new DentistService.CaseProcedureLine(request.ProcedureId, request.Teeth, request.Price, request.Name))); }
+        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+    }
+
+    [HttpPut("cases/{id:guid}/procedures/{lineId:guid}")]
+    public async Task<ActionResult<DentalCase>> UpdateProcedure(Guid id, Guid lineId, UpdateCaseProcedureRequest request)
+    {
+        try { return Ok(await dentist.UpdateCaseProcedureAsync(id, lineId, request.Teeth, request.Price)); }
+        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+    }
+
+    [HttpPost("cases/{id:guid}/procedures/{lineId:guid}/remove")]
+    public async Task<ActionResult<DentalCase>> RemoveProcedure(Guid id, Guid lineId)
+    {
+        try { return Ok(await dentist.RemoveCaseProcedureAsync(id, lineId)); }
+        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
     }
 
     [HttpPost("cases/{id:guid}/status")]
@@ -298,7 +331,7 @@ public class DentistController(
     /// The first sitting also moves the case Planned → InProgress.
     /// </summary>
     [HttpPost("cases/{id:guid}/sittings")]
-    public async Task<ActionResult<DentalSitting>> AddSitting(Guid id, AddSittingRequest request)
+    public async Task<ActionResult<AddSittingResult>> AddSitting(Guid id, AddSittingRequest request)
     {
         await using var db = await factory.CreateDbContextAsync();
 
@@ -311,19 +344,69 @@ public class DentistController(
 
         try
         {
-            return Ok(await dentist.AddSittingAsync(new DentalSitting
+            var sitting = await dentist.AddSittingAsync(new DentalSitting
             {
                 DentalCaseId = id,
                 WorkDone = NullIfBlank(request.WorkDone),
                 AnesthesiaTypeId = request.AnesthesiaTypeId,
                 AnesthesiaTypeName = anesthesiaName,
                 AnesthesiaCost = request.AnesthesiaCost,
-                NextSittingOn = request.NextSittingOn
-            }));
+                NextSittingOn = request.NextSittingOn?.Date
+            });
+
+            var (booked, note) = request.NextSittingOn is { } next && request.BookAppointment
+                ? await BookNextSittingAsync(db, id, next)
+                : (null, null);
+            return Ok(new AddSittingResult(sitting.Id, sitting.SittingNumber, sitting.NextSittingOn,
+                booked?.AppointmentNo, booked?.ScheduledOn, note));
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// The next sitting on the appointment book, so it shows with the day's appointments and
+    /// its reminder goes out like any other. Not booked twice: a Dentist appointment already
+    /// waiting for this patient that day stands. A booking that cannot be made does not undo
+    /// the sitting - the note says why.
+    /// </summary>
+    private async Task<(Appointment? Booked, string? Note)> BookNextSittingAsync(AppDbContext db, Guid caseId, DateTime next)
+    {
+        var dentalCase = await db.DentalCases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == caseId);
+        if (dentalCase is null) return (null, null);
+        if (next.Date < DateTime.Today) return (null, "The next sitting date is in the past, so no appointment was booked.");
+
+        var when = next.TimeOfDay == TimeSpan.Zero ? next.Date.AddHours(10) : next;
+        var from = next.Date;
+        var to = from.AddDays(1);
+        var already = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(a =>
+            a.PatientId == dentalCase.PatientId && a.ModuleContext == AppointmentModuleContext.Dentist
+            && a.Status == AppointmentStatus.Scheduled && a.ScheduledOn >= from && a.ScheduledOn < to);
+        if (already is not null) return (already, $"Already booked for {already.ScheduledOn:dd MMM, h:mm tt}.");
+
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PatientId);
+        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == dentalCase.DoctorId);
+        try
+        {
+            var booked = await appointments.BookAsync(new Appointment
+            {
+                PatientId = dentalCase.PatientId,
+                PatientName = patient?.Name ?? dentalCase.PatientName,
+                PatientPhone = patient?.Phone ?? "",
+                DoctorId = dentalCase.DoctorId,
+                DoctorName = doctor?.Name ?? "",
+                ScheduledOn = when,
+                DurationMinutes = 30,
+                ModuleContext = AppointmentModuleContext.Dentist,
+                Reason = $"Dental sitting · {dentalCase.ProcedureName ?? dentalCase.PackageName}",
+            });
+            return (booked, null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (null, $"No appointment booked: {ex.Message}");
         }
     }
 

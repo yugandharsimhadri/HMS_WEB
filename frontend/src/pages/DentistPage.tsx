@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
   AnesthesiaTypeMaster,
@@ -7,6 +7,8 @@ import type {
   DentalPackageMaster,
   DentalPayment,
   DentalReplacementMaster,
+  DentalToothCondition,
+  DentalToothRecord,
   Doctor,
   PaymentMode,
   Patient,
@@ -17,11 +19,16 @@ import { ConcessionFields } from '../shell/ConcessionFields';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
-import { ClearAndCancel } from '../shell/ClearAndCancel';
 import { useNavigate } from 'react-router-dom';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoadedList } from '../shell/useLoadedList';
+import { MedicalAlerts } from '../dental/MedicalAlerts';
+import { ChartTab } from '../dental/ChartTab';
+import { PlansTab } from '../dental/PlansTab';
+import { LabWorkTab } from '../dental/LabWorkTab';
+import { XraysTab } from '../dental/XraysTab';
+import { CaseProcedureList, NewCaseCard } from '../dental/CaseProcedures';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
 
@@ -32,7 +39,17 @@ const STATUS_LABELS: Record<DentalCaseStatus, string> = {
   Cancelled: 'Cancelled',
 };
 
-type Tab = 'cases' | 'treatment' | 'payments';
+type Tab = 'cases' | 'chart' | 'plans' | 'treatment' | 'payments' | 'xrays' | 'lab';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'cases', label: 'Cases' },
+  { id: 'chart', label: 'Chart' },
+  { id: 'plans', label: 'Plans' },
+  { id: 'treatment', label: 'Treatment' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'xrays', label: 'X-rays' },
+  { id: 'lab', label: 'Lab work' },
+];
 
 const money = (n: number) => `₹${n.toFixed(2)}`;
 
@@ -59,18 +76,21 @@ export function DentistPage() {
   const [cases, setCases] = useState<DentalCase[]>([]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
 
-  // New case form
-  const [doctorId, setDoctorId] = useState('');
-  const [newProcedureId, setNewProcedureId] = useState('');
-  const [newPackageId, setNewPackageId] = useState('');
-  const [tooth, setTooth] = useState('');
-  const [notes, setNotes] = useState('');
+  // The tooth chart, loaded with the patient: the Chart tab shows it, and every teeth
+  // picker colours the teeth by it.
+  const [chart, setChart] = useState<DentalToothRecord[]>([]);
+  const marks = useMemo(
+    () => Object.fromEntries(chart.map((r) => [r.tooth, r.condition])) as Record<string, DentalToothCondition>,
+    [chart],
+  );
 
   // Sitting form
   const [workDone, setWorkDone] = useState('');
   const [anesthesiaTypeId, setAnesthesiaTypeId] = useState('');
   const [anesthesiaCost, setAnesthesiaCost] = useState('');
   const [nextSittingOn, setNextSittingOn] = useState('');
+  const [nextSittingAt, setNextSittingAt] = useState('10:00');
+  const [bookNext, setBookNext] = useState(true);
 
   // Replacement form
   const [replacementId, setReplacementId] = useState('');
@@ -83,6 +103,12 @@ export function DentistPage() {
 
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // "Case marked completed." is a confirmation, not something still to do - it goes by itself.
+  useEffect(() => {
+    if (!status) return;
+    const t = setTimeout(() => setStatus(''), 4000);
+    return () => clearTimeout(t);
+  }, [status]);
 
   // The case as it stands in the list right now — never a held object. The
   // same lesson Appointments recorded: a captured row goes stale the moment
@@ -90,10 +116,7 @@ export function DentistPage() {
   const selectedCase = cases.find((c) => c.id === selectedCaseId) ?? null;
 
   useEffect(() => {
-    void api.get<Doctor[]>('/api/doctors').then((d) => {
-      setDoctors(d);
-      setDoctorId((current) => (d.some((x) => x.id === current) ? current : (d[0]?.id ?? '')));
-    }).catch(() => {
+    void api.get<Doctor[]>('/api/doctors').then(setDoctors).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
@@ -107,17 +130,28 @@ export function DentistPage() {
     }
   }, []);
 
+  const loadChart = useCallback(async (patientId: string) => {
+    try {
+      setChart(await api.get<DentalToothRecord[]>(`/api/dentist/patients/${patientId}/chart`));
+    } catch {
+      setChart([]);
+    }
+  }, []);
+
   const selectPatient = useCallback((p: Patient) => {
     setPatient(p);
     setError(null);
     setSelectedCaseId(null);
     void loadCases(p.id);
-  }, [loadCases]);
+    void loadChart(p.id);
+  }, [loadCases, loadChart]);
 
   // One hook for the debounce, the fetch, the cancel and the single-match
   // rule - see usePatientSearch for why this stopped being written per page.
+  // No picking by itself on one match: with a short register "Ra" is already one match,
+  // and the patient was chosen while the name was still being typed. The list stays up
+  // and the desk chooses - a click, or Enter for the first one.
   const { search, setSearch, matches, reset: resetSearch } = usePatientSearch({
-    onSingleMatch: selectPatient,
     enabled: !patient,
   });
 
@@ -126,6 +160,7 @@ export function DentistPage() {
     setPatient(null);
     resetSearch();
     setCases([]);
+    setChart([]);
     setSelectedCaseId(null);
   };
 
@@ -149,61 +184,46 @@ export function DentistPage() {
 
   // ── Actions ────────────────────────────────────────────────────────────
 
-  const openCase = () => {
-    if (!patient) { setError('Select a patient first.'); return; }
-    if (!doctorId) { setError('Select a doctor.'); return; }
-    if (!newProcedureId && !newPackageId) {
-      setError('Pick a procedure or a package to open the case against.');
-      return;
-    }
-    if (newProcedureId && newPackageId) {
-      setError('Pick either a procedure or a package, not both.');
-      return;
-    }
-
+  /** By the case itself, not "the selected one": a status change must land on the case
+   * whose button was pressed even if the selection moved a moment before. */
+  const setCaseStatus = (target: DentalCase, next: DentalCaseStatus) => {
+    if (next === 'Cancelled' && !window.confirm(`Cancel the case "${target.procedureName ?? target.packageName}"? It can be reopened later.`)) return;
     void run(async () => {
-      const opened = await api.post<DentalCase>('/api/dentist/cases', {
-        patientId: patient.id,
-        doctorId,
-        procedureId: newProcedureId || null,
-        packageId: newPackageId || null,
-        toothNumber: tooth.trim() || null,
-        notes: notes.trim() || null,
-      });
-      setNewProcedureId('');
-      setNewPackageId('');
-      setTooth('');
-      setNotes('');
-      setSelectedCaseId(opened.id);
-      return `Case opened against ${opened.procedureName ?? opened.packageName}, base cost ${money(opened.baseCost)}.`;
+      await api.post(`/api/dentist/cases/${target.id}/status`, { status: next });
+      if (next === 'Completed') return 'Case marked completed.';
+      if (next === 'Cancelled') return 'Case cancelled.';
+      return 'Case reopened.';
     });
   };
-
-  const setCaseStatus = (next: DentalCaseStatus) => {
-    if (!selectedCase) return;
-    void run(async () => {
-      await api.post(`/api/dentist/cases/${selectedCase.id}/status`, { status: next });
-      return next === 'Completed' ? 'Case marked completed.' : 'Case cancelled.';
-    });
-  };
+  /** Back to work: In progress once it has had a sitting, Planned before that. */
+  const reopenCase = (target: DentalCase) =>
+    setCaseStatus(target, target.sittings.length > 0 ? 'InProgress' : 'Planned');
 
   const addSitting = () => {
     if (!selectedCase) return;
     void run(async () => {
-      const sitting = await api.post<{ sittingNumber: number }>(
+      const sitting = await api.post<{
+        sittingNumber: number; appointmentNo: string | null; appointmentOn: string | null; appointmentNote: string | null;
+      }>(
         `/api/dentist/cases/${selectedCase.id}/sittings`,
         {
           workDone: workDone.trim() || null,
           anesthesiaTypeId: anesthesiaTypeId || null,
           anesthesiaCost: anesthesiaCost === '' ? null : Number(anesthesiaCost),
-          nextSittingOn: nextSittingOn ? `${nextSittingOn}T00:00:00` : null,
+          nextSittingOn: nextSittingOn ? `${nextSittingOn}T${nextSittingAt || '10:00'}:00` : null,
+          bookAppointment: bookNext,
         },
       );
       setWorkDone('');
       setAnesthesiaTypeId('');
       setAnesthesiaCost('');
       setNextSittingOn('');
-      return `Sitting ${sitting.sittingNumber} added.`;
+      // Said in full: whether the next sitting is now on the appointment book is the point.
+      const next = sitting.appointmentNote
+        ?? (sitting.appointmentOn
+          ? `next sitting booked for ${new Date(sitting.appointmentOn).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} (${sitting.appointmentNo}).`
+          : null);
+      return next ? `Sitting ${sitting.sittingNumber} added - ${next}` : `Sitting ${sitting.sittingNumber} added.`;
     });
   };
 
@@ -252,6 +272,11 @@ export function DentistPage() {
     && selectedCase.status !== 'Completed'
     && selectedCase.status !== 'Cancelled';
 
+  const printCaseSheet = () => {
+    if (!selectedCase) return;
+    void openPdf(`/api/print/dental-case/${selectedCase.id}`).catch(() => setError('Could not open the case sheet.'));
+  };
+
   /** Shown at the top of Treatment and Payments so which case is active is
    * never lost switching tabs. */
   const caseStrip = selectedCase ? (
@@ -266,7 +291,7 @@ export function DentistPage() {
           {' · paid '}{money(selectedCase.amountPaid)}
           {' · balance '}<strong>{money(selectedCase.balance)}</strong>
         </span>
-        <button type="button" className="ghost" onClick={() => void openPdf(`/api/print/dental-case/${selectedCase.id}`).catch(() => setError('Could not open the case sheet.'))}>
+        <button type="button" className="ghost" onClick={printCaseSheet}>
           Print case sheet
         </button>
         <button type="button" className="ghost" onClick={() => setTab('cases')}>Switch case</button>
@@ -278,7 +303,6 @@ export function DentistPage() {
 
   // Registered after the actions they call, so no binding refers to a
   // function declared further down the file.
-  useHotkey('f2', 'Open a case', G, () => { if (patient) openCase(); });
   useHotkey('f7', 'Add a sitting', G, () => { if (selectedCase) addSitting(); });
 
   return (
@@ -304,15 +328,18 @@ export function DentistPage() {
             onSearchChange={setSearch}
             matches={matches}
             onPick={(p) => { selectPatient(p); resetSearch(); }}
+            enterTakesFirst
             onNewPatient={() => setAddingPatient(true)}
           />
         )}
       </section>
 
+      {patient && <MedicalAlerts key={patient.id} patient={patient} onStatus={setStatus} />}
+
       <div className="tabs">
-        <button type="button" className={tab === 'cases' ? 'tab active' : 'tab'} onClick={() => setTab('cases')}>Cases</button>
-        <button type="button" className={tab === 'treatment' ? 'tab active' : 'tab'} onClick={() => setTab('treatment')}>Treatment</button>
-        <button type="button" className={tab === 'payments' ? 'tab active' : 'tab'} onClick={() => setTab('payments')}>Payments</button>
+        {TABS.map((t) => (
+          <button key={t.id} type="button" className={tab === t.id ? 'tab active' : 'tab'} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
       </div>
 
       {error && <p className="auth-error">{error}</p>}
@@ -320,74 +347,26 @@ export function DentistPage() {
 
       {tab === 'cases' && (
         <>
-          <section className="card">
-            <h2>Open a new case</h2>
-            <div className="settings-form">
-              <div className="settings-row">
-                <label>Doctor</label>
-                <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                  <option value="">Doctor…</option>
-                  {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </div>
-              {/* Either/or, never both — the base cost has to come from
-                  exactly one place, and the server refuses otherwise. */}
-              <div className="settings-row">
-                <label>Procedure</label>
-                <select
-                  value={newProcedureId}
-                  onChange={(e) => { setNewProcedureId(e.target.value); if (e.target.value) setNewPackageId(''); }}
-                >
-                  <option value="">Procedure…</option>
-                  {procedures.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.price)}</option>)}
-                </select>
-              </div>
-              <div className="settings-row">
-                <label>…or package</label>
-                <select
-                  value={newPackageId}
-                  onChange={(e) => { setNewPackageId(e.target.value); if (e.target.value) setNewProcedureId(''); }}
-                >
-                  <option value="">Package…</option>
-                  {packages.map((p) => <option key={p.id} value={p.id}>{p.name} — {money(p.packagePrice)}</option>)}
-                </select>
-                {packages.length === 0 && (
-                  <p className={packagesFailed ? "hint warn" : "hint"}>{packagesFailed ? "Packages could not be loaded." : "No packages set up yet — they arrive with the Masters module."}</p>
-                )}
-              </div>
-              <div className="settings-row">
-                <label>Tooth</label>
-                <input value={tooth} onChange={(e) => setTooth(e.target.value)} placeholder="e.g. 36" />
-              </div>
-              <div className="settings-row span-2">
-                <label>Notes</label>
-                <input value={notes} onChange={(e) => setNotes(e.target.value)} />
-              </div>
-            </div>
-            <div className="settings-actions">
-              <button type="button" onClick={openCase}>Open case</button>
-              <ClearAndCancel
-                onClear={() => { setNewProcedureId(''); setNewPackageId(''); setTooth(''); setNotes(''); setError(null); }}
-                onCancel={() => navigate(-1)}
-              />
-            </div>
-          </section>
-
+          {/* The patient's cases come first - most visits are a sitting or a payment on a case
+              already open - and opening a new one sits below them. */}
           <section className="card">
             <h2>Cases</h2>
             <table className="rc-5 rc-6 rc-7">
               <thead>
                 <tr>
                   <th>Against</th><th>Tooth</th><th>Started</th><th>Status</th>
-                  <th>Total</th><th>Paid</th><th>Balance</th><th></th>
+                  <th>Total</th><th>Paid</th><th>Balance</th>
                 </tr>
               </thead>
               <tbody>
                 {cases.map((c) => (
                   <tr
                     key={c.id}
+                    tabIndex={0}
+                    title="Click for this case's actions"
                     onClick={() => setSelectedCaseId(c.id)}
-                    className={selectedCaseId === c.id ? 'selected-row' : undefined}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setSelectedCaseId(c.id); } }}
+                    className={selectedCaseId === c.id ? 'case-row selected-row' : 'case-row'}
                   >
                     <td>
                       {c.procedureName ?? c.packageName}
@@ -399,31 +378,86 @@ export function DentistPage() {
                     <td>{money(c.totalCost)}</td>
                     <td>{money(c.amountPaid)}</td>
                     <td><strong>{money(c.balance)}</strong></td>
-                    <td className="row-actions">
-                      {c.status !== 'Completed' && c.status !== 'Cancelled' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); setSelectedCaseId(c.id); setCaseStatus('Completed'); }}
-                          >
-                            Complete
-                          </button>
-                          <button
-                            type="button"
-                            className="ghost"
-                            onClick={(e) => { e.stopPropagation(); setSelectedCaseId(c.id); setCaseStatus('Cancelled'); }}
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      )}
-                    </td>
                   </tr>
                 ))}
-                {cases.length === 0 && <tr><td colSpan={8}>No cases for this patient.</td></tr>}
+                {cases.length === 0 && (
+                  <tr><td colSpan={7}>{patient ? 'No cases for this patient yet — open one below.' : 'Choose a patient to see their cases.'}</td></tr>
+                )}
               </tbody>
             </table>
+            {cases.length > 0 && !selectedCase && (
+              <p className="hint">Click a case for its sittings, payments, case sheet, and to complete, cancel or reopen it.</p>
+            )}
           </section>
+
+          {/* Everything that can be done to the chosen case, in one place. */}
+          {selectedCase && (
+            <section className="card case-panel">
+              <h2>
+                {selectedCase.procedureName ?? selectedCase.packageName}
+                {selectedCase.toothNumber && <span className="hint"> · tooth {selectedCase.toothNumber}</span>}
+              </h2>
+              <p className="hint">
+                <span className="badge">{STATUS_LABELS[selectedCase.status]}</span>
+                {' · started '}{new Date(selectedCase.startedOn).toLocaleDateString()}
+                {selectedCase.completedOn && <>{' · completed '}{new Date(selectedCase.completedOn).toLocaleDateString()}</>}
+                {' · '}{selectedCase.sittings.length} sitting(s)
+                {' · total '}{money(selectedCase.totalCost)}
+                {' · paid '}{money(selectedCase.amountPaid)}
+                {' · balance '}<strong>{money(selectedCase.balance)}</strong>
+              </p>
+              <CaseProcedureList
+                key={selectedCase.id}
+                dentalCase={selectedCase}
+                procedures={procedures}
+                marks={marks}
+                editable={canWork}
+                onChanged={async (message) => { setError(null); setStatus(message); await refreshKeepingSelection(); }}
+                onError={setError}
+              />
+              {!canWork && (
+                <p className="hint">
+                  This case is {STATUS_LABELS[selectedCase.status].toLowerCase()}. Reopen it to add sittings
+                  {selectedCase.status === 'Cancelled' ? ' or take payments' : ''}.
+                </p>
+              )}
+              <div className="settings-actions">
+                {canWork ? (
+                  <>
+                    <button type="button" onClick={() => setTab('treatment')}>Add sitting</button>
+                    <button type="button" className="ghost" onClick={() => setTab('payments')}>Payments</button>
+                    <button type="button" className="ghost" onClick={printCaseSheet}>Print case sheet</button>
+                    <button type="button" className="ghost" onClick={() => setCaseStatus(selectedCase, 'Completed')}>Complete case</button>
+                    <button type="button" className="danger" onClick={() => setCaseStatus(selectedCase, 'Cancelled')}>Cancel case</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => reopenCase(selectedCase)}>Reopen case</button>
+                    <button type="button" className="ghost" onClick={() => setTab('treatment')}>Sittings</button>
+                    <button type="button" className="ghost" onClick={() => setTab('payments')}>Payments</button>
+                    <button type="button" className="ghost" onClick={printCaseSheet}>Print case sheet</button>
+                  </>
+                )}
+                <button type="button" className="ghost" onClick={() => setSelectedCaseId(null)}>Close</button>
+              </div>
+            </section>
+          )}
+
+          <NewCaseCard
+            patient={patient}
+            doctors={doctors}
+            procedures={procedures}
+            packages={packages}
+            packagesFailed={packagesFailed}
+            marks={marks}
+            onCancel={() => navigate(-1)}
+            onOpened={async (opened) => {
+              setError(null);
+              setStatus(`Case opened: ${opened.procedureName ?? opened.packageName}, ${money(opened.baseCost)}.`);
+              await refreshKeepingSelection();
+              setSelectedCaseId(opened.id);
+            }}
+          />
         </>
       )}
 
@@ -468,7 +502,16 @@ export function DentistPage() {
                   </div>
                   <div className="settings-row">
                     <label>Next sitting on</label>
-                    <input type="date" value={nextSittingOn} disabled={!canWork} onChange={(e) => setNextSittingOn(e.target.value)} />
+                    <div className="inline-form">
+                      <input type="date" value={nextSittingOn} disabled={!canWork} onChange={(e) => setNextSittingOn(e.target.value)} />
+                      <input type="time" value={nextSittingAt} disabled={!canWork || !nextSittingOn} onChange={(e) => setNextSittingAt(e.target.value)} aria-label="Next sitting time" />
+                    </div>
+                    {nextSittingOn && (
+                      <label className="checkbox-label">
+                        <input type="checkbox" checked={bookNext} disabled={!canWork} onChange={() => setBookNext(!bookNext)} />
+                        <span>Book it as an appointment (shows under Appointments and gets the reminder)</span>
+                      </label>
+                    )}
                   </div>
                 </div>
                 <div className="settings-actions">
@@ -636,6 +679,50 @@ export function DentistPage() {
             </>
           )}
         </>
+      )}
+
+      {(tab === 'chart' || tab === 'plans' || tab === 'xrays' || tab === 'lab') && !patient && (
+        <p className="hint">Choose a patient first.</p>
+      )}
+
+      {tab === 'chart' && patient && (
+        <ChartTab
+          key={patient.id}
+          patient={patient}
+          records={chart}
+          onChanged={() => loadChart(patient.id)}
+          onStatus={setStatus}
+        />
+      )}
+
+      {tab === 'plans' && patient && (
+        <PlansTab
+          key={patient.id}
+          patient={patient}
+          doctors={doctors}
+          procedures={procedures}
+          marks={marks}
+          onStatus={setStatus}
+          onCasesOpened={async (opened) => {
+            await refreshKeepingSelection();
+            if (opened[0]) setSelectedCaseId(opened[0].id);
+          }}
+        />
+      )}
+
+      {tab === 'xrays' && patient && (
+        <XraysTab
+          key={patient.id}
+          patient={patient}
+          cases={cases}
+          marks={marks}
+          onStatus={setStatus}
+          onCaseChanged={refreshKeepingSelection}
+        />
+      )}
+
+      {tab === 'lab' && patient && (
+        <LabWorkTab key={patient.id} patient={patient} cases={cases} marks={marks} onStatus={setStatus} />
       )}
 
       <ShortcutHints keys={[['f2', 'open case'], ['f3', 'find patient'], ['f7', 'add sitting']]} />

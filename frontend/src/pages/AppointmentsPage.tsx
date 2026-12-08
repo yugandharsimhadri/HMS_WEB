@@ -154,11 +154,12 @@ export function AppointmentsPage() {
   const checkIn = (a: Appointment) =>
     runDaily(async () => {
       const result = await api.post<CheckInResult>(`/api/appointments/${a.id}/check-in`);
+      if (result.dentalSitting) return `${result.patientName} checked in — token ${result.tokenCode}, dental sitting on an open case, no consultation fee.`;
       return result.isReview
-        ? `${result.patientName} checked in — token ${result.tokenNo}, review, no fee due.`
+        ? `${result.patientName} checked in — token ${result.tokenCode}, review, no fee due.`
         : result.packageName
-          ? `${result.patientName} checked in — token ${result.tokenNo}, package consultation (${result.packageName}), no fee due.`
-          : `${result.patientName} checked in — token ${result.tokenNo}.`;
+          ? `${result.patientName} checked in — token ${result.tokenCode}, package consultation (${result.packageName}), no fee due.`
+          : `${result.patientName} checked in — token ${result.tokenCode}.`;
     });
 
   const cancel = (a: Appointment) => {
@@ -432,6 +433,7 @@ export function AppointmentsPage() {
               </div>
             ) : (
               <PatientPicker
+                enterTakesFirst
                 group={G}
                 search={search}
                 onSearchChange={setSearch}

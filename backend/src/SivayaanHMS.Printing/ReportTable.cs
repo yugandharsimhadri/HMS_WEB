@@ -46,7 +46,19 @@ public enum ReportKind
 
     /// <summary>Every concession given over a date range, on every kind of bill: how much,
     /// on what, why, and who gave it.</summary>
-    Concessions
+    Concessions,
+
+    /// <summary>Dental cases with money still owed, as of now.</summary>
+    DentalDues,
+
+    /// <summary>Open dental cases whose next sitting falls in a date range - who to call.</summary>
+    DentalSittingsDue,
+
+    /// <summary>Dental payments in a date range, with the treatment and the doctor.</summary>
+    DentalTakings,
+
+    /// <summary>Work out at a dental lab or waiting to be fitted, as of now.</summary>
+    DentalLabPending
 }
 
 /// <summary>Display name and file-naming rules shared by the PDF and Excel
@@ -70,6 +82,10 @@ public static class ReportNaming
         ReportKind.IpDues => "IP Dues",
         ReportKind.BedOccupancy => "Bed Occupancy",
         ReportKind.Concessions => "Concessions",
+        ReportKind.DentalDues => "Dental Dues",
+        ReportKind.DentalSittingsDue => "Dental Sittings Due",
+        ReportKind.DentalTakings => "Dental Takings",
+        ReportKind.DentalLabPending => "Dental Lab Work Pending",
         _ => "Report"
     };
 
@@ -78,11 +94,13 @@ public static class ReportNaming
     public static bool IsRangeBased(ReportKind kind)
         => kind is ReportKind.DayBook or ReportKind.GstSummary or ReportKind.OpdRegister or ReportKind.ScheduleH1
             or ReportKind.Collections or ReportKind.OpdByDoctor or ReportKind.Concessions
-            or ReportKind.IpRegister or ReportKind.IpBills or ReportKind.BedOccupancy;
+            or ReportKind.IpRegister or ReportKind.IpBills or ReportKind.BedOccupancy
+            or ReportKind.DentalSittingsDue or ReportKind.DentalTakings;
 
     /// <summary>A report of how things stand now rather than of a period.</summary>
     public static bool IsSnapshot(ReportKind kind)
-        => kind is ReportKind.StockRegister or ReportKind.IpCensus or ReportKind.IpDues;
+        => kind is ReportKind.StockRegister or ReportKind.IpCensus or ReportKind.IpDues
+            or ReportKind.DentalDues or ReportKind.DentalLabPending;
 
     public static string DateLabel(ReportKind kind, DateTime date, DateTime from, DateTime to)
     {
@@ -116,6 +134,10 @@ public static class ReportNaming
             ReportKind.IpDues => "IPDues",
             ReportKind.BedOccupancy => "BedOccupancy",
             ReportKind.Concessions => "Concessions",
+            ReportKind.DentalDues => "DentalDues",
+            ReportKind.DentalSittingsDue => "DentalSittingsDue",
+            ReportKind.DentalTakings => "DentalTakings",
+            ReportKind.DentalLabPending => "DentalLabPending",
             _ => "Report"
         };
 

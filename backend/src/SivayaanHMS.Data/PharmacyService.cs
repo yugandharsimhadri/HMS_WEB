@@ -96,7 +96,7 @@ public class CatalogueEntry
 /// doctor, how many medicines the doctor wrote, and the bill already raised against it.
 /// </summary>
 public record CounterVisit(
-    Guid VisitId, int TokenNo, DateTime ScheduledOn, VisitStatus Status,
+    Guid VisitId, int TokenNo, string TokenCode, DateTime ScheduledOn, VisitStatus Status,
     Guid PatientId, string PatientNo, string PatientName, string Phone, string AgeText, Gender Gender,
     string DoctorName, int PrescriptionItems, string? BilledNo);
 
@@ -118,10 +118,10 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
 
         var visits = await db.Visits.AsNoTracking()
             .Where(v => !v.IsDeleted && v.Status != VisitStatus.Cancelled && v.ScheduledOn >= from && v.ScheduledOn < to)
-            .OrderByDescending(v => v.TokenNo)
+            .OrderByDescending(v => v.CreatedAt).ThenByDescending(v => v.TokenNo)
             .Select(v => new
             {
-                v.Id, v.TokenNo, v.ScheduledOn, v.Status, v.Patient, DoctorName = v.Doctor.Name,
+                v.Id, v.TokenNo, v.TokenCode, v.ScheduledOn, v.Status, v.Patient, DoctorName = v.Doctor.Name,
                 Items = v.Prescription.Count(p => !p.IsDeleted)
             })
             .ToListAsync();
@@ -135,7 +135,7 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         var billed = bills.GroupBy(b => b.VisitId).ToDictionary(g => g.Key, g => g.Last().BillNo);
 
         return visits.Select(v => new CounterVisit(
-            v.Id, v.TokenNo, v.ScheduledOn, v.Status,
+            v.Id, v.TokenNo, v.TokenCode, v.ScheduledOn, v.Status,
             v.Patient.Id, v.Patient.PatientNo, v.Patient.Name, v.Patient.Phone, v.Patient.AgeText, v.Patient.Gender,
             v.DoctorName, v.Items, billed.GetValueOrDefault(v.Id))).ToList();
     }

@@ -2209,3 +2209,72 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 .med-option-price { text-align: right; }
 .med-option-each { display: block; font-size: var(--fs-sm); font-weight: 400; color: var(--c-text-3); }
 
+
+/* Dentist: a case row opens its actions panel under the list. */
+.case-row { cursor: pointer; }
+.case-row:focus-visible { outline: 2px solid var(--c-accent); outline-offset: -2px; }
+.case-panel h2 { margin-bottom: 4px; }
+.case-panel > .hint { margin: 0 0 10px; }
+
+/* ── Dental: tooth chart, medical alert, plans, lab work, X-rays ─────────── */
+.tooth-chart { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 0; overflow-x: auto; }
+.tooth-side { display: flex; justify-content: space-between; width: min(100%, 760px); font-size: var(--fs-xs); color: var(--c-text-2); text-transform: uppercase; letter-spacing: 0.06em; }
+.tooth-row { display: flex; gap: 3px; }
+.tooth-bite { width: min(100%, 760px); border-top: 2px dashed var(--c-line-strong); margin: 4px 0; }
+.tooth {
+  width: 42px; min-width: 42px; height: 50px; padding: 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  border: 1px solid var(--c-line-strong); border-radius: 10px 10px 14px 14px;
+  background: var(--c-surface); color: var(--c-text); font-size: var(--fs-xs); box-shadow: none;
+}
+.tooth-row.lower .tooth { border-radius: 14px 14px 10px 10px; }
+.tooth-mid { margin-left: 12px; }
+.tooth-no { font-family: var(--font-num); font-weight: 600; }
+.tooth-mark { font-size: 10px; font-weight: 700; line-height: 1; }
+.tooth:hover { border-color: var(--c-accent); }
+.tooth.tooth-picked { outline: 3px solid var(--c-accent); outline-offset: 1px; background: var(--c-accent-weak); }
+.tooth-Decayed, .tooth-Fractured, .tooth-ToBeExtracted { background: var(--c-crit-weak); border-color: var(--c-crit); color: var(--c-crit); }
+.tooth-Filled { background: var(--c-ok-weak); border-color: var(--c-ok); color: var(--c-ok); }
+.tooth-RootCanalTreated, .tooth-Crowned, .tooth-Implant { background: var(--c-info-weak); border-color: var(--c-info); color: var(--c-info); }
+.tooth-Watch { background: var(--c-warn-weak); border-color: var(--c-warn); color: var(--c-warn); }
+.tooth-Missing { background: var(--c-surface-3); border-style: dashed; color: var(--c-text-2); }
+.tooth .tooth-no { color: var(--c-text); }
+.tooth-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tooth-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--fs-xs); }
+.condition-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.condition-option { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid; border-radius: var(--r-sm); cursor: pointer; }
+.teeth-field { display: flex; gap: 4px; align-items: center; }
+.teeth-field input { flex: 1 1 auto; min-width: 90px; }
+
+.medical-alert {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 12px; margin: 0 0 10px; border-radius: var(--r-md);
+  background: var(--c-crit-weak); border: 1px solid var(--c-crit); color: var(--c-text);
+}
+.medical-alert strong { color: var(--c-crit); }
+.medical-alert.none { background: var(--c-surface-2); border-color: var(--c-line); }
+
+.card-head-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-head-row h2 { margin: 0; }
+.plan-lines { width: 100%; }
+.plan-lines select, .plan-lines input:not([type='checkbox']) { width: 100%; }
+.num-input { max-width: 110px; text-align: right; }
+.total-row td { border-top: 1px solid var(--c-line-strong); }
+.row-warn td { background: var(--c-warn-weak); }
+.case-procedures { margin: 6px 0 10px; }
+.segmented { display: inline-flex; border: 1px solid var(--c-line-strong); border-radius: var(--r-sm); overflow: hidden; }
+.segmented button { border: 0; border-radius: 0; background: var(--c-surface); box-shadow: none; }
+.segmented button.active { background: var(--c-accent); color: var(--c-accent-text); }
+button.link { background: none; border: 0; padding: 0; box-shadow: none; color: var(--c-accent); text-decoration: underline; min-height: 0; height: auto; }
+
+.xray-view { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.xray-view img { max-width: 100%; transform-origin: top left; background: #000; border-radius: var(--r-sm); }
+.xray-pdf { width: 100%; height: 70vh; border: 0; }
+.xray-download { align-self: center; padding: 0 10px; color: var(--c-accent); }
+.other-name { margin-top: 4px; width: 100%; }
+/* A caption over a teeth box or a Procedures/Package switch reads like any caption over its field. */
+:is(.settings-form, .overlay-body, .overlay-body section) > .settings-row:has(> :is(.teeth-field, .segmented)),
+.settings-row:has(> :is(.teeth-field, .segmented)) {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0;
+}
+.settings-row > .segmented { align-self: flex-start; }

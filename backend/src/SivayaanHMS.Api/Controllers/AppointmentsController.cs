@@ -42,7 +42,7 @@ public record ToggleReminderRequest(
 public record SkipReminderRequest(ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn);
 
 /// <summary>What a check-in produced, so the desk can read the token back.</summary>
-public record CheckInResult(Guid VisitId, int TokenNo, string PatientName, bool IsReview = false, string? PackageName = null);
+public record CheckInResult(Guid VisitId, int TokenNo, string TokenCode, string PatientName, bool IsReview = false, string? PackageName = null, bool DentalSitting = false);
 
 /// <summary>The booking, and what happened to the WhatsApp welcome: null when the
 /// clinic does not send it automatically.</summary>
@@ -174,34 +174,45 @@ public class AppointmentsController(
         var appointment = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id);
         if (appointment is null) return NotFound();
 
-        if (appointment.ModuleContext is not AppointmentModuleContext.General)
-            return BadRequest($"Check-in for {appointment.ModuleContext} is not available yet.");
+        // General, Pediatrics and Dentist appointments all arrive as a visit in the doctor's
+        // queue with a token. A lab appointment has no visit to become.
+        if (appointment.ModuleContext is AppointmentModuleContext.PathologyLab)
+            return BadRequest("A lab appointment is not checked in here - open the patient's order on the Pathology Lab screen.");
 
         var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == appointment.DoctorId);
 
         try
         {
+            // A dental patient coming back for the next sitting of a case already open is
+            // paying on that case, so the visit carries no consultation fee of its own.
+            var dentalFollowUp = appointment.ModuleContext is AppointmentModuleContext.Dentist
+                && await db.DentalCases.AnyAsync(c => c.PatientId == appointment.PatientId
+                    && (c.Status == DentalCaseStatus.Planned || c.Status == DentalCaseStatus.InProgress));
+
             // The doctor's OPD validity window applies however the visit was
             // created. Checking in an appointment from a patient who is still
             // covered and taking the fee anyway would charge them for something
             // they have already paid for, purely because they booked ahead
             // instead of walking in.
-            var cover = doctor is { OpdValidDays: > 0 }
+            var cover = !dentalFollowUp && doctor is { OpdValidDays: > 0 }
                 ? await opd.FindFeeCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
                 : null;
             // Likewise a health package bought earlier whose consultation is unused.
-            var package = cover is null
+            var package = !dentalFollowUp && cover is null
                 ? await opd.FindPackageCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
                 : null;
 
+            var fee = dentalFollowUp || cover is not null || package is not null ? 0m : doctor?.ConsultationFee ?? 0;
+            var reason = dentalFollowUp && string.IsNullOrWhiteSpace(appointment.Reason) ? "Dental sitting" : appointment.Reason;
+
             var visit = await opd.BookVisitAsync(
                 appointment.PatientId, appointment.DoctorId, DateTime.Now,
-                appointment.Reason, cover is null && package is null ? doctor?.ConsultationFee ?? 0 : 0m,
+                reason, fee,
                 appointment.Id, feeWaivedAgainstVisitId: cover?.Id, package: package);
 
             await appointments.MarkCheckedInAsync(appointment.Id, visit.Id);
 
-            return Ok(new CheckInResult(visit.Id, visit.TokenNo, appointment.PatientName, cover is not null, package?.PackageName));
+            return Ok(new CheckInResult(visit.Id, visit.TokenNo, visit.TokenCode, appointment.PatientName, cover is not null, package?.PackageName, dentalFollowUp));
         }
         catch (InvalidOperationException ex)
         {

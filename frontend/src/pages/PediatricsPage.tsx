@@ -406,6 +406,7 @@ export function PediatricsPage() {
           </div>
         ) : (
           <PatientPicker
+            enterTakesFirst
             group={G}
             search={search}
             onSearchChange={setSearch}

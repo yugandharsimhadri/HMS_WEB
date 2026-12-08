@@ -110,7 +110,7 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Consultation fee">
       <div className="overlay-card" ref={cardRef}>
         <div className="overlay-head">
-          <h2>Token {visit.tokenNo} — {visit.patient.name}</h2>
+          <h2>Token {visit.tokenCode} — {visit.patient.name}</h2>
         </div>
 
         <form className="overlay-body" onSubmit={onSubmit}>

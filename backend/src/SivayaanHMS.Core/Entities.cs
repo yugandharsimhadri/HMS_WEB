@@ -128,6 +128,11 @@ public class Doctor : BaseEntity
 
     public string? Phone { get; set; }
     public decimal ConsultationFee { get; set; }
+
+    /// <summary>What this doctor's tokens start with - "DRVL" gives DRVL-1, DRVL-2 ...
+    /// Made from the name the first time it is needed, and editable; no two doctors share one.
+    /// See <see cref="TokenCodes"/>.</summary>
+    public string? TokenPrefix { get; set; }
     public bool IsActive { get; set; } = true;
 
     /// <summary>
@@ -163,7 +168,11 @@ public class Doctor : BaseEntity
 public class Visit : BaseEntity
 {
     public string VisitNo { get; set; } = string.Empty;
+    /// <summary>This doctor's number for the day, from 1.</summary>
     public int TokenNo { get; set; }
+    /// <summary>The token as it is called and printed - "DRVL-1". Kept as written at booking, so
+    /// renaming the doctor's prefix later does not change a token already handed out.</summary>
+    public string TokenCode { get; set; } = string.Empty;
     public DateTime ScheduledOn { get; set; }
     public VisitStatus Status { get; set; } = VisitStatus.Booked;
 
@@ -1341,6 +1350,13 @@ public class DentalCase : BaseEntity
     /// <summary>Who gave it: the signed-in user.</summary>
     public string? ConcessionBy { get; set; }
 
+    /// <summary>The procedures done under this case, when it is not a package: one case may
+    /// combine several ("Root canal + Crown" on 36). The case keeps their total as
+    /// <see cref="BaseCost"/>, their names joined as <see cref="ProcedureName"/> and the first
+    /// one as <see cref="ProcedureId"/>, so everything reading those still adds up. A case
+    /// opened before this existed has none and stands for its one procedure.</summary>
+    public ICollection<DentalCaseProcedure> Procedures { get; set; } = [];
+
     public ICollection<DentalSitting> Sittings { get; set; } = [];
     public ICollection<DentalCaseReplacement> Replacements { get; set; } = [];
     public ICollection<DentalPayment> Payments { get; set; } = [];
@@ -1393,6 +1409,19 @@ public class DentalReplacementMaster : BaseEntity
 }
 
 /// <summary>One billed replacement line on a case — quantity-based, e.g. "3-unit bridge".</summary>
+/// <summary>One procedure inside a <see cref="DentalCase"/>, at the price agreed for it.</summary>
+public class DentalCaseProcedure : BaseEntity
+{
+    public Guid DentalCaseId { get; set; }
+    public int Sequence { get; set; }
+    /// <summary>Null once the procedure is deleted from the master; the line keeps its name and price.</summary>
+    public Guid? ProcedureId { get; set; }
+    public string ProcedureName { get; set; } = string.Empty;
+    /// <summary>FDI teeth, "36, 37"; empty for a whole-mouth procedure such as scaling.</summary>
+    public string? Teeth { get; set; }
+    public decimal Price { get; set; }
+}
+
 public class DentalCaseReplacement : BaseEntity
 {
     public Guid DentalCaseId { get; set; }
@@ -1455,6 +1484,132 @@ public class DentalPayment : BaseEntity
     public decimal Amount { get; set; }
     public PaymentMode PaymentMode { get; set; } = PaymentMode.Cash;
     public string? TransactionNo { get; set; }
+}
+
+/// <summary>
+/// One tooth on a patient's chart that is not simply healthy - decayed, missing, crowned.
+/// One row per patient and tooth (FDI number, "36", or "55" for a milk tooth); a tooth set
+/// back to healthy has its row removed.
+/// </summary>
+public class DentalToothRecord : BaseEntity
+{
+    public Guid PatientId { get; set; }
+    public string Tooth { get; set; } = string.Empty;
+    public DentalToothCondition Condition { get; set; }
+    public string? Note { get; set; }
+    public DateTime RecordedOn { get; set; } = DateTime.Today;
+}
+
+/// <summary>
+/// What the doctor must know before treating - diabetes, blood thinners, pregnancy - kept
+/// once per patient and shown as an alert on every dental case. Allergies stay on the
+/// patient record itself, where every module already reads them.
+/// </summary>
+public class PatientMedicalHistory : BaseEntity
+{
+    public Guid PatientId { get; set; }
+    /// <summary>Comma-separated condition codes from the fixed list the screen offers
+    /// ("Diabetes,BloodThinners") - the list, not free text, is what makes the alert reliable.</summary>
+    public string Conditions { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+    public DateTime UpdatedOn { get; set; } = DateTime.Now;
+    public string? UpdatedBy { get; set; }
+}
+
+/// <summary>
+/// The estimate a patient is given before treatment: several procedures, each on its teeth
+/// at its price. Accepted lines are started as cases; the plan keeps which case each became.
+/// </summary>
+public class DentalTreatmentPlan : BaseEntity
+{
+    public Guid PatientId { get; set; }
+    public string PatientName { get; set; } = string.Empty;
+    public Guid DoctorId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public DateTime CreatedOn { get; set; } = DateTime.Today;
+    public DentalPlanStatus Status { get; set; } = DentalPlanStatus.Proposed;
+    public string? Notes { get; set; }
+
+    public ICollection<DentalTreatmentPlanItem> Items { get; set; } = [];
+
+    public decimal Total => Items.Where(i => !i.IsDeleted).Sum(i => i.Price);
+}
+
+/// <summary>One line of a treatment plan - a procedure on some teeth at the quoted price.</summary>
+public class DentalTreatmentPlanItem : BaseEntity
+{
+    public Guid PlanId { get; set; }
+    public DentalTreatmentPlan Plan { get; set; } = null!;
+
+    /// <summary>The order the work is to be done in - 1 first.</summary>
+    public int Sequence { get; set; }
+    public Guid? ProcedureId { get; set; }
+    public string ProcedureName { get; set; } = string.Empty;
+    public string? Teeth { get; set; }
+    /// <summary>What was quoted for this line; the case it starts is opened at this price.</summary>
+    public decimal Price { get; set; }
+    public string? Notes { get; set; }
+    /// <summary>Set once the line has been started as a case.</summary>
+    public Guid? CaseId { get; set; }
+}
+
+/// <summary>
+/// Work made by an outside dental lab - a crown, a bridge, a denture - followed from the day
+/// it is sent to the day it is fitted, so a late delivery is seen before the patient's
+/// appointment rather than at it. <see cref="LabCost"/> is what the lab charges the clinic.
+/// </summary>
+public class DentalLabWork : BaseEntity
+{
+    public Guid PatientId { get; set; }
+    public string PatientName { get; set; } = string.Empty;
+    public Guid? CaseId { get; set; }
+
+    public string LabName { get; set; } = string.Empty;
+    public string WorkType { get; set; } = string.Empty;
+    public string? Teeth { get; set; }
+    public string? Shade { get; set; }
+    public string? Material { get; set; }
+
+    public DateTime SentOn { get; set; } = DateTime.Today;
+    public DateTime? DueOn { get; set; }
+    public DateTime? ReceivedOn { get; set; }
+    public DateTime? FittedOn { get; set; }
+    public DentalLabStatus Status { get; set; } = DentalLabStatus.Sent;
+
+    public decimal LabCost { get; set; }
+    public string? Notes { get; set; }
+}
+
+/// <summary>
+/// An X-ray (or clinical photo) taken at the clinic, with what it showed and, if it was
+/// charged, the line it added to the case. The image itself is kept apart, in
+/// <see cref="DentalXrayImage"/>, so lists never load it.
+/// </summary>
+public class DentalXray : BaseEntity
+{
+    public Guid PatientId { get; set; }
+    public string PatientName { get; set; } = string.Empty;
+    public Guid? CaseId { get; set; }
+
+    public DentalXrayType Type { get; set; } = DentalXrayType.Iopa;
+    public string? Teeth { get; set; }
+    public DateTime TakenOn { get; set; } = DateTime.Today;
+    public string? Findings { get; set; }
+
+    /// <summary>Charged on the case as one of its billed lines; zero when not charged.</summary>
+    public decimal Charge { get; set; }
+    public Guid? ChargeLineId { get; set; }
+
+    public string? ImageContentType { get; set; }
+    public string? ImageFileName { get; set; }
+    public bool HasImage => ImageContentType is not null;
+}
+
+/// <summary>The picture behind a <see cref="DentalXray"/>.</summary>
+public class DentalXrayImage : BaseEntity
+{
+    public Guid XrayId { get; set; }
+    public byte[] Data { get; set; } = [];
 }
 
 // ── Pathology Lab ────────────────────────────────────────────────────────

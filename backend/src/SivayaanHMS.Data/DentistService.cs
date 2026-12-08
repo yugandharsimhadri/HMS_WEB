@@ -14,60 +14,176 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
 {
     // ── Cases ──────────────────────────────────────────────────────────────
 
-    /// <summary>Opens a case against exactly one of a procedure or a
-    /// package — never both, never neither.</summary>
-    public async Task<DentalCase> OpenCaseAsync(DentalCase dentalCase)
+    /// <summary>One procedure to put on a case; a null price takes the master price. With no
+    /// procedure it is an "Other" line: what was done is typed as <paramref name="Name"/> and
+    /// the amount must be given.</summary>
+    public record CaseProcedureLine(Guid? ProcedureId, string? Teeth, decimal? Price, string? Name = null);
+
+    /// <summary>Opens a case against one or more procedures, or against a package - never
+    /// both, never neither. A case started from a treatment plan passes the price the
+    /// patient was quoted, which then stands instead of the master price.</summary>
+    public async Task<DentalCase> OpenCaseAsync(
+        DentalCase dentalCase, decimal? quotedPrice = null, IReadOnlyList<CaseProcedureLine>? procedures = null)
     {
+        if (quotedPrice is < 0) throw new InvalidOperationException("A quoted price cannot be negative.");
         if (dentalCase.PatientId == Guid.Empty) throw new InvalidOperationException("Pick a patient before opening a case.");
         if (dentalCase.DoctorId == Guid.Empty) throw new InvalidOperationException("Pick a doctor before opening a case.");
 
-        var hasProcedure = dentalCase.ProcedureId is not null;
+        IReadOnlyList<CaseProcedureLine> lines = procedures is { Count: > 0 }
+            ? procedures
+            : dentalCase.ProcedureId is { } single ? [new CaseProcedureLine(single, dentalCase.ToothNumber, quotedPrice)] : [];
+        var hasProcedure = lines.Count > 0;
         var hasPackage = dentalCase.PackageId is not null;
         if (hasProcedure == hasPackage)
-            throw new InvalidOperationException("A case is opened against either a procedure or a package, not both.");
+            throw new InvalidOperationException("A case is opened against procedures or a package, not both.");
 
         await using var db = await factory.CreateDbContextAsync();
-
-        decimal baseCost;
-        string label;
-
-        if (hasProcedure)
-        {
-            var procedure = await db.Procedures.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.ProcedureId);
-            if (procedure is null) throw new InvalidOperationException("That procedure no longer exists.");
-            baseCost = procedure.Price;
-            label = procedure.Name;
-        }
-        else
-        {
-            var package = await db.DentalPackageMasters.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PackageId);
-            if (package is null) throw new InvalidOperationException("That package no longer exists.");
-            baseCost = package.PackagePrice;
-            label = package.Name;
-        }
 
         var entity = new DentalCase
         {
             Id = dentalCase.Id == Guid.Empty ? Guid.NewGuid() : dentalCase.Id,
             PatientId = dentalCase.PatientId,
             PatientName = dentalCase.PatientName,
-            ProcedureId = dentalCase.ProcedureId,
-            ProcedureName = hasProcedure ? label : null,
-            PackageId = dentalCase.PackageId,
-            PackageName = hasPackage ? label : null,
-            ToothNumber = dentalCase.ToothNumber,
+            ToothNumber = Trim(dentalCase.ToothNumber),
             DoctorId = dentalCase.DoctorId,
             Status = DentalCaseStatus.Planned,
             StartedOn = dentalCase.StartedOn == default ? clock.Now.Date : dentalCase.StartedOn,
             Notes = dentalCase.Notes,
-            BaseCost = baseCost
         };
+
+        if (hasProcedure)
+        {
+            var sequence = 0;
+            foreach (var line in lines)
+                entity.Procedures.Add(await NewProcedureLineAsync(db, entity.Id, line, ++sequence));
+            ApplyProcedures(entity);
+        }
+        else
+        {
+            var package = await db.DentalPackageMasters.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PackageId)
+                ?? throw new InvalidOperationException("That package no longer exists.");
+            entity.PackageId = package.Id;
+            entity.PackageName = package.Name;
+            entity.BaseCost = quotedPrice ?? package.PackagePrice;
+        }
 
         db.DentalCases.Add(entity);
         await db.SaveChangesAsync();
 
         return entity;
     }
+
+    /// <summary>Adds another procedure to a case still open - the root canal turns out to
+    /// need a crown as well. The case total moves with it.</summary>
+    public async Task<DentalCase> AddCaseProcedureAsync(Guid caseId, CaseProcedureLine line)
+    {
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var dentalCase = await LoadEditableAsync(db, caseId);
+            var next = dentalCase.Procedures.Where(p => !p.IsDeleted).Select(p => p.Sequence).DefaultIfEmpty(0).Max() + 1;
+            var added = await NewProcedureLineAsync(db, dentalCase.Id, line, next);
+            db.DentalCaseProcedures.Add(added); // EF puts it in dentalCase.Procedures as well
+            ApplyProcedures(dentalCase);
+            await db.SaveChangesAsync();
+        }
+        return (await GetCaseAsync(caseId))!;
+    }
+
+    /// <summary>Changes the teeth or the agreed price of one procedure on an open case.</summary>
+    public async Task<DentalCase> UpdateCaseProcedureAsync(Guid caseId, Guid lineId, string? teeth, decimal price)
+    {
+        if (price < 0) throw new InvalidOperationException("A price cannot be negative.");
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var dentalCase = await LoadEditableAsync(db, caseId);
+            var line = dentalCase.Procedures.FirstOrDefault(p => p.Id == lineId && !p.IsDeleted)
+                ?? throw new InvalidOperationException("That procedure is no longer on the case.");
+            line.Teeth = Trim(teeth);
+            line.Price = price;
+            ApplyProcedures(dentalCase);
+            await db.SaveChangesAsync();
+        }
+        return (await GetCaseAsync(caseId))!;
+    }
+
+    /// <summary>Takes a procedure off an open case. The last one stays: cancel the case instead.</summary>
+    public async Task<DentalCase> RemoveCaseProcedureAsync(Guid caseId, Guid lineId)
+    {
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var dentalCase = await LoadEditableAsync(db, caseId);
+            var live = dentalCase.Procedures.Where(p => !p.IsDeleted).ToList();
+            var line = live.FirstOrDefault(p => p.Id == lineId)
+                ?? throw new InvalidOperationException("That procedure is no longer on the case.");
+            if (live.Count == 1)
+                throw new InvalidOperationException("A case needs at least one procedure - cancel the case instead.");
+            line.IsDeleted = true;
+            ApplyProcedures(dentalCase);
+            await db.SaveChangesAsync();
+        }
+        return (await GetCaseAsync(caseId))!;
+    }
+
+    /// <summary>A procedure case still open, with its lines. A case from before cases held
+    /// several procedures is given its one line here first, so adding a second keeps the first.</summary>
+    private static async Task<DentalCase> LoadEditableAsync(AppDbContext db, Guid caseId)
+    {
+        var dentalCase = await db.DentalCases.Include(c => c.Procedures).FirstOrDefaultAsync(c => c.Id == caseId)
+            ?? throw new InvalidOperationException("That case no longer exists.");
+        if (dentalCase.Status is not (DentalCaseStatus.Planned or DentalCaseStatus.InProgress))
+            throw new InvalidOperationException("This case is closed - reopen it to change its procedures.");
+        if (dentalCase.PackageId is not null)
+            throw new InvalidOperationException("A package case keeps the package's procedures.");
+
+        if (!dentalCase.Procedures.Any(p => !p.IsDeleted) && !string.IsNullOrWhiteSpace(dentalCase.ProcedureName))
+        {
+            var first = new DentalCaseProcedure
+            {
+                DentalCaseId = dentalCase.Id, Sequence = 1, ProcedureId = dentalCase.ProcedureId,
+                ProcedureName = dentalCase.ProcedureName!, Teeth = dentalCase.ToothNumber, Price = dentalCase.BaseCost,
+            };
+            db.DentalCaseProcedures.Add(first); // EF puts it in dentalCase.Procedures as well
+        }
+        return dentalCase;
+    }
+
+    private static async Task<DentalCaseProcedure> NewProcedureLineAsync(AppDbContext db, Guid caseId, CaseProcedureLine line, int sequence)
+    {
+        if (line.Price is < 0) throw new InvalidOperationException("A price cannot be negative.");
+        if (line.ProcedureId is null)
+        {
+            // Other: something not in the procedure list, described and priced by hand.
+            var name = Trim(line.Name) ?? throw new InvalidOperationException("Say what the other procedure is.");
+            if (line.Price is null) throw new InvalidOperationException($"Enter the amount for {name}.");
+            return new DentalCaseProcedure
+            {
+                DentalCaseId = caseId, Sequence = sequence, ProcedureId = null,
+                ProcedureName = name.Length > 200 ? name[..200] : name, Teeth = Trim(line.Teeth), Price = line.Price.Value,
+            };
+        }
+        var procedure = await db.Procedures.AsNoTracking().FirstOrDefaultAsync(p => p.Id == line.ProcedureId)
+            ?? throw new InvalidOperationException("That procedure no longer exists.");
+        return new DentalCaseProcedure
+        {
+            DentalCaseId = caseId, Sequence = sequence, ProcedureId = procedure.Id, ProcedureName = procedure.Name,
+            Teeth = Trim(line.Teeth), Price = line.Price ?? procedure.Price,
+        };
+    }
+
+    /// <summary>Keeps the case's own procedure, name, teeth and base cost in step with its lines.</summary>
+    private static void ApplyProcedures(DentalCase dentalCase)
+    {
+        var live = dentalCase.Procedures.Where(p => !p.IsDeleted).OrderBy(p => p.Sequence).ToList();
+        if (live.Count == 0) return;
+        dentalCase.ProcedureId = live[0].ProcedureId;
+        dentalCase.ProcedureName = string.Join(" + ", live.Select(p => p.ProcedureName));
+        dentalCase.BaseCost = live.Sum(p => p.Price);
+        var teeth = live.SelectMany(p => (p.Teeth ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct().ToList();
+        if (teeth.Count > 0) dentalCase.ToothNumber = string.Join(", ", teeth);
+    }
+
+    private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public async Task UpdateCaseStatusAsync(Guid caseId, DentalCaseStatus status)
     {
@@ -76,7 +192,9 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
         if (dentalCase is null) return;
 
         dentalCase.Status = status;
-        if (status == DentalCaseStatus.Completed) dentalCase.CompletedOn = clock.Now.Date;
+        // Reopening a case (back to Planned or In progress) takes its completion date away,
+        // so the case sheet does not print a "Completed" date for a case still being worked on.
+        dentalCase.CompletedOn = status == DentalCaseStatus.Completed ? clock.Now.Date : null;
 
         await db.SaveChangesAsync();
     }
@@ -86,6 +204,7 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
         await using var db = await factory.CreateDbContextAsync();
         return await db.DentalCases.AsNoTracking()
             .AsSplitQuery()
+            .Include(c => c.Procedures)
             .Include(c => c.Sittings)
             .Include(c => c.Replacements)
             .Include(c => c.Payments)
@@ -96,7 +215,7 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.DentalCases.AsNoTracking()
-            .AsSplitQuery().Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
+            .AsSplitQuery().Include(c => c.Procedures).Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
             .Where(c => c.PatientId == patientId)
             .OrderByDescending(c => c.StartedOn)
             .ToListAsync();
@@ -108,7 +227,7 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.DentalCases.AsNoTracking()
-            .AsSplitQuery().Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
+            .AsSplitQuery().Include(c => c.Procedures).Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
             .Where(c => !c.IsDeleted && (c.Status == DentalCaseStatus.Planned || c.Status == DentalCaseStatus.InProgress))
             .OrderBy(c => c.StartedOn)
             .ToListAsync();

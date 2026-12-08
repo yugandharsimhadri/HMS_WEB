@@ -281,6 +281,8 @@ export type PaymentMode = 'Cash' | 'Upi' | 'Card';
 export interface CounterVisit {
   visitId: string;
   tokenNo: number;
+  /** The token as called and printed: the doctor's prefix and number, "DRVL-1". */
+  tokenCode: string;
   scheduledOn: string;
   status: VisitStatus;
   patientId: string;
@@ -323,6 +325,8 @@ export interface Doctor {
   qualification: string | null;
   /** Days one consultation fee covers with this doctor. 0 charges every visit. */
   opdValidDays: number;
+  /** What this doctor's tokens start with, "DRVL" for DRVL-1. Made from the name when not set. */
+  tokenPrefix: string | null;
   /** Name with degrees, as the server composes it. */
   nameWithQualification: string;
 }
@@ -622,6 +626,8 @@ export interface Visit {
   id: string;
   visitNo: string;
   tokenNo: number;
+  /** The token as called and printed: the doctor's prefix and number, "DRVL-1". */
+  tokenCode: string;
   scheduledOn: string;
   status: VisitStatus;
   patientId: string;
@@ -819,11 +825,15 @@ export interface ReminderSendSummary {
 export interface CheckInResult {
   visitId: string;
   tokenNo: number;
+  /** The token as called and printed: the doctor's prefix and number, "DRVL-1". */
+  tokenCode: string;
   patientName: string;
   /** True when the patient was still inside their doctor's OPD validity window, so no fee is due. */
   isReview: boolean;
   /** Set when the visit is a health package's consultation, so no fee is due. */
   packageName: string | null;
+  /** A dental patient back for a sitting on a case already open: paid on the case, no fee. */
+  dentalSitting?: boolean;
 }
 
 // ── Diagnostics ──────────────────────────────────────────────────────────
@@ -1080,6 +1090,9 @@ export interface DentalCase {
   /** Snapshotted at opening, so a later master price change never moves the
    * ground under an in-progress case. */
   baseCost: number;
+  /** The procedures under the case, when it is not a package. Empty on a case opened before
+   * a case could hold several - it then stands for its one procedure (procedureName). */
+  procedures: DentalCaseProcedure[];
   sittings: DentalSitting[];
   replacements: DentalCaseReplacement[];
   payments: DentalPayment[];
@@ -1091,6 +1104,113 @@ export interface DentalCase {
   totalCost: number;
   amountPaid: number;
   balance: number;
+}
+
+/** One procedure inside a dental case, at the price agreed for it. */
+export interface DentalCaseProcedure {
+  id: string;
+  dentalCaseId: string;
+  sequence: number;
+  procedureId: string | null;
+  procedureName: string;
+  /** FDI teeth, "36, 37". */
+  teeth: string | null;
+  price: number;
+}
+
+export type DentalToothCondition =
+  | 'Decayed' | 'Missing' | 'Filled' | 'RootCanalTreated' | 'Crowned'
+  | 'Implant' | 'Fractured' | 'ToBeExtracted' | 'Watch';
+
+/** One tooth on the chart that is not simply healthy. */
+export interface DentalToothRecord {
+  id: string;
+  patientId: string;
+  /** FDI, "36"; "55" for a milk tooth. */
+  tooth: string;
+  condition: DentalToothCondition;
+  note: string | null;
+  recordedOn: string;
+}
+
+/** The medical alert shown above every dental screen for the patient. */
+export interface MedicalHistory {
+  conditions: string[];
+  notes: string | null;
+  /** From the patient's own record. */
+  allergies: string | null;
+  updatedOn: string | null;
+  updatedBy: string | null;
+}
+
+export type DentalPlanStatus = 'Proposed' | 'Accepted' | 'Declined';
+
+export interface DentalTreatmentPlanItem {
+  id: string;
+  planId: string;
+  sequence: number;
+  procedureId: string | null;
+  procedureName: string;
+  teeth: string | null;
+  price: number;
+  notes: string | null;
+  /** The case this line was started as. */
+  caseId: string | null;
+}
+
+/** A treatment plan: the estimate, line by line, that becomes cases once the patient agrees. */
+export interface DentalTreatmentPlan {
+  id: string;
+  patientId: string;
+  patientName: string;
+  doctorId: string;
+  title: string;
+  createdOn: string;
+  status: DentalPlanStatus;
+  notes: string | null;
+  items: DentalTreatmentPlanItem[];
+}
+
+export type DentalLabStatus = 'Sent' | 'Received' | 'Fitted' | 'Cancelled';
+
+/** A crown, bridge or denture sent to an outside dental lab. */
+export interface DentalLabWork {
+  id: string;
+  patientId: string;
+  patientName: string;
+  caseId: string | null;
+  labName: string;
+  workType: string;
+  teeth: string | null;
+  shade: string | null;
+  material: string | null;
+  sentOn: string;
+  dueOn: string | null;
+  receivedOn: string | null;
+  fittedOn: string | null;
+  status: DentalLabStatus;
+  labCost: number;
+  notes: string | null;
+}
+
+export type DentalXrayType = 'Iopa' | 'Bitewing' | 'Opg' | 'Occlusal' | 'Cbct' | 'Photo';
+
+/** An X-ray taken in the clinic, with its picture and what was seen. */
+export interface DentalXray {
+  id: string;
+  patientId: string;
+  patientName: string;
+  caseId: string | null;
+  type: DentalXrayType;
+  teeth: string | null;
+  takenOn: string;
+  findings: string | null;
+  /** Added to the case as a line when more than 0. */
+  charge: number;
+  chargeLineId: string | null;
+  imageContentType: string | null;
+  imageFileName: string | null;
+  hasImage: boolean;
 }
 
 // ── Pathology Lab ────────────────────────────────────────────────────────
@@ -1288,7 +1408,8 @@ export interface DashboardResponse {
 export type ReportKind =
   | 'None' | 'DayBook' | 'GstSummary' | 'OpdRegister' | 'ExpiringSoon'
   | 'LowStock' | 'StockRegister' | 'ScheduleH1' | 'Collections' | 'OpdByDoctor'
-  | 'IpCensus' | 'IpRegister' | 'IpBills' | 'IpDues' | 'BedOccupancy' | 'Concessions';
+  | 'IpCensus' | 'IpRegister' | 'IpBills' | 'IpDues' | 'BedOccupancy' | 'Concessions'
+  | 'DentalDues' | 'DentalSittingsDue' | 'DentalTakings' | 'DentalLabPending';
 
 export type ReportAlign = 'Left' | 'Right' | 'Center';
 export type ReportFormat =

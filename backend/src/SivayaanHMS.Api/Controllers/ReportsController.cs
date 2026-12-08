@@ -43,6 +43,7 @@ public class ReportsController(
     PathologyLabService lab,
     DentistService dentist,
     InpatientService inpatient,
+    DentalRecordsService dental,
     SettingsService settings,
     ConcessionLedger concessions) : ControllerBase
 {
@@ -189,6 +190,10 @@ public class ReportsController(
             && !(await settings.GetGeneralAsync()).InpatientEnabled)
             return new ReportTable(kind, title, "The In-patients module is switched off.", [], [], []);
 
+        if (kind is ReportKind.DentalDues or ReportKind.DentalSittingsDue or ReportKind.DentalTakings or ReportKind.DentalLabPending
+            && !(await settings.GetGeneralAsync()).DentistEnabled)
+            return new ReportTable(kind, title, "The Dentist module is switched off.", [], [], []);
+
         return kind switch
         {
             ReportKind.DayBook => DayBook(await pharmacy.GetSalesAsync(start, end), title, label, multiDay),
@@ -208,6 +213,10 @@ public class ReportsController(
             ReportKind.Collections => await CollectionsAsync(start, end, mode, title, label),
             ReportKind.OpdByDoctor => await OpdByDoctorAsync(start, end, title, label),
             ReportKind.Concessions => await ConcessionsAsync(start, end, title, label),
+            ReportKind.DentalDues => DentalDues(await dental.GetDuesAsync(), title, label),
+            ReportKind.DentalSittingsDue => DentalSittingsDue(await dental.GetSittingsDueAsync(start, end), title, label),
+            ReportKind.DentalTakings => DentalTakings(await dental.GetTakingsAsync(start, end), title, label),
+            ReportKind.DentalLabPending => DentalLabPending(await dental.GetPendingLabWorkAsync(), title, label),
             _ => new ReportTable(kind, title, label, [], [], [])
         };
     }
@@ -414,6 +423,96 @@ public class ReportsController(
             ],
             rows,
             [Count("Patients owing", dues.Count), new("Total due", dues.Sum(d => d.Balance))]));
+    }
+
+    // ── Dental ─────────────────────────────────────────────────────────────
+
+    private static string Treatment(DentalCase c)
+        => (c.ProcedureName ?? c.PackageName ?? "") + (string.IsNullOrWhiteSpace(c.ToothNumber) ? "" : $" · {c.ToothNumber}");
+
+    private static ReportTable DentalDues(List<DentalDueRow> dues, string title, string label)
+    {
+        var rows = dues.Select(d => new ReportRow(
+            [d.Case.PatientName, d.Phone, Treatment(d.Case), d.DoctorName, d.Case.Status == DentalCaseStatus.InProgress ? "In progress" : d.Case.Status.ToString(), d.Case.StartedOn,
+             d.Case.TotalCost, d.Case.AmountPaid, d.Case.Balance],
+            Id: d.Case.Id)).ToList();
+
+        return Triple(new ReportTable(ReportKind.DentalDues, title, label,
+            [
+                Typed("Patient", ReportFormat.Text), Typed("Phone", ReportFormat.Text), Typed("Treatment", ReportFormat.Text),
+                Typed("Doctor", ReportFormat.Text), Typed("Status", ReportFormat.Text), Typed("Started", ReportFormat.Date),
+                Typed("Case total", ReportFormat.Money, sum: true), Typed("Paid", ReportFormat.Money, sum: true),
+                Typed("Due", ReportFormat.Money, sum: true),
+            ],
+            rows,
+            [Count("Cases owing", dues.Count), new("Total due", dues.Sum(d => d.Case.Balance))]));
+    }
+
+    private static ReportTable DentalSittingsDue(List<DentalSittingDueRow> due, string title, string label)
+    {
+        var rows = due.Select(d => new ReportRow(
+            [d.LastSitting.NextSittingOn, d.Case.PatientName, d.Phone, Treatment(d.Case), d.DoctorName,
+             d.LastSitting.SittingNumber, d.LastSitting.SittingDate, d.Case.Balance],
+            Emphasise: d.LastSitting.NextSittingOn < DateTime.Today, Note: d.LastSitting.NextSittingOn < DateTime.Today ? "Overdue" : null,
+            Id: d.Case.Id)).ToList();
+
+        return Triple(new ReportTable(ReportKind.DentalSittingsDue, title, label,
+            [
+                Typed("Due on", ReportFormat.Date), Typed("Patient", ReportFormat.Text), Typed("Phone", ReportFormat.Text),
+                Typed("Treatment", ReportFormat.Text), Typed("Doctor", ReportFormat.Text),
+                Typed("Sittings done", ReportFormat.Integer), Typed("Last sitting", ReportFormat.Date),
+                Typed("Balance", ReportFormat.Money, sum: true),
+            ],
+            rows,
+            [Count("Sittings due", due.Count)]));
+    }
+
+    private static ReportTable DentalTakings(List<DentalTakingRow> takings, string title, string label)
+    {
+        var rows = takings.Select(t => new ReportRow(
+            [t.Payment.PaidOn, t.Payment.ReceiptNo, t.PatientName, t.Against, t.DoctorName,
+             t.Payment.PaymentMode.ToString(), t.Payment.Amount],
+            Id: t.Payment.Id)).ToList();
+
+        // Under the list, what each doctor's cases brought in and what each treatment did.
+        List<ReportTotal> totals = [Count("Receipts", takings.Count), new("Total taken", takings.Sum(t => t.Payment.Amount))];
+        totals.AddRange(takings.GroupBy(t => t.DoctorName).OrderByDescending(g => g.Sum(t => t.Payment.Amount))
+            .Select(g => new ReportTotal(g.Key, g.Sum(t => t.Payment.Amount))));
+        totals.AddRange(takings.GroupBy(t => t.Against).OrderByDescending(g => g.Sum(t => t.Payment.Amount)).Take(8)
+            .Select(g => new ReportTotal(string.IsNullOrWhiteSpace(g.Key) ? "Other" : g.Key, g.Sum(t => t.Payment.Amount))));
+
+        return Triple(new ReportTable(ReportKind.DentalTakings, title, label,
+            [
+                Typed("Date", ReportFormat.DateTime), Typed("Receipt", ReportFormat.Text), Typed("Patient", ReportFormat.Text),
+                Typed("Treatment", ReportFormat.Text), Typed("Doctor", ReportFormat.Text), Typed("Mode", ReportFormat.Text),
+                Typed("Amount", ReportFormat.Money, sum: true),
+            ],
+            rows,
+            totals));
+    }
+
+    private static ReportTable DentalLabPending(List<DentalLabWork> work, string title, string label)
+    {
+        var today = DateTime.Today;
+        var rows = work.Select(w => new ReportRow(
+            [w.LabName, w.PatientName, w.WorkType, w.Teeth ?? "", w.Shade ?? "", w.SentOn, w.DueOn,
+             w.Status == DentalLabStatus.Received ? "Received - to fit" : "At the lab", w.LabCost],
+            Emphasise: w.Status == DentalLabStatus.Sent && w.DueOn < today,
+            Note: w.Status == DentalLabStatus.Sent && w.DueOn < today ? "Late" : null,
+            Id: w.Id)).ToList();
+
+        return Triple(new ReportTable(ReportKind.DentalLabPending, title, label,
+            [
+                Typed("Lab", ReportFormat.Text), Typed("Patient", ReportFormat.Text), Typed("Work", ReportFormat.Text),
+                Typed("Teeth", ReportFormat.Text), Typed("Shade", ReportFormat.Text), Typed("Sent", ReportFormat.Date),
+                Typed("Due", ReportFormat.Date), Typed("Status", ReportFormat.Text), Typed("Lab cost", ReportFormat.Money, sum: true),
+            ],
+            rows,
+            [
+                Count("Pieces", work.Count),
+                Count("Late from the lab", work.Count(w => w.Status == DentalLabStatus.Sent && w.DueOn < today)),
+                new("Lab cost", work.Sum(w => w.LabCost)),
+            ]));
     }
 
     private static ReportTable BedOccupancy(List<OccupancyRow> wards, string title, string label)

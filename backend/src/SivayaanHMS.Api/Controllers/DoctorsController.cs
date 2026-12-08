@@ -26,7 +26,7 @@ public record SaveDoctorRequest(
     Guid? Id, string Name, string? Speciality, string? RegistrationNo,
     decimal ConsultationFee, bool IsActive,
     string? Qualification = null, int? OpdValidDays = null, Guid? SpecialityId = null,
-    List<Guid>? SpecialityIds = null);
+    List<Guid>? SpecialityIds = null, string? TokenPrefix = null);
 
 /// <summary>Adds a speciality (no id) or renames / (de)activates one.</summary>
 public record SaveSpecialityRequest(Guid? Id, string Name, bool Active = true);
@@ -87,6 +87,19 @@ public class DoctorsController(OpdService opd, IDbContextFactory<AppDbContext> f
         // visit look like it was already covered.
         if (request.OpdValidDays is { } validDays) doctor.OpdValidDays = Math.Max(0, validDays);
         doctor.IsActive = request.IsActive;
+
+        // The token prefix: as typed (cleaned up), or made from the name when left empty.
+        // Typed, it must be the doctor's own; made up, it steps aside (DRAK2) for one taken.
+        var taken = await db.Doctors.Where(d => d.Id != doctor.Id && d.TokenPrefix != null)
+            .Select(d => new { d.TokenPrefix, d.Name }).ToListAsync();
+        if (TokenCodes.Normalise(request.TokenPrefix) is { } typed)
+        {
+            if (taken.FirstOrDefault(t => string.Equals(t.TokenPrefix, typed, StringComparison.OrdinalIgnoreCase)) is { } clash)
+                return BadRequest($"{typed} is already {clash.Name}'s token prefix - choose another.");
+            doctor.TokenPrefix = typed;
+        }
+        else if (request.TokenPrefix is not null || string.IsNullOrWhiteSpace(doctor.TokenPrefix))
+            doctor.TokenPrefix = TokenCodes.MakeUnique(TokenCodes.DerivePrefix(doctor.Name), taken.Select(t => t.TokenPrefix!).ToList());
 
         if (isNew) db.Doctors.Add(doctor);
 

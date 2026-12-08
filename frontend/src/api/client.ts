@@ -151,6 +151,24 @@ export async function openPdf(path: string): Promise<void> {
   if (!opened) throw new ApiError('Allow pop-ups for this site to open the printable document.', 0);
 }
 
+/**
+ * A protected file as a local object URL, for an <img> or an <iframe> on the page - an
+ * X-ray, say. The caller revokes it (URL.revokeObjectURL) when it is no longer shown.
+ */
+export async function fetchBlobUrl(path: string): Promise<string> {
+  const token = getToken();
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const response = await fetch(`${API_URL}${path}`, { headers });
+  if (!response.ok) {
+    const text = await response.text();
+    if (response.status === 401) onSessionExpired();
+    throw new ApiError(text || response.statusText, response.status);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
 export const api = {
   /** The optional signal lets a caller abandon a request it no longer wants —
    *  a search whose term has already moved on. An aborted fetch rejects with
