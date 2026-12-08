@@ -1176,8 +1176,14 @@ tr.reminder-overdue .hint { color: var(--c-crit); font-weight: 600; }
 tr.reminder-upcoming > td:first-child { box-shadow: inset 3px 0 0 var(--c-ok); }
 tr.reminder-upcoming td:nth-child(2) .hint { color: var(--c-ok); font-weight: 600; }
 
-/* A ticked row still has to read as ticked over either wash. */
-tr.selected-row > td { background: var(--c-accent-weak); }
+/* A ticked row still has to read as ticked over either wash. Scoped to these
+   rows: the washes above are painted on the cells, which would otherwise
+   cover the row's own selected background — every other table is already
+   right and must not be touched. */
+tr.reminder-overdue.selected-row > td,
+tr.reminder-upcoming.selected-row > td { background: var(--c-accent-weak); }
+tr.reminder-overdue.selected-row > td:first-child,
+tr.reminder-upcoming.selected-row > td:first-child { box-shadow: inset 3px 0 0 var(--c-accent); }
 .kpi-delta.up { color: var(--c-ok); }
 .kpi-delta.down { color: var(--c-crit); }
 
