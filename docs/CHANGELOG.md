@@ -181,6 +181,19 @@ during - the doctor carries paper into the room, not a screen.
   a stable JWT key so a restart does not sign everyone out. See CLAUDE.md, "Never point local
   dev or tests at a clinic's real database".
 
+### Fix: "Expected a JavaScript module script but the server responded with text/html"
+- Cause 1 — packages: Windows PowerShell 5.1's `Compress-Archive` wrote zip entries as
+  `assets\x.js`. Cloudflare Pages and non-Windows unzip tools treat that as a file *named*
+  `assets\x.js`, so `/assets/x.js` is missing and the SPA fallback (`_redirects`) answers with
+  index.html. `Build-Package.ps1` now zips through `New-Zip` (`dev/_common.ps1`) with
+  forward-slash names. **Packages built before this fix have backslash names — don't upload them
+  to Pages as a zip.**
+- Cause 2 — open tabs after a deploy: a tab loaded before the deploy asks for old hashed screen
+  files that no longer exist. `main.tsx` listens for `vite:preloadError` and reloads once
+  (guarded for 30 s by `sessionStorage` so a truly missing file can't loop).
+- Verified on a production build: removing a screen's chunk and opening it reloads the tab once,
+  and the reloaded page works once the file is there.
+
 ### Developer scripts and shared notes
 - `dev\` scripts replace hand-typed commands: `Start-DevApi`, `Run-Tests`, `Check-Frontend`,
   `Commit-Push` (with secret scan), `Build-Package` (writes VERSION.txt with the commits and new

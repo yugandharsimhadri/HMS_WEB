@@ -33,6 +33,9 @@ param(
     [switch] $NoPush
 )
 . "$PSScriptRoot\_common.ps1"
+# git writes warnings (line endings) to stderr; Windows PowerShell 5.1 turns those into
+# errors under Stop. Every step below checks $LASTEXITCODE instead.
+$ErrorActionPreference = 'Continue'
 Set-Location $Repo
 
 if (-not $Message -and -not $MessageFile) { Die 'Give -Message or -MessageFile.' }

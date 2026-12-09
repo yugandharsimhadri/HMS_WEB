@@ -48,6 +48,23 @@ function Get-PgPart([string] $conn, [string] $key) {
     return $null
 }
 
+# Zips a folder's contents with forward-slash entry names. Windows PowerShell 5.1's
+# Compress-Archive writes "assets\x.js", which Cloudflare Pages and non-Windows unzip
+# tools take as a file NAMED "assets\x.js" - no assets folder, so every script is then
+# answered with index.html ("Expected a JavaScript module script ... text/html").
+function New-Zip([string] $sourceDir, [string] $zipPath) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    if (Test-Path $zipPath) { Remove-Item $zipPath }
+    $root = (Resolve-Path $sourceDir).Path.TrimEnd('\') + '\'
+    $zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+    try {
+        Get-ChildItem $sourceDir -Recurse -File | ForEach-Object {
+            $name = $_.FullName.Substring($root.Length).Replace('\', '/')
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $name, 'Optimal')
+        }
+    } finally { $zip.Dispose() }
+}
+
 function Find-Psql {
     $cmd = Get-Command psql -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }

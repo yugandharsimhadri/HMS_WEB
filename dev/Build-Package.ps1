@@ -41,6 +41,9 @@ param(
     [string] $Suffix
 )
 . "$PSScriptRoot\_common.ps1"
+# dotnet, npm and git write warnings to stderr; Windows PowerShell 5.1 turns those into
+# errors under Stop. Each step checks its exit code or its output file instead.
+$ErrorActionPreference = 'Continue'
 
 if (git -C $Repo status --porcelain) { Die 'Working tree not clean - commit (dev\Commit-Push.ps1) first.' }
 $commit = (git -C $Repo rev-parse --short HEAD).Trim()
@@ -59,8 +62,7 @@ try {
     if ($LASTEXITCODE -ne 0) { Die 'frontend build failed' }
 } finally { Pop-Location }
 $feZip = Join-Path $Artifacts "SivayaanHMS-Frontend-$tag.zip"
-Remove-Item $feZip -ErrorAction SilentlyContinue
-Compress-Archive -Path (Join-Path $Frontend 'dist\*') -DestinationPath $feZip
+New-Zip (Join-Path $Frontend 'dist') $feZip
 $outputs = @($feZip)
 
 if (-not $FrontendOnly) {
@@ -126,8 +128,7 @@ $($subjects -join "`r`n")
 
     Say 'zip API'
     $apiZip = Join-Path $Artifacts "$name.zip"
-    Remove-Item $apiZip -ErrorAction SilentlyContinue
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $apiZip
+    New-Zip $stage $apiZip
     Copy-Item $sql (Join-Path $Artifacts 'apply-pending-migrations.sql') -Force
     Remove-Item $stage -Recurse -Force
     $outputs = @($apiZip, $feZip, (Join-Path $Artifacts 'apply-pending-migrations.sql'))
