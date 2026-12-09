@@ -201,3 +201,12 @@ export const IconSearch = (p: P) => (
     <path d="M15.6 15.6 21 21" />
   </svg>
 );
+
+/** The rail's collapse / expand toggle: a sidebar with an arrow pointing the way it will go. */
+export const IconSidebar = ({ open, ...p }: P & { open: boolean }) => (
+  <svg {...box} {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+    <path d={open ? 'M15.5 10 13.5 12l2 2' : 'M13.5 10l2 2-2 2'} />
+  </svg>
+);

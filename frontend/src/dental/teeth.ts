@@ -24,7 +24,6 @@ export const CONDITIONS: { value: DentalToothCondition; label: string; short: st
 ];
 
 export const conditionLabel = (c: DentalToothCondition) => CONDITIONS.find((x) => x.value === c)?.label ?? c;
-export const conditionShort = (c: DentalToothCondition) => CONDITIONS.find((x) => x.value === c)?.short ?? '';
 
 export const isTooth = (t: string) => ORDER.includes(t);
 

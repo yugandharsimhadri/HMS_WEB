@@ -610,6 +610,42 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 }
 .shell-user-link:hover { background: var(--c-surface-3); color: var(--c-text); }
 
+/* The clinic's initial, and its name beside it when the menu is open. */
+.shell-brand-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex: none; min-width: 0; }
+.shell-brand-row .shell-brand { margin-bottom: 0; }
+.shell-clinic-name {
+  font-weight: 600; font-size: var(--fs-sm); color: var(--c-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+
+/* Open menu (Ctrl B, or the button at the foot of the rail): each icon with its
+   name. The labels sit in the row instead of floating beside it as tooltips. */
+.shell-nav { transition: width var(--speed) var(--ease); }
+.shell.nav-open .shell-nav { width: 208px; align-items: stretch; padding: 10px 8px 12px; }
+.shell.nav-open .shell-brand-row { padding: 0 3px; }
+.shell.nav-open .shell-nav nav { align-items: stretch; }
+.shell.nav-open .shell-nav nav a,
+.shell.nav-open .shell-user button,
+.shell.nav-open .shell-user-link {
+  width: auto; display: flex; align-items: center; justify-content: flex-start;
+  gap: 11px; padding: 0 11px; height: 30px;
+}
+.shell.nav-open .shell-nav nav a svg,
+.shell.nav-open .shell-user svg { flex: none; }
+.shell.nav-open .shell-nav nav a.active::before { left: -8px; }
+.shell.nav-open .shell-nav nav a .nav-label,
+.shell.nav-open .shell-user .nav-label,
+.shell.nav-open .shell-nav nav a:hover .nav-label,
+.shell.nav-open .shell-user button:hover .nav-label {
+  display: block; position: static; transform: none; opacity: 1; pointer-events: auto;
+  background: none; color: inherit; box-shadow: none; padding: 0;
+  font-size: var(--fs-sm); font-weight: 500; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.shell.nav-open .nav-sep { width: auto; margin: 5px 11px; }
+.shell.nav-open .shell-user { align-items: stretch; }
+.nav-toggle { margin-top: 4px; }
+
 .shell-content {
   flex: 1;
   min-width: 0;
@@ -2222,27 +2258,52 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 .tooth-row { display: flex; gap: 3px; }
 .tooth-bite { width: min(100%, 760px); border-top: 2px dashed var(--c-line-strong); margin: 4px 0; }
 .tooth {
-  width: 42px; min-width: 42px; height: 50px; padding: 2px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  border: 1px solid var(--c-line-strong); border-radius: 10px 10px 14px 14px;
-  background: var(--c-surface); color: var(--c-text); font-size: var(--fs-xs); box-shadow: none;
+  width: 40px; min-width: 40px; padding: 3px 0 2px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+  border: 1px solid transparent; border-radius: var(--r-md);
+  background: transparent; color: var(--c-text); font-size: var(--fs-xs); box-shadow: none; height: auto;
 }
-.tooth-row.lower .tooth { border-radius: 14px 14px 10px 10px; }
 .tooth-mid { margin-left: 12px; }
-.tooth-no { font-family: var(--font-num); font-weight: 600; }
-.tooth-mark { font-size: 10px; font-weight: 700; line-height: 1; }
-.tooth:hover { border-color: var(--c-accent); }
-.tooth.tooth-picked { outline: 3px solid var(--c-accent); outline-offset: 1px; background: var(--c-accent-weak); }
-.tooth-Decayed, .tooth-Fractured, .tooth-ToBeExtracted { background: var(--c-crit-weak); border-color: var(--c-crit); color: var(--c-crit); }
-.tooth-Filled { background: var(--c-ok-weak); border-color: var(--c-ok); color: var(--c-ok); }
-.tooth-RootCanalTreated, .tooth-Crowned, .tooth-Implant { background: var(--c-info-weak); border-color: var(--c-info); color: var(--c-info); }
-.tooth-Watch { background: var(--c-warn-weak); border-color: var(--c-warn); color: var(--c-warn); }
-.tooth-Missing { background: var(--c-surface-3); border-style: dashed; color: var(--c-text-2); }
-.tooth .tooth-no { color: var(--c-text); }
+.tooth-no { font-family: var(--font-num); font-weight: 600; line-height: 1.1; color: var(--c-text-2); }
+.tooth:hover { background: var(--c-surface-3); border-color: var(--c-line-strong); }
+.tooth:hover .tooth-body { stroke: var(--c-text); }
+.tooth.tooth-picked { background: var(--c-accent-weak); border-color: var(--c-accent); }
+.tooth.tooth-picked .tooth-no { color: var(--c-accent); }
+
+/* The drawn tooth (ToothShape). Every colour is a theme token, so dark mode follows. */
+.tooth-svg { display: block; flex: none; overflow: visible; }
+.tooth-body { fill: var(--c-surface); stroke: var(--c-text-3); stroke-width: 1.3; stroke-linejoin: round; }
+.tooth-body-missing { fill: transparent; stroke-dasharray: 3 2; opacity: 0.55; }
+.tooth-cej { fill: none; stroke: var(--c-line-strong); stroke-width: 0.9; }
+.tooth-blank { fill: var(--c-surface); }
+.tooth-fill-crown { fill: var(--c-chart-2); opacity: 0.85; }
+.tooth-fill-filling { fill: var(--c-info); }
+.tooth-fill-decay { fill: var(--c-crit); }
+.tooth-fill-implant { fill: var(--c-text-3); }
+.tooth-fill-implant-crown { fill: var(--c-line-strong); }
+.tooth-thread { stroke: var(--c-surface); stroke-width: 1.2; }
+.tooth-line-rct { fill: none; stroke: var(--c-chart-3); stroke-width: 3; stroke-linecap: round; }
+.tooth-line-rct.thin { stroke-width: 2.5; }
+.tooth-line-fracture { fill: none; stroke: var(--c-crit); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.tooth-line-extract { fill: none; stroke: var(--c-crit); stroke-width: 3; stroke-linecap: round; }
+.tooth-line-watch { fill: none; stroke: var(--c-warn); stroke-width: 2.6; stroke-linejoin: round; }
+
+/* Each condition's colour, for the legend, the recorded list and the tooth dialog. */
+.tooth-Decayed, .tooth-Fractured, .tooth-ToBeExtracted { --tc: var(--c-crit); }
+.tooth-Filled { --tc: var(--c-info); }
+.tooth-RootCanalTreated { --tc: var(--c-chart-3); }
+.tooth-Crowned { --tc: var(--c-chart-2); }
+.tooth-Implant, .tooth-Missing { --tc: var(--c-text-2); }
+.tooth-Watch { --tc: var(--c-warn); }
 .tooth-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.tooth-key { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: var(--fs-xs); }
+.tooth-key {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 5px;
+  border: 1px solid var(--tc, var(--c-line-strong)); border-radius: 999px;
+  color: var(--tc, var(--c-text)); font-size: var(--fs-xs);
+}
 .condition-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; margin-bottom: 10px; }
-.condition-option { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid; border-radius: var(--r-sm); cursor: pointer; }
+.condition-option { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--tc, var(--c-line-strong)); border-radius: var(--r-sm); cursor: pointer; color: var(--tc, var(--c-text)); }
+.condition-option:has(input:checked) { background: var(--c-accent-weak); outline: 2px solid var(--tc, var(--c-accent)); }
 .teeth-field { display: flex; gap: 4px; align-items: center; }
 .teeth-field input { flex: 1 1 auto; min-width: 90px; }
 

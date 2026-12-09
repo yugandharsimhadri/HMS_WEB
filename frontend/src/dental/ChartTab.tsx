@@ -4,6 +4,10 @@ import type { DentalToothCondition, DentalToothRecord, Patient } from '../api/ty
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ToothChart, ToothLegend } from './ToothChart';
 import { CONDITIONS, conditionLabel, day } from './teeth';
+import { ToothShape } from './ToothShape';
+
+/** FDI quadrants of the lower jaw: 3 and 4, and the milk teeth's 7 and 8. */
+const LOWER_JAW = ['3', '4', '7', '8'];
 
 /**
  * The patient's tooth chart: every tooth that is not simply healthy, with what is wrong
@@ -109,7 +113,8 @@ function ToothDialog({ tooth, current, onSave, onClose }: {
                   checked={condition === c.value}
                   onChange={() => setCondition(c.value)}
                 />
-                <b>{c.short}</b> {c.label}
+                <ToothShape tooth={tooth} condition={c.value} lower={LOWER_JAW.includes(tooth[0])} size={0.85} />
+                <span>{c.label}</span>
               </label>
             ))}
           </div>

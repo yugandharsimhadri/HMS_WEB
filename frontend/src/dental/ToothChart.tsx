@@ -3,13 +3,14 @@ import type { DentalToothCondition } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import {
   ADULT_LOWER, ADULT_UPPER, MILK_LOWER, MILK_UPPER, CONDITIONS,
-  conditionLabel, conditionShort, formatTeeth, parseTeeth, badTeeth,
+  conditionLabel, formatTeeth, parseTeeth, badTeeth,
 } from './teeth';
+import { ToothShape } from './ToothShape';
 
 /**
- * The mouth as FDI numbers: upper jaw above lower, the patient's right on the left. Each
- * tooth is a button; a tooth with a condition carries its colour and short mark. Used both
- * for the chart itself and to pick the teeth for a case, a plan line, lab work or an X-ray.
+ * The mouth, drawn: upper jaw above lower, the patient's right on the left, each tooth in its
+ * own shape with its FDI number and its condition drawn on it. Each tooth is a button. Used
+ * both for the chart itself and to pick the teeth for a case, a plan line, lab work or an X-ray.
  */
 export function ToothChart({ marks = {}, selected = [], onTooth, milk }: {
   marks?: Record<string, DentalToothCondition>;
@@ -34,11 +35,14 @@ export function ToothChart({ marks = {}, selected = [], onTooth, milk }: {
               i === half ? 'tooth-mid' : '',
             ].filter(Boolean).join(' ')}
             title={mark ? `${t} · ${conditionLabel(mark)}` : t}
+            aria-label={mark ? `Tooth ${t}, ${conditionLabel(mark)}` : `Tooth ${t}`}
             aria-pressed={selected.includes(t)}
             onClick={() => onTooth(t)}
           >
-            <span className="tooth-no">{t}</span>
-            {mark && <span className="tooth-mark">{conditionShort(mark)}</span>}
+            {/* The number on the outside of the jaw, the crown towards the bite. */}
+            {jaw === 'upper' && <span className="tooth-no">{t}</span>}
+            <ToothShape tooth={t} condition={mark} lower={jaw === 'lower'} size={Number(t[0]) >= 5 ? 0.9 : 1.15} />
+            {jaw === 'lower' && <span className="tooth-no">{t}</span>}
           </button>
         );
       })}
@@ -63,7 +67,8 @@ export function ToothLegend() {
     <div className="tooth-legend">
       {CONDITIONS.map((c) => (
         <span key={c.value} className={`tooth-key tooth-${c.value}`}>
-          <b>{c.short}</b> {c.label}
+          <ToothShape tooth="36" condition={c.value} lower={false} size={0.42} />
+          {c.label}
         </span>
       ))}
     </div>

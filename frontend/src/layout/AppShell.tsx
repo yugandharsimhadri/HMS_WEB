@@ -9,16 +9,27 @@ import {
   IconBell, IconCalendar, IconDashboard, IconDensity, IconDentist, IconDiagnostics, IconHelp,
   IconInventory, IconKey, IconLab, IconBed, IconMedicines, IconMoon, IconPatients, IconPediatrics, IconGynecology,
   IconMasters, IconPharmacy, IconQueue, IconReports, IconSearch, IconSettings, IconSignOut,
-  IconSun,
+  IconSidebar, IconSun,
 } from '../shell/icons';
 
 /** Where the local overrides live. The clinic's own default still comes from
  *  Settings; these two only record what this person chose on this machine. */
 const THEME_KEY = 'sivayaanhms:theme';
 const DENSITY_KEY = 'sivayaanhms:density';
+const NAV_KEY = 'sivayaanhms:nav';
 
 type Theme = 'light' | 'dark';
 type Density = 'dense' | 'comfortable';
+
+/** Open shows each menu item's name beside its icon; closed is the icon rail. What this person
+ *  chose on this machine wins; before any choice, wide screens start open so new staff can learn
+ *  the icons, and tablets and narrow windows start closed to keep the room for the screen. */
+function initialNavOpen(): boolean {
+  const saved = localStorage.getItem(NAV_KEY);
+  if (saved === 'open') return true;
+  if (saved === 'closed') return false;
+  return window.innerWidth >= 1024;
+}
 
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
@@ -44,6 +55,7 @@ export function AppShell() {
   const [density, setDensity] = useState<Density>(
     () => (localStorage.getItem(DENSITY_KEY) as Density | null) ?? 'dense',
   );
+  const [navOpen, setNavOpen] = useState(initialNavOpen);
   const [theme, setTheme] = useState<Theme | null>(
     () => localStorage.getItem(THEME_KEY) as Theme | null,
   );
@@ -70,6 +82,13 @@ export function AppShell() {
       const next: Density = current === 'dense' ? 'comfortable' : 'dense';
       localStorage.setItem(DENSITY_KEY, next);
       return next;
+    });
+  }, []);
+
+  const toggleNav = useCallback(() => {
+    setNavOpen((open) => {
+      localStorage.setItem(NAV_KEY, open ? 'closed' : 'open');
+      return !open;
     });
   }, []);
 
@@ -126,11 +145,12 @@ export function AppShell() {
     () => [
       { label: effectiveTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', group: 'Actions', run: toggleTheme, combo: 'mod+j' },
       { label: density === 'dense' ? 'Use comfortable rows' : 'Use dense rows', group: 'Actions', run: toggleDensity, combo: 'mod+shift+d' },
+      { label: navOpen ? 'Collapse the menu to icons' : 'Show menu names', group: 'Actions', run: toggleNav, combo: 'mod+b' },
       { label: 'Change password', group: 'Actions', run: () => navigate('/change-password') },
       { label: 'Keyboard shortcuts', group: 'Actions', run: () => setSheetOpen(true), combo: '?' },
       { label: 'Sign out', group: 'Actions', run: onLogout },
     ],
-    [effectiveTheme, density, toggleTheme, toggleDensity, navigate, onLogout],
+    [effectiveTheme, density, navOpen, toggleTheme, toggleDensity, toggleNav, navigate, onLogout],
   );
 
   const openPalette = useCallback(() => setPaletteOpen(true), []);
@@ -147,16 +167,20 @@ export function AppShell() {
   useHotkey('escape', 'Close this', ANYWHERE, closeAll, { whileTyping: true });
   useHotkey('mod+j', 'Light or dark theme', ANYWHERE, toggleTheme, { whileTyping: true });
   useHotkey('mod+shift+d', 'Dense or comfortable rows', ANYWHERE, toggleDensity, { whileTyping: true });
+  useHotkey('mod+b', 'Menu with names or icons only', ANYWHERE, toggleNav, { whileTyping: true });
 
   const initial = (session?.clinicName ?? 'Sivayaan').trim().charAt(0).toUpperCase();
 
   return (
-    <div className="shell">
+    <div className={navOpen ? 'shell nav-open' : 'shell'}>
       <aside className="shell-nav">
         {/* Which clinic this session belongs to. A person who works at two
             of them has two usernames and two sessions, and needs to be able
             to tell at a glance which one they are looking at. */}
-        <div className="shell-brand" title={session?.clinicName ?? 'Sivayaan HMS'}>{initial}</div>
+        <div className="shell-brand-row" title={session?.clinicName ?? 'Sivayaan HMS'}>
+          <div className="shell-brand">{initial}</div>
+          {navOpen && <div className="shell-clinic-name">{session?.clinicName ?? 'Sivayaan HMS'}</div>}
+        </div>
 
         <nav>
           {items.map((item, i) => {
@@ -183,6 +207,12 @@ export function AppShell() {
           <button type="button" onClick={onLogout} aria-label="Sign out">
             <IconSignOut />
             <span className="nav-label">Sign out</span>
+          </button>
+          <button type="button" className="nav-toggle" onClick={toggleNav}
+                  aria-label={navOpen ? 'Collapse menu' : 'Expand menu'} aria-expanded={navOpen}
+                  title={`${navOpen ? 'Collapse menu' : 'Expand menu'} (${describeCombo('mod+b')})`}>
+            <IconSidebar open={navOpen} />
+            {navOpen && <span className="nav-label">Collapse menu</span>}
           </button>
         </div>
       </aside>
