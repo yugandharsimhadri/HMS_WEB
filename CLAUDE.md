@@ -1,0 +1,137 @@
+# SivayaanHMS (HMS_WEB) — working notes for every developer and every Claude session
+
+Multi-tenant hospital management SaaS: OPD, Pharmacy, Appointments, Diagnostics, Pathology Lab,
+Pediatrics, Gynecology, Dentist, In-patients, Reports, Masters, Settings. Ported from the frozen
+desktop app `..\HMS_WPF` (the behaviour spec — read its viewmodel, never guess).
+
+Read next, only as needed:
+- `docs/HANDOFF.md` — architecture, conventions, how modules were ported.
+- `docs/CHANGELOG.md` — what changed, commit by commit, with the rules each change introduced.
+- `docs/PARITY_<MODULE>.md` — per-module behaviour checklists.
+- `docs/DATABASE_RELEASES.md` — how a release migrates the clinic's real database.
+- `dev/README.md` — the scripts below in detail.
+
+---
+
+## Scripts — use these, don't hand-roll the commands
+
+| Do | Run (PowerShell, from the repo root) |
+|---|---|
+| Run the API (http://localhost:5130, db `sivayaanhms_localdev`) | `.\dev\Start-DevApi.ps1` |
+| Run the frontend (http://localhost:5173) | `cd frontend; npm run dev` |
+| Backend tests (Release; can run while the dev API is up) | `.\dev\Run-Tests.ps1` or `-Filter "FullyQualifiedName~Dental"` |
+| Frontend gate (tsc + oxlint at 0 warnings) | `.\dev\Check-Frontend.ps1` |
+| Commit + push, with secret scan | `.\dev\Commit-Push.ps1 -Paths backend,frontend/src,docs -MessageFile msg.txt` |
+| Release packages (API zip, frontend zip, migration SQL) | `.\dev\Build-Package.ps1` (or `-FrontendOnly`) |
+| Add a migration | `cd backend; dotnet ef migrations add <Name> --project src/SivayaanHMS.Data` |
+
+- The local PostgreSQL login comes from `backend/src/SivayaanHMS.Api/appsettings.Local.json`
+  (Database section) or `dev/dev.local.ps1` — both git-ignored. See `dev/dev.local.example.ps1`.
+- **Stop the dev API before a Debug build** of the backend (it locks the DLLs). `dotnet ef
+  migrations add` builds Debug, so stop the API first, then restart it — it migrates
+  `sivayaanhms_localdev` on startup.
+- `dotnet ef` uses `--project src/SivayaanHMS.Data` only (it has a design-time factory; the API
+  project has no EF Design package).
+
+## Definition of done for any change
+
+1. `.\dev\Run-Tests.ps1` all pass (≈360 tests, ~4 min) — add tests for new rules.
+2. `.\dev\Check-Frontend.ps1` passes (tsc clean, oxlint **0** warnings).
+3. Checked in the browser against the dev API + `npm run dev`.
+4. **Docs updated in the same commit** — see "Keep the docs current".
+5. Commit only your own files via `dev\Commit-Push.ps1`; end Claude-made commits with the
+   `Co-Authored-By:` trailer.
+6. If the change adds a migration, the next package's `VERSION.txt` says DATABASE CHANGE
+   (Build-Package does this) and the clinic migrates **before** starting the new API.
+
+## Keep the docs current (every change, not "later")
+
+- `docs/CHANGELOG.md` — add an entry at the top: commit subject, what users see, new rules /
+  money rules, new endpoints, new migrations, files that matter.
+- `CLAUDE.md` (this file) — when a convention, script, gotcha or module rule changes.
+- The module's `docs/PARITY_*.md` — when behaviour diverges from or extends the desktop.
+- `docs/USER_GUIDE.md` — when what a clinic user does changes.
+
+---
+
+## Never
+
+- **Never commit secrets**: `appsettings.Local.json`, `appsettings.Production.json`,
+  `deploy/docker/.env`, `dev/dev.local.ps1`, `*.jwtkey` are git-ignored — keep it that way.
+  `Commit-Push.ps1` refuses them and anything matching your local `$SecretPatterns`.
+  Don't paste passwords, JWT keys or tokens into chat, docs, tests or commit messages.
+- **Never point local dev or tests at a clinic's real database** (e.g. `sivayaanhms`). Local is
+  `sivayaanhms_localdev`; tests make their own throwaway databases.
+- **Never migrate production from the app.** Migrating is a release step (DATABASE_RELEASES.md),
+  done by the clinic's admin with a backup first. SQL scripts must be BOM-free.
+- Never bind an EF entity from a request body — DTO of the editable fields only.
+- Never filter by TenantId yourself — the global query filter does it (TenancyIsolationTests).
+- Never `.toISOString()` a booking/date sent to the API — dates are naive clinic-local.
+- Never hard-code a colour in CSS/TSX — use the `--c-*` tokens in `frontend/src/index.css`
+  (`--c-ok/-weak`, `--c-warn/-weak`, `--c-crit/-weak`, `--c-info/-weak`, `--c-accent*`,
+  `--c-text`, `--c-line`, `--c-surface`, `--c-canvas`). Dark mode depends on it.
+
+---
+
+## Backend conventions
+
+- Layout: `SivayaanHMS.Core` (entities `Entities.cs`, enums `Enums.cs`) · `SivayaanHMS.Data`
+  (one `*Service` per module, `AppDbContext`, migrations) · `SivayaanHMS.Printing` (QuestPDF
+  documents, `ReportTable.cs` for every report) · `SivayaanHMS.Api` (controllers, `Program.cs`
+  registers services) · `tests/SivayaanHMS.Tests` (xUnit, real PostgreSQL).
+- `BaseEntity`: Id, TenantId, concurrency token, `IsDeleted` (soft delete; global filter hides it).
+- Services take `IDbContextFactory<AppDbContext>` and `IClock` (use `clock.Now`, never
+  `DateTime.Now`). Rule violations throw `InvalidOperationException("plain sentence")`;
+  controllers turn that into `400` with the message, which the screen shows as-is.
+- Money-changing operations run in a transaction.
+- Enums are the API contract — check `Enums.cs` before writing TypeScript unions.
+- Print = server-side PDF returned inline; the frontend fetches it as a blob (`openPdf`).
+- Reports: add a `ReportKind` + title/file stem/range flag in `ReportTable.cs`, a builder in
+  `ReportsController`, the kind in `frontend/src/api/types.ts`, a tab in `ReportsPage.tsx`.
+
+### Cancellations — reason + audit log (mandatory for anything new)
+
+Every cancellation requires a reason and writes an `AuditEntry` (table `AuditLog`):
+```csharp
+var why = AuditLog.RequireReason(reason, "the case is being cancelled"); // throws "Say why ..."
+AuditLog.Cancelled(db, clock.Now, by, "Dentist", "Case cancelled", id, reference,
+                   patientId, patientName, amountTakenOff, why);
+```
+`by` = `User.Identity?.Name`, passed from the controller. Covered today: appointments, OPD tokens,
+IP admissions, IP bills, dental cases, dental procedures taken off, dental lab tests, dental lab
+work. Viewed in Reports → Cancellations (`AuditService.GetAsync`). Log the amount that actually
+came off — when child items are cancelled first (e.g. a case's lab tests), log them separately and
+log the parent after, so nothing is counted twice. Screens use `shell/ReasonDialog.tsx`.
+
+### Dental ↔ Pathology lab (money rule)
+
+A lab order made from the Dentist screen has `LabOrder.DentalCaseId`; its charge is a
+`DentalCaseReplacement` line on the case (`DentalChargeLineId`), paid on the dental bill. So these
+orders are **excluded** from Collections takings and dashboard activity (counted once, on the
+case), the lab counter cannot edit them, and the receipt says "CHARGED TO DENTAL CASE". Results are
+shown to the dentist only once Verified/Completed. Tests can be cancelled only while `Ordered`
+(before sampling); cancelling a case cancels its unsampled tests; started tests stay charged.
+
+---
+
+## Frontend conventions
+
+- React 19 + TypeScript + Vite. `src/pages/*Page.tsx` per screen; module folders (`dental/`,
+  `opd/`, `pharmacy/`, `inpatient/`, `masters/`, ...); shared pieces in `src/shell/`; API types in
+  `src/api/types.ts`; calls via `api.get/post` from `src/api/client.ts` (throws `ApiError` with
+  the server's message).
+- Load screen data with `useLoad(loader)` (`shell/useLoad.ts`) — a `useEffect` that sets state
+  fails lint (`react/set-state-in-effect`). Memoise loaders with `useCallback`.
+- Modals: `overlay` / `overlay-card` / `overlay-head` / `overlay-body` / `overlay-actions` markup
+  with `useModalBehaviour(onClose)` (Esc, focus). Confirmations of cancels use `ReasonDialog`.
+- Forms: `settings-row` with a caption `<label>` then the control; `hint` for help text.
+- Only-export-components rule: a `.tsx` exports components only; helpers go in a `.ts`.
+- Settings flags: `useGeneralSettings()` (e.g. `pathologyLabEnabled` gates the dental Lab tests tab).
+
+## Editing gotchas
+
+- Many files are CRLF; `index.css` and `Program.cs` are LF. Keep each file's line endings.
+- Scripted edits: when replacing text that contains `\n` inside a C#/TS string, a JS template
+  literal eats the backslash — use a plain editor/Edit for those lines.
+- After `dotnet ef migrations add`, build before `dotnet run --no-build`, or the API dies with
+  `PendingModelChangesWarning`.

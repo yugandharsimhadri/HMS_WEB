@@ -420,6 +420,37 @@ top → **Uninstall Sivayaan HMS**. The app needs the internet: without it you
 see a *You're offline* page with **Try again**, never an old copy of a bill or a
 queue.
 
+## V. Order lab tests from the Dentist screen
+
+Needs **Pathology Lab** switched on (Settings → Features) and an open dental case.
+
+1. **Dentist**, search the patient, then the **Lab tests** tab → **Order tests**
+   (or **Order tests** on the medical alerts strip).
+2. Choose the **case** to bill on and **Requested by**.
+3. **Add a test** — each one becomes a row — or **Or a panel** for a package set
+   up in Masters (charged at the package price). **Remove** takes a row off.
+4. Add a **note for the lab** if needed, then **Send to lab**.
+
+The charge goes on the dental case and is paid on the dental bill — never at the
+lab counter. The lab sees the order under **Requested by doctors**, collects the
+sample, enters and verifies results. Results appear on the Dentist's **Lab
+tests** tab once verified, with values out of range in red; the tab shows how
+many are new. Tests can be cancelled only until the sample is collected.
+
+## W. Cancel something — and see every cancellation
+
+Every cancel — an appointment, an OPD token, an admission, an IP bill, a dental
+case, a procedure taken off a case, dental lab tests, dental lab work — asks
+**why**. The box is required; nothing is cancelled without a reason.
+
+- Cancelling a dental case that has lab tests ordered lists them: tests not yet
+  sampled are cancelled with the case (their charge comes off); tests the lab has
+  started stay on the case. Taking one procedure off lets you choose whether to
+  cancel the unsampled tests too.
+- **Reports → Cancellations**, pick the dates: every cancellation with when,
+  which screen, what, the patient, the amount taken off, the reason and who did
+  it. Export to Excel or PDF like any report.
+
 ---
 
 # 1. The window

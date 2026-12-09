@@ -1,0 +1,164 @@
+# Changelog
+
+Newest first. One entry per commit (or per release-worthy change): what users see, the rules it
+introduced, endpoints, migrations, and the files to start from. **Add an entry with every change**
+(see CLAUDE.md "Keep the docs current"). Older history: `git log` — commit messages are detailed.
+
+Migrations are listed because every one of them must be applied to the clinic's database **before**
+the new API starts (`dev\Build-Package.ps1` writes `apply-pending-migrations.sql` and flags it in
+VERSION.txt; `docs/DATABASE_RELEASES.md`).
+
+---
+
+## Unreleased
+
+### Developer scripts and shared notes
+- `dev\` scripts replace hand-typed commands: `Start-DevApi`, `Run-Tests`, `Check-Frontend`,
+  `Commit-Push` (with secret scan), `Build-Package` (writes VERSION.txt with the commits and new
+  migrations since the last package). See `dev/README.md`.
+- `CLAUDE.md` at the root: conventions, rules, scripts, definition of done. Loaded automatically
+  by Claude Code for anyone working in this repo.
+- This changelog.
+
+---
+
+## eb75a1d — 2026-12-09 — Dental lab tests through Pathology; every cancellation needs a reason and is audited
+
+**Migrations: `20261209093745_DentalLabTests`, `20261209101752_CancellationAudit`.**
+
+### Lab tests ordered from the Dentist screen (needs Pathology Lab switched on)
+- Dentist → **Lab tests** tab (count of new results on the tab). "Order tests": choose the open
+  case to bill on and the requesting doctor, add tests as **rows** (Add a test / Or a panel —
+  panels are lab packages from Masters with their package price), note for the lab, Send to lab.
+- The charge is a line on the **dental case** ("Lab tests LAB00003: …"), paid on the dental bill.
+  The order is a normal `LabOrder` with `DentalCaseId`, `DentalChargeLineId`,
+  `RequestedByDoctorId`, `ResultsSeenOn`.
+- Pathology Lab screen: **"Requested by doctors"** card (orders with a requesting doctor still
+  Ordered / SampleCollected / ResultEntered); the lab collects, enters and verifies as usual.
+  Orders on a dental case show "On dental case" and **cannot be edited at the lab counter**.
+- Results reach the dentist **only once Verified/Completed**; earlier the list shows status only.
+  Out-of-range values in red; Print uses `/api/print/lab-report/{id}`. Opening the tab marks
+  results seen.
+- Medical alerts strip: "Recent lab:" — flagged key values from the last 90 days (INR, sugar,
+  Hb, platelets, clotting first), and reminders: diabetic with no sugar test in 30 days; on blood
+  thinners / bleeding disorder with no INR/clotting test in 7 days (`dental/labTests.ts`).
+- Money rule: these orders are **excluded from Collections takings and dashboard activity**
+  (the money is counted once, on the dental case). The lab receipt says "CHARGED TO DENTAL CASE".
+- Cancel lab tests: only while **Ordered** (before sampling); the charge line comes off the case;
+  the case must be open.
+- Dental case sheet PDF prints a "Lab tests" table (verified results with flag and range).
+- New report: Reports → Dental → **Lab tests by doctor** (`ReportKind.DentalLabTests`).
+- The "Dental lab work" tab (crowns etc. sent to outside labs) is unchanged, renamed from "Lab".
+
+### Cancelling a case / taking a procedure off with tests ordered
+- `CancelWithTestsDialog` warns and lists the orders. Cancelling a **case** always cancels its
+  unsampled tests (a cancelled case takes no payments); taking a **procedure** off offers a
+  checkbox (off by default). Tests already sampled stay, with their charge, and the dialog says so.
+- `/api/dentist/cases/{id}/status` returns `{ labTestsCancelled }`.
+
+### Every cancellation needs a reason, and is audited
+- Required reason (server refuses blank: "Say why …") and an `AuditEntry` for: appointments,
+  OPD tokens, IP admissions, IP bills, dental cases, procedures taken off a case, dental lab
+  tests, dental lab work.
+- `AuditEntry` (table `AuditLog`): At, By (signed-in user), Module, Action, RecordId, Reference,
+  PatientId, PatientName, Amount (taken off), Reason. `Data/AuditLog.cs` has `RequireReason`,
+  `Cancelled(...)` and `AuditService.GetAsync(from, to)`.
+- Dental case keeps `CancelReason` + `CancelledOn` (shown on the case; cleared on reopen — the
+  log keeps it). `LabOrder.CancelReason`.
+- When a case is cancelled its tests are cancelled **first**, each with its own entry, and the
+  case is logged with what is left — nothing counted twice.
+- **Reports → Cancellations**: When, Screen, What, Reference, Patient, Amount, Reason, By; totals
+  count, amount taken off, count per user; Excel/PDF.
+- Screens: `shell/ReasonDialog.tsx` (shared; required reason box) used by the OPD queue, dental
+  lab tests, dental lab work; `dental/CancelWithTests.tsx` builds on it.
+
+### API
+- `GET  /api/dentist/patients/{patientId}/lab-tests` · `POST /api/dentist/lab-tests`
+  `{patientId, caseId, doctorId?, reportIds[], packageId?, remarks}` ·
+  `POST /api/dentist/patients/{patientId}/lab-tests/seen` ·
+  `POST /api/dentist/lab-tests/{id}/cancel {reason}`
+- `POST /api/dentist/cases/{id}/status {status, reason?}` (reason required for Cancelled)
+- `POST /api/dentist/cases/{id}/procedures/{lineId}/remove {reason, cancelLabTests}` (body, was query)
+- `POST /api/dentist/lab-work/{id}/status {status, reason?}`
+- `POST /api/visits/{id}/status {status, reason?}` (reason required for Cancelled)
+- `GET  /api/lab/orders/requested`
+- Reports: `DentalLabTests`, `Cancellations` kinds.
+
+### Files to start from
+`Data/DentalRecordsService.cs` (OrderLabTestsAsync, CancelLabTestsAsync, GetLabTestsAsync),
+`Data/DentistService.cs` (UpdateCaseStatusAsync, RemoveCaseProcedureAsync,
+CancelPendingLabTestsAsync), `Data/AuditLog.cs`, `frontend/src/dental/LabTestsTab.tsx`,
+`dental/CancelWithTests.tsx`, `shell/ReasonDialog.tsx`, `pages/PathologyLabPage.tsx`.
+Tests: `DentalRecordsTests` (lab tests, cancels, audit, "Nothing_is_cancelled_without_a_reason").
+
+---
+
+## ebfa76f — 2026-12-09 — Collapsible side menu with names; tooth chart drawn as teeth
+- Side menu shows names beside icons or collapses to icons (toggle at its foot or Ctrl+B; kept
+  per computer; wide screens open, tablets collapsed).
+- Tooth chart draws each tooth by type with the condition drawn on it (decay, filling, root
+  canal, crown, implant, missing, fracture, to extract, watch) — chart, legend, tooth dialog and
+  teeth picker share the drawings. No database change.
+
+## 78c898f — 2026-12-08 — Dentist: several procedures per case, tooth chart, plans, lab work, X-rays; tokens per doctor
+**Migrations: `DentalRecords`, `CaseProceduresDoctorTokens`.**
+- A case holds several procedures (each with teeth and amount, plus "Others" with a custom
+  amount), editable while open. Next sitting books a Dentist appointment.
+- Tooth chart (FDI), medical alerts, treatment plans with printed estimate, dental lab work
+  tracking, X-ray upload/view with optional charge. Dental reports: dues, sittings due, takings,
+  lab work pending.
+- A patient with an open dental case checks in as a dental sitting with no fee.
+- Token numbers per doctor per day (`DRVL-1`); prefix on the doctor, from initials when empty.
+- Patient search keeps the typed text; only a full phone/patient no. picks on its own.
+
+## b9b5b86 — 2026-12-08 — Pharmacy counter: clear MRP, bill lines edited in a popup, prescription loads on choosing the patient
+- MRP shown per pack and per unit; bill rows open `BillLineDialog` (qty −/+, Give full N,
+  Update/Remove; Delete with 6-second Undo). Prescription lines show "6 prescribed · 4 taken".
+
+## 09d52d0 — 2026-12-08 — Bill saved popup on every bill; counter search picks from a list; one row of Clear/Cancel/Close
+- "Bill saved" popup (Pharmacy, Diagnostics, Lab, Pediatrics) with Print/New bill/WhatsApp.
+- Medicine search list with full details; Clear/Cancel/Close on one row across dialogs.
+
+## 2a63665 — 2026-12-08 — One consultation per doctor, batch prices before the bill, Clear and Cancel everywhere
+**Migration: `ReminderSkip`.**
+- A doctor can have only one visit In consultation (enforced in `OpdService`); "Back to waiting".
+- Add to bill asks for the batch only when the shelf holds the medicine at more than one price.
+- Shared Clear/Cancel component (`shell/ClearAndCancel.tsx`) on 19 dialogs and the main screens.
+- Vaccination reminders start from the patient's registration date; overdue doses can be skipped.
+
+## 9b313d6 / 90228e4 — 2026-12-07 — Lint gate to zero; `useLoad`
+- Every screen loads through `shell/useLoad.ts`; `lint:ci` is `--max-warnings 0`.
+- Hooks/contexts split out so Vite hot-reloads (`auth/AuthContext.ts`, `settings/SettingsContext.ts`).
+
+## 5e7c76b — 2026-12-07 — Tests read the developer's DB login from appsettings.Local.json
+- `TestDb.cs`: `SIVAYAANHMS_TEST_PG`, else the API's `appsettings.Local.json` Database section.
+
+## 6a3e4b9 / a57d9b0 — 2026-12-07 — Pharmacy price/batch choice; near-duplicate medicines
+**Migration: `MedicineNearKey`.**
+- Price on every suggestion, "2 prices" marker, F10 batch chooser. `Product.NearKey` (not unique)
+  drives a "resembles an existing medicine" question; Medicines → Possible duplicates + merge.
+
+## 274b9c8 — 2026-12-06 — Collections cards by payment mode across all modules
+- `GET /api/reports/collections/summary`; cards Total/Cash/UPI/Card(/Insurance).
+
+## 13bb20a — 2026-12-06 — Installable web app (manifest, icons, offline-only service worker)
+
+## e5bf16a — 2026-12-06 — Pharmacy counter patient box (today's OPD, phone search, walk-ins)
+- `GET /api/pharmacy/counter-visits`.
+
+## 565ac42 / dafdae0 — 2026-12-06 — Reminders menu; hms_* WhatsApp templates
+No database change.
+- One row per patient; follow-ups only from the doctor's date; vaccines by DOB and schedule.
+
+## 9bb1a9d — 2026-12-05 — Entry screens redesign; one field layout; dialog keyboard fix
+
+## 15d31f3 — 2026-12-05 — Concessions on every bill; type scale; case notes printed
+**Migrations: `Concessions`, `CaseNotes`.**
+- Concession in rupees with required reason on every bill type; limits per bill type in
+  Settings (`ConcessionRules`); Reports → Concessions.
+
+## d29aa80 — 2026-12-05 — Reference-lab style lab report; separate lab receipt
+- `GET /api/print/lab-receipt/{id}`; signatory in Settings → Clinic.
+
+Earlier: Gynecology, doctor specialities, health packages, WhatsApp, in-patients, OPD validity —
+see `git log` and the PARITY docs.

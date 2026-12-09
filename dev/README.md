@@ -1,0 +1,40 @@
+# dev\ — the developer scripts
+
+One script per routine job, so nobody (person or Claude session) rebuilds the commands by hand.
+All are PowerShell, run from the repo root, and find the repo from their own location.
+
+| Script | What it does |
+|---|---|
+| `Start-DevApi.ps1` | Creates `sivayaanhms_localdev` if missing, runs the API on http://localhost:5130 in Development, migrating on startup. Keeps a JWT key in `dev\devapi.jwtkey` so restarts don't sign you out. CORS allows http://localhost:5173. |
+| `Run-Tests.ps1 [-Filter ...] [-SamplePdfs dir]` | `dotnet test` in **Release** (no clash with the running Debug API), printing only the summary and failures. `-SamplePdfs` makes document tests save their PDFs for a visual check. Exit code = test result. |
+| `Check-Frontend.ps1` | `tsc -b` then `oxlint` at 0 warnings. Stops on the first failure. |
+| `Commit-Push.ps1 -Paths ... -MessageFile f` | Stages only the named paths (or `-All`), refuses secret files and secret patterns, commits, pushes (`-NoPush` to skip). |
+| `Build-Package.ps1 [-FrontendOnly] [-Since commit] [-Suffix plus]` | Needs a clean tree. Builds `backend\artifacts\SivayaanHMS-IIS-<date>-<commit>.zip` (API + Migrate-Database.ps1 + template + VERSION.txt + idempotent BOM-free `apply-pending-migrations.sql`) and `SivayaanHMS-Frontend-<date>-<commit>.zip`. VERSION.txt lists the commits and **new migrations** since the last package (`backend\artifacts\last-build.txt`). Carries the server's `appsettings.Production.json` over from the newest earlier IIS zip. |
+
+## First-time setup on a new machine
+
+1. PostgreSQL 16+ running locally; a role that may create databases.
+2. Either put that login in `backend\src\SivayaanHMS.Api\appsettings.Local.json`:
+   ```json
+   { "Database": { "Host": "localhost", "Username": "me", "Password": "..." } }
+   ```
+   or copy `dev\dev.local.example.ps1` to `dev\dev.local.ps1` and fill it in. Both are git-ignored.
+   Optionally list fragments of real production secrets in `$SecretPatterns` there, so
+   `Commit-Push.ps1` refuses any commit containing them.
+3. `cd frontend; npm install`
+4. `dotnet tool install --global dotnet-ef` (for migrations and packages).
+5. `.\dev\Start-DevApi.ps1`, then `cd frontend; npm run dev`, open http://localhost:5173 and
+   register a clinic at `/register`.
+
+## Typical loop
+
+```powershell
+.\dev\Start-DevApi.ps1            # terminal 1 (stop it before a Debug build / ef migrations add)
+cd frontend; npm run dev          # terminal 2
+# ... change code, check in the browser ...
+.\dev\Run-Tests.ps1
+.\dev\Check-Frontend.ps1
+# update docs\CHANGELOG.md (+ CLAUDE.md / PARITY / USER_GUIDE if affected)
+.\dev\Commit-Push.ps1 -Paths backend,frontend/src,docs,CLAUDE.md -MessageFile msg.txt
+.\dev\Build-Package.ps1           # when a release is wanted
+```

@@ -1,5 +1,9 @@
 # Handoff — continuing the HMS_WPF → SivayaanHMS (web SaaS) port
 
+> **Day-to-day work starts at `CLAUDE.md`** (rules, scripts, definition of done) and
+> `docs/CHANGELOG.md` (what changed recently). Run, test, commit and package with the
+> scripts in `dev/` (`dev/README.md`). This file is the background on the port.
+
 Read this file, then `docs/PARITY_OPD_PHARMACY.md`. That is enough to start.
 **Do not read the whole repo** — it is large and most of it you will never
 touch. Everything below tells you which specific file to open when you need
@@ -222,6 +226,17 @@ medicine) which stay as confirms; `Environment.UserName` → the signed-in user.
 ---
 
 ## Running it
+
+Use the scripts in `dev/` (see `dev/README.md`):
+
+```powershell
+.\dev\Start-DevApi.ps1      # API on :5130 against sivayaanhms_localdev
+cd frontend; npm run dev    # :5173
+.\dev\Run-Tests.ps1         # tests (Release)
+.\dev\Check-Frontend.ps1    # tsc + oxlint at 0 warnings
+```
+
+By hand, if you must:
 
 ```bash
 # backend  (http://localhost:5130)

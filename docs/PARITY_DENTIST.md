@@ -212,3 +212,19 @@ The comparison used:
 ```
 git show origin/Dentist_Pathology:src/Pharma.App/Views/DentistView.xaml
 ```
+
+---
+
+## Beyond the desktop (web only)
+
+Added after parity, on the clinic's request — not in HMS_WPF. Details in `docs/CHANGELOG.md`.
+
+- **Lab tests through Pathology** (eb75a1d): orders from the dental case, charged on the dental
+  bill (`LabOrder.DentalCaseId` + a `DentalCaseReplacement` line), results visible after
+  verification, recent flagged values and missing-test reminders on the medical alerts strip.
+  Excluded from Collections takings so money is counted once.
+- **Cancellation reasons + audit** (eb75a1d): cancelling a case, taking a procedure off, cancelling
+  lab tests or dental lab work requires a reason and writes `AuditLog`. Cancelling a case cancels
+  its unsampled lab tests; a procedure removal offers to.
+- Several procedures per case, tooth chart, treatment plans, lab work, X-rays (78c898f); tooth
+  drawings (ebfa76f).

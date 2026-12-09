@@ -39,3 +39,7 @@ backend/artifacts/
 
 # Docker: the filled-in environment file carries the three secrets.
 deploy/docker/.env
+
+## Developer scripts (dev\): this machine's login and keys
+dev/dev.local.ps1
+dev/*.jwtkey

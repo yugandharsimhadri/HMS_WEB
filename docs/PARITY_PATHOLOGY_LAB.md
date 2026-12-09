@@ -200,3 +200,13 @@ The comparison used:
 ```
 git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
 ```
+
+---
+
+## Beyond the desktop (web only)
+
+- **Requested by doctors** card (eb75a1d): orders placed from the Dentist screen
+  (`RequestedByDoctorId` set) waiting for sample, results or verification. Orders on a dental case
+  (`DentalCaseId`) are read-only at the lab counter, are paid on the dental bill, and are excluded
+  from Collections takings and dashboard activity. Receipt reads "CHARGED TO DENTAL CASE".
+- `GET /api/lab/orders/requested`.
