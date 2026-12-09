@@ -58,7 +58,13 @@ public enum ReportKind
     DentalTakings,
 
     /// <summary>Work out at a dental lab or waiting to be fitted, as of now.</summary>
-    DentalLabPending
+    DentalLabPending,
+
+    /// <summary>Pathology tests doctors ordered from their own screens in a date range, by doctor.</summary>
+    DentalLabTests,
+
+    /// <summary>The cancellation audit log: every cancel in a date range, who did it and why.</summary>
+    Cancellations
 }
 
 /// <summary>Display name and file-naming rules shared by the PDF and Excel
@@ -86,6 +92,8 @@ public static class ReportNaming
         ReportKind.DentalSittingsDue => "Dental Sittings Due",
         ReportKind.DentalTakings => "Dental Takings",
         ReportKind.DentalLabPending => "Dental Lab Work Pending",
+        ReportKind.DentalLabTests => "Lab Tests Ordered by Doctors",
+        ReportKind.Cancellations => "Cancellations (audit log)",
         _ => "Report"
     };
 
@@ -95,7 +103,7 @@ public static class ReportNaming
         => kind is ReportKind.DayBook or ReportKind.GstSummary or ReportKind.OpdRegister or ReportKind.ScheduleH1
             or ReportKind.Collections or ReportKind.OpdByDoctor or ReportKind.Concessions
             or ReportKind.IpRegister or ReportKind.IpBills or ReportKind.BedOccupancy
-            or ReportKind.DentalSittingsDue or ReportKind.DentalTakings;
+            or ReportKind.DentalSittingsDue or ReportKind.DentalTakings or ReportKind.DentalLabTests or ReportKind.Cancellations;
 
     /// <summary>A report of how things stand now rather than of a period.</summary>
     public static bool IsSnapshot(ReportKind kind)
@@ -138,6 +146,8 @@ public static class ReportNaming
             ReportKind.DentalSittingsDue => "DentalSittingsDue",
             ReportKind.DentalTakings => "DentalTakings",
             ReportKind.DentalLabPending => "DentalLabPending",
+            ReportKind.DentalLabTests => "LabTestsByDoctor",
+            ReportKind.Cancellations => "Cancellations",
             _ => "Report"
         };
 

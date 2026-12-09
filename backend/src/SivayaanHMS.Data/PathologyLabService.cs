@@ -360,6 +360,8 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         {
             if (existing.Status is LabOrderStatus.Verified or LabOrderStatus.Completed)
                 throw new InvalidOperationException($"This order is {existing.Status} and can no longer be edited.");
+            if (existing.DentalCaseId is not null)
+                throw new InvalidOperationException("This order was placed from the Dentist screen and is billed on the dental case. The dentist changes or cancels it there.");
             await IpLink.EnsureOpenAsync(db, existing.AdmissionId);
 
             entity = existing;
@@ -479,6 +481,21 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .AsSplitQuery().Include(o => o.Reports).ThenInclude(r => r.Results)
             .Where(o => o.OrderDate >= from.Date && o.OrderDate < toExclusive)
             .OrderByDescending(o => o.OrderDate)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Tests doctors have asked for from their own screens that the lab has not finished:
+    /// the lab's worklist, oldest first so nobody waits longest.
+    /// </summary>
+    public async Task<List<LabOrder>> GetRequestedOrdersAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.LabOrders.AsNoTracking()
+            .Include(o => o.Reports)
+            .Where(o => o.RequestedByDoctorId != null
+                && (o.Status == LabOrderStatus.Ordered || o.Status == LabOrderStatus.SampleCollected || o.Status == LabOrderStatus.ResultEntered))
+            .OrderBy(o => o.OrderDate)
             .ToListAsync();
     }
 

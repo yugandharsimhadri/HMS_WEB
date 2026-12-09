@@ -135,7 +135,7 @@ public sealed class HealthPackageTests : IAsyncLifetime
         }, [new DiagnosticBillLine { TestId = _lipid, TestName = "Lipid profile", Price = 800m }]));
 
         // Cancelling that visit gives the consultation back.
-        await _opd.SetStatusAsync(visit.Id, VisitStatus.Cancelled);
+        await _opd.SetStatusAsync(visit.Id, VisitStatus.Cancelled, "Patient left");
         Assert.Equal(bill.Id, (await _opd.FindPackageCoverAsync(_patient, _doctor, DateTime.Today))!.Id);
     }
 

@@ -11,7 +11,10 @@ namespace SivayaanHMS.Printing;
 /// </summary>
 public static class DentalCaseSheetDocument
 {
-    public static byte[] Generate(DentalCase c, Patient? patient, string? doctorName, ClinicProfile clinic, DocumentTheme theme)
+    /// <param name="labOrders">Pathology tests ordered on this case. Results print only once
+    /// the lab has verified them; until then the test shows where it has got to.</param>
+    public static byte[] Generate(DentalCase c, Patient? patient, string? doctorName, ClinicProfile clinic, DocumentTheme theme,
+        IReadOnlyList<LabOrder>? labOrders = null)
     {
         var doc = new FlowDoc();
         AddClinicHeader(doc, clinic, theme, "DENTAL CASE SHEET");
@@ -83,6 +86,34 @@ public static class DentalCaseSheetDocument
             doc.Add(table);
         }
 
+        var tests = (labOrders ?? []).Where(o => !o.IsDeleted).OrderBy(o => o.OrderDate).ToList();
+        if (tests.Count > 0)
+        {
+            doc.Add(Text("Lab tests", 10, Weight.Bold, topMargin: 6, role: SizeRole.Body));
+            var table = NewTable(1, 2.2, 1.4, 1.6);
+            table.Rows.Add(Row(true, "DATE", "TEST", "RESULT", "RANGE"));
+            foreach (var o in tests)
+            {
+                var verified = o.Status is LabOrderStatus.Verified or LabOrderStatus.Completed;
+                foreach (var r in o.Reports.Where(r => !r.IsDeleted))
+                {
+                    var results = verified ? r.Results.Where(x => !x.IsDeleted).ToList() : [];
+                    if (results.Count == 0)
+                    {
+                        table.Rows.Add(Row(false, $"{o.OrderDate:dd/MM/yyyy}", r.ReportName,
+                            verified ? "-" : StatusText(o.Status), ""));
+                        continue;
+                    }
+                    foreach (var x in results)
+                        table.Rows.Add(Row(false, $"{o.OrderDate:dd/MM/yyyy}",
+                            results.Count == 1 && x.AnalyteName == r.ReportName ? r.ReportName : $"{r.ReportName}: {x.AnalyteName}",
+                            $"{x.ResultValue} {x.Units}".Trim() + (x.Flag == LabResultFlag.Normal ? "" : $" ({x.Flag})"),
+                            string.IsNullOrWhiteSpace(x.ReferenceRangeDisplay) ? "-" : x.ReferenceRangeDisplay));
+                }
+            }
+            doc.Add(table);
+        }
+
         doc.Add(Rule());
         var totals = NewTable(3, 0.2, 1.2);
         totals.Rows.Add(TotalRow("Case cost", c.GrossCost.ToString("0.00")));
@@ -101,4 +132,12 @@ public static class DentalCaseSheetDocument
 
         return doc.ToPdf(theme);
     }
+
+    private static string StatusText(LabOrderStatus s) => s switch
+    {
+        LabOrderStatus.Ordered => "Awaiting sample",
+        LabOrderStatus.SampleCollected => "Sample collected",
+        LabOrderStatus.ResultEntered => "Being checked",
+        _ => s.ToString(),
+    };
 }

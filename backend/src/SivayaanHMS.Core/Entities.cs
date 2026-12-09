@@ -1337,6 +1337,11 @@ public class DentalCase : BaseEntity
     public DateTime? CompletedOn { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>Why the case was cancelled, and when - cleared if it is reopened. Every
+    /// cancellation is also in the audit log, which keeps it after a reopen.</summary>
+    public string? CancelReason { get; set; }
+    public DateTime? CancelledOn { get; set; }
+
     /// <summary>The procedure or package price this case was opened
     /// against — snapshotted so a later master price change never moves
     /// the ground under an in-progress case, same discipline as every
@@ -1791,6 +1796,25 @@ public class LabOrder : BaseEntity
     /// counter. No money was taken for it here; it is settled with the IP bill.</summary>
     public Guid? AdmissionId { get; set; }
 
+    /// <summary>Set when a dentist ordered the tests from the Dentist screen. The charge is a
+    /// line on this dental case and is paid with the case, so no money was taken at the lab
+    /// counter for it - the same way <see cref="AdmissionId"/> puts it on the IP bill.</summary>
+    public Guid? DentalCaseId { get; set; }
+
+    /// <summary>The <see cref="DentalCaseReplacement"/> line the tests were charged as, so
+    /// cancelling the order takes the charge off the case again.</summary>
+    public Guid? DentalChargeLineId { get; set; }
+
+    /// <summary>The doctor who asked for the tests; their name is in <see cref="ReferredBy"/>.</summary>
+    public Guid? RequestedByDoctorId { get; set; }
+
+    /// <summary>When the doctor first saw the verified results, so the Dentist screen can
+    /// count results that have come back and not been looked at.</summary>
+    public DateTime? ResultsSeenOn { get; set; }
+
+    /// <summary>Why a dentist's order was cancelled (the order is then removed from the lists).</summary>
+    public string? CancelReason { get; set; }
+
     public ICollection<LabOrderReport> Reports { get; set; } = [];
 }
 
@@ -2091,4 +2115,28 @@ public class Tenant
     /// their clinic admin instead.
     /// </summary>
     public bool WhatsAppEnabled { get; set; }
+}
+/// <summary>
+/// One cancellation anywhere in the clinic - an appointment, an OPD token, an admission or IP
+/// bill, a dental case, a procedure taken off a case, lab tests, dental lab work - with who did
+/// it, when, what it was worth, and why. Written in the same save as the cancellation itself,
+/// and never edited or removed: it is the record that lets the owner see what was undone.
+/// </summary>
+public class AuditEntry : BaseEntity
+{
+    public DateTime At { get; set; }
+    /// <summary>The signed-in user who did it.</summary>
+    public string By { get; set; } = string.Empty;
+    /// <summary>The screen it was done from: "Dentist", "OPD", "In-patients"...</summary>
+    public string Module { get; set; } = string.Empty;
+    /// <summary>What happened, e.g. "Case cancelled", "Lab tests cancelled", "Procedure taken off".</summary>
+    public string Action { get; set; } = string.Empty;
+    public Guid RecordId { get; set; }
+    /// <summary>The number or name people know it by: LAB00002, token DRVL-3, "Root canal · 36".</summary>
+    public string Reference { get; set; } = string.Empty;
+    public Guid? PatientId { get; set; }
+    public string PatientName { get; set; } = string.Empty;
+    /// <summary>The money that came off a bill or case with it, if any.</summary>
+    public decimal Amount { get; set; }
+    public string Reason { get; set; } = string.Empty;
 }

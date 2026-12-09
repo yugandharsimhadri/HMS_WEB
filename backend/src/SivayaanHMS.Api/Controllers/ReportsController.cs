@@ -45,7 +45,8 @@ public class ReportsController(
     InpatientService inpatient,
     DentalRecordsService dental,
     SettingsService settings,
-    ConcessionLedger concessions) : ControllerBase
+    ConcessionLedger concessions,
+    AuditService audit) : ControllerBase
 {
     // ── The report itself ──────────────────────────────────────────────────
 
@@ -190,7 +191,7 @@ public class ReportsController(
             && !(await settings.GetGeneralAsync()).InpatientEnabled)
             return new ReportTable(kind, title, "The In-patients module is switched off.", [], [], []);
 
-        if (kind is ReportKind.DentalDues or ReportKind.DentalSittingsDue or ReportKind.DentalTakings or ReportKind.DentalLabPending
+        if (kind is ReportKind.DentalDues or ReportKind.DentalSittingsDue or ReportKind.DentalTakings or ReportKind.DentalLabPending or ReportKind.DentalLabTests
             && !(await settings.GetGeneralAsync()).DentistEnabled)
             return new ReportTable(kind, title, "The Dentist module is switched off.", [], [], []);
 
@@ -213,10 +214,12 @@ public class ReportsController(
             ReportKind.Collections => await CollectionsAsync(start, end, mode, title, label),
             ReportKind.OpdByDoctor => await OpdByDoctorAsync(start, end, title, label),
             ReportKind.Concessions => await ConcessionsAsync(start, end, title, label),
+            ReportKind.Cancellations => Cancellations(await audit.GetAsync(start, end), title, label),
             ReportKind.DentalDues => DentalDues(await dental.GetDuesAsync(), title, label),
             ReportKind.DentalSittingsDue => DentalSittingsDue(await dental.GetSittingsDueAsync(start, end), title, label),
             ReportKind.DentalTakings => DentalTakings(await dental.GetTakingsAsync(start, end), title, label),
             ReportKind.DentalLabPending => DentalLabPending(await dental.GetPendingLabWorkAsync(), title, label),
+            ReportKind.DentalLabTests => DentalLabTests(await dental.GetLabTestsOrderedAsync(start, end), title, label),
             _ => new ReportTable(kind, title, label, [], [], [])
         };
     }
@@ -515,6 +518,51 @@ public class ReportsController(
             ]));
     }
 
+    private static ReportTable Cancellations(List<AuditEntry> entries, string title, string label)
+    {
+        var rows = entries.Select(e => new ReportRow(
+            [e.At, e.Module, e.Action, e.Reference, e.PatientName, e.Amount, e.Reason, e.By],
+            Id: e.RecordId)).ToList();
+
+        return Triple(new ReportTable(ReportKind.Cancellations, title, label,
+            [
+                Typed("When", ReportFormat.DateTime), Typed("Screen", ReportFormat.Text), Typed("What", ReportFormat.Text),
+                Typed("Reference", ReportFormat.Text), Typed("Patient", ReportFormat.Text),
+                Typed("Amount", ReportFormat.Money, sum: true), Typed("Reason", ReportFormat.Text), Typed("By", ReportFormat.Text),
+            ],
+            rows,
+            [
+                Count("Cancellations", entries.Count),
+                new("Amount taken off", entries.Sum(e => e.Amount)),
+                .. entries.GroupBy(e => e.By).OrderBy(g => g.Key).Select(g => new ReportTotal($"By {g.Key}", g.Count(), ReportFormat.Integer)),
+            ]));
+    }
+
+    private static ReportTable DentalLabTests(List<LabOrder> orders, string title, string label)
+    {
+        static bool Ready(LabOrder o) => o.Status is LabOrderStatus.Verified or LabOrderStatus.Completed;
+        var rows = orders.Select(o => new ReportRow(
+            [o.OrderDate, o.OrderNo, o.ReferredBy ?? "", o.PatientName,
+             string.Join(", ", o.Reports.Where(r => !r.IsDeleted).Select(r => r.ReportName)),
+             Ready(o) ? "Ready" : o.Status == LabOrderStatus.Ordered ? "Sample due" : "At the lab", o.FinalAmount],
+            Id: o.Id)).ToList();
+
+        return Triple(new ReportTable(ReportKind.DentalLabTests, title, label,
+            [
+                Typed("Date", ReportFormat.Date), Typed("Order", ReportFormat.Text), Typed("Doctor", ReportFormat.Text),
+                Typed("Patient", ReportFormat.Text), Typed("Tests", ReportFormat.Text), Typed("Status", ReportFormat.Text),
+                Typed("Amount", ReportFormat.Money, sum: true),
+            ],
+            rows,
+            [
+                Count("Orders", orders.Count),
+                Count("Ready", orders.Count(Ready)),
+                new("Billed on dental cases", orders.Sum(o => o.FinalAmount)),
+                .. orders.GroupBy(o => o.ReferredBy ?? "-").OrderBy(g => g.Key)
+                    .Select(g => new ReportTotal(g.Key, g.Sum(o => o.FinalAmount))),
+            ]));
+    }
+
     private static ReportTable BedOccupancy(List<OccupancyRow> wards, string title, string label)
     {
         static decimal Percent(int used, int available) => available == 0 ? 0 : Math.Round(used * 100m / available, 1);
@@ -659,7 +707,8 @@ public class ReportsController(
                 b.BillDate, b.PaymentMode, "Procedures", b.BillNo,
                 b.PatientName, b.FinalAmount, b.TransactionNo, b.Id));
 
-        foreach (var o in (await lab.SearchOrdersAsync(from, to)).Where(o => o.AdmissionId is null))
+        // Tests a dentist ordered are paid with the dental case, so they come in as a Dentist payment.
+        foreach (var o in (await lab.SearchOrdersAsync(from, to)).Where(o => o.AdmissionId is null && o.DentalCaseId is null))
             taken.Add(new Collection(
                 o.OrderDate, o.PaymentMode, "Pathology Lab", o.OrderNo,
                 o.PatientName, o.FinalAmount, o.TransactionNo, o.Id));

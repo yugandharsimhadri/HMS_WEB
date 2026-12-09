@@ -28,7 +28,8 @@ public static class LabReceiptDocument
             ("Patient No", order.PatientNo),
             ("Referred By", string.IsNullOrWhiteSpace(order.ReferredBy) ? "-" : order.ReferredBy)));
         head.Rows.Add(IdentityRow(
-            ("Payment", order.AdmissionId is null
+            ("Payment", order.DentalCaseId is not null ? "Dental case bill"
+                : order.AdmissionId is null
                 ? order.PaymentMode + (string.IsNullOrWhiteSpace(order.TransactionNo) ? "" : $" ({order.TransactionNo})")
                 : "IP bill")));
         doc.Add(head);
@@ -60,7 +61,8 @@ public static class LabReceiptDocument
             totals.Rows.Add(TotalRow(ConcessionLabel(order.ConcessionReason), $"-{order.Concession:0.00}"));
         doc.Add(totals);
 
-        doc.Add(Text(order.AdmissionId is null ? $"AMOUNT PAID   ₹{order.FinalAmount:0.00}" : $"CHARGED TO IP BILL   ₹{order.FinalAmount:0.00}",
+        doc.Add(Text(order.DentalCaseId is not null ? $"CHARGED TO DENTAL CASE   ₹{order.FinalAmount:0.00}"
+                : order.AdmissionId is null ? $"AMOUNT PAID   ₹{order.FinalAmount:0.00}" : $"CHARGED TO IP BILL   ₹{order.FinalAmount:0.00}",
             13, Weight.Bold, align: Align.Right, topMargin: 1, role: SizeRole.Totals));
         doc.Add(Text(AmountInWords.Convert(order.FinalAmount), 8, brush: Muted, align: Align.Right, topMargin: 3, role: SizeRole.Contact));
 

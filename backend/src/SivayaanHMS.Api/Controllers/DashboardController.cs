@@ -222,7 +222,8 @@ public class DashboardController(
             .Select(p => new DashboardActivityRow(
                 p.PaidOn, p.ReceiptNo, p.DentalCase.PatientName, "Dentist", p.Amount)));
 
-        rows.AddRange(todaysLabOrders
+        // Tests a dentist ordered are paid with the case, and show as its Dentist payment.
+        rows.AddRange(todaysLabOrders.Where(o => o.DentalCaseId is null)
             .Select(o => new DashboardActivityRow(
                 o.OrderDate, o.OrderNo, o.PatientName, "Pathology Lab", o.FinalAmount)));
 

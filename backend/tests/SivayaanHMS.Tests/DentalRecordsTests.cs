@@ -76,12 +76,12 @@ public sealed class DentalRecordsTests : IAsyncLifetime
         Assert.Equal(13000m, repriced.BaseCost);
         Assert.Equal("36, 37", repriced.ToothNumber);
 
-        var removed = await dentist.RemoveCaseProcedureAsync(opened.Id, crown.Id);
+        var removed = await dentist.RemoveCaseProcedureAsync(opened.Id, crown.Id, reason: "Crown later");
         Assert.Equal(4000m, removed.BaseCost);
         Assert.Equal("Root canal", removed.ProcedureName);
 
         var last = removed.Procedures.Single(p => !p.IsDeleted);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => dentist.RemoveCaseProcedureAsync(opened.Id, last.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dentist.RemoveCaseProcedureAsync(opened.Id, last.Id, reason: "Not needed"));
     }
 
     [Fact]
@@ -252,6 +252,179 @@ public sealed class DentalRecordsTests : IAsyncLifetime
         {
             PatientId = _patient, Type = DentalXrayType.Opg, Charge = 400m,
         }, null, null, null));
+    }
+
+    // ── Lab tests from the Pathology Lab ────────────────────────────────────
+
+    private async Task<(Guid Cbc, Guid Rbs, Guid Panel)> LabCatalogueAsync()
+    {
+        await using var db = _db.CreateContext(_tenant);
+        var cbc = new LabReport { Name = "CBC", Category = "Hematology", Price = 300m };
+        var rbs = new LabReport { Name = "Random blood sugar", Category = "Biochemistry", Price = 100m };
+        var panel = new LabPackageMaster { Name = "Pre-extraction panel", PackagePrice = 350m };
+        db.LabReports.AddRange(cbc, rbs);
+        db.LabPackageMasters.Add(panel);
+        db.LabPackageReports.Add(new LabPackageReport { PackageId = panel.Id, ReportId = cbc.Id });
+        db.LabPackageReports.Add(new LabPackageReport { PackageId = panel.Id, ReportId = rbs.Id });
+        await db.SaveChangesAsync();
+        return (cbc.Id, rbs.Id, panel.Id);
+    }
+
+    [Fact]
+    public async Task Lab_tests_go_to_the_lab_and_their_charge_onto_the_case_not_the_lab_counter()
+    {
+        var (cbc, rbs, _) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null)]);
+
+        var order = await Records().OrderLabTestsAsync(_patient, opened.Id, null, [cbc, rbs], null, "fasting");
+
+        Assert.Equal(opened.Id, order.DentalCaseId);
+        Assert.Equal(_doctor, order.RequestedByDoctorId);
+        Assert.Equal("Dr. Vijaya Laxmi", order.ReferredBy);
+        Assert.Equal(400m, order.FinalAmount);
+        Assert.Equal(4400m, (await dentist.GetCaseAsync(opened.Id))!.TotalCost);
+
+        var lab = new PathologyLabService(_db.CreateFactory(_tenant), _clock);
+        Assert.Contains(await lab.GetRequestedOrdersAsync(), o => o.Id == order.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => lab.SaveOrderAsync(
+            new LabOrder { Id = order.Id, PatientId = _patient, PatientName = "Ravi Kumar" },
+            [new LabOrderLine { ReportId = cbc, ReportName = "CBC", Price = 0m }]));
+    }
+
+    [Fact]
+    public async Task A_panel_is_billed_at_its_panel_price()
+    {
+        var (_, _, panel) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_scaling, null, null)]);
+
+        var order = await Records().OrderLabTestsAsync(_patient, opened.Id, null, [], panel, null);
+
+        Assert.Equal(2, order.Reports.Count);
+        Assert.Equal(350m, order.FinalAmount);
+        Assert.Equal(1150m, (await dentist.GetCaseAsync(opened.Id))!.TotalCost);
+    }
+
+    [Fact]
+    public async Task Results_reach_the_dentist_only_once_the_lab_verifies_them()
+    {
+        var (cbc, _, _) = await LabCatalogueAsync();
+        var opened = await Dentist().OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null)]);
+        var records = Records();
+        var order = await records.OrderLabTestsAsync(_patient, opened.Id, null, [cbc], null, null);
+
+        var lab = new PathologyLabService(_db.CreateFactory(_tenant), _clock);
+        await lab.SaveResultAsync(order.Reports.Single().Id, null, "Haemoglobin", "g/dL", "13.2", LabResultType.Numeric, "lab");
+        await lab.UpdateOrderStatusAsync(order.Id, LabOrderStatus.ResultEntered);
+        Assert.Empty((await records.GetLabTestsAsync(_patient)).Single().Reports.Single().Results);
+
+        await lab.VerifyOrderAsync(order.Id, "lab");
+        var seen = (await records.GetLabTestsAsync(_patient)).Single();
+        Assert.Equal("13.2", seen.Reports.Single().Results.Single().ResultValue);
+        Assert.Null(seen.ResultsSeenOn);
+        Assert.DoesNotContain(await lab.GetRequestedOrdersAsync(), o => o.Id == order.Id);
+
+        await records.MarkLabResultsSeenAsync(_patient);
+        Assert.NotNull((await records.GetLabTestsAsync(_patient)).Single().ResultsSeenOn);
+    }
+
+    [Fact]
+    public async Task Lab_tests_cancel_with_their_charge_only_until_the_sample_is_taken()
+    {
+        var (cbc, rbs, _) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null)]);
+        var records = Records();
+
+        var first = await records.OrderLabTestsAsync(_patient, opened.Id, null, [cbc], null, null);
+        await records.CancelLabTestsAsync(first.Id, "Ordered by mistake", "dr.kumar");
+        Assert.Equal(4000m, (await dentist.GetCaseAsync(opened.Id))!.TotalCost);
+        Assert.Empty(await records.GetLabTestsAsync(_patient));
+
+        var second = await records.OrderLabTestsAsync(_patient, opened.Id, null, [rbs], null, null);
+        await new PathologyLabService(_db.CreateFactory(_tenant), _clock).UpdateOrderStatusAsync(second.Id, LabOrderStatus.SampleCollected);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => records.CancelLabTestsAsync(second.Id, "Too late"));
+        Assert.Equal(4100m, (await dentist.GetCaseAsync(opened.Id))!.TotalCost);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_case_cancels_its_tests_still_waiting_for_a_sample()
+    {
+        var (cbc, rbs, _) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var records = Records();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null)]);
+        var waiting = await records.OrderLabTestsAsync(_patient, opened.Id, null, [cbc], null, null);
+        var started = await records.OrderLabTestsAsync(_patient, opened.Id, null, [rbs], null, null);
+        await new PathologyLabService(_db.CreateFactory(_tenant), _clock).UpdateOrderStatusAsync(started.Id, LabOrderStatus.SampleCollected);
+
+        Assert.Equal(1, await dentist.UpdateCaseStatusAsync(opened.Id, DentalCaseStatus.Cancelled, "Patient moved away", "dr.kumar"));
+
+        var left = await records.GetLabTestsAsync(_patient);
+        Assert.Equal(started.Id, Assert.Single(left).Id);
+        Assert.DoesNotContain(left, o => o.Id == waiting.Id);
+        // The started test's charge stays on the case; the cancelled one's came off.
+        var cancelled = (await dentist.GetCaseAsync(opened.Id))!;
+        Assert.Equal(4100m, cancelled.TotalCost);
+        Assert.Equal("Patient moved away", cancelled.CancelReason);
+
+        // Both cancellations are in the audit log, with who and why.
+        var log = await new AuditService(_db.CreateFactory(_tenant)).GetAsync(DateTime.Today, DateTime.Today);
+        Assert.Equal(2, log.Count);
+        Assert.Contains(log, e => e.Action == "Case cancelled" && e.RecordId == opened.Id && e.Amount == 4100m);
+        Assert.Contains(log, e => e.Action == "Lab tests cancelled" && e.Reference == waiting.OrderNo && e.Amount == 300m);
+        Assert.All(log, e => { Assert.Equal("dr.kumar", e.By); Assert.Equal("Patient moved away", e.Reason); });
+
+        // Reopening clears the reason on the case; the log keeps it.
+        await dentist.UpdateCaseStatusAsync(opened.Id, DentalCaseStatus.InProgress);
+        Assert.Null((await dentist.GetCaseAsync(opened.Id))!.CancelReason);
+        Assert.Equal(2, (await new AuditService(_db.CreateFactory(_tenant)).GetAsync(DateTime.Today, DateTime.Today)).Count);
+    }
+
+    [Fact]
+    public async Task Nothing_is_cancelled_without_a_reason()
+    {
+        var (cbc, _, _) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var records = Records();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null), new(_scaling, null, null)]);
+        var order = await records.OrderLabTestsAsync(_patient, opened.Id, null, [cbc], null, null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dentist.UpdateCaseStatusAsync(opened.Id, DentalCaseStatus.Cancelled, "  "));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => records.CancelLabTestsAsync(order.Id, null));
+        var scaling = (await dentist.GetCaseAsync(opened.Id))!.Procedures.Single(p => p.ProcedureId == _scaling);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dentist.RemoveCaseProcedureAsync(opened.Id, scaling.Id));
+
+        Assert.Equal(DentalCaseStatus.Planned, (await dentist.GetCaseAsync(opened.Id))!.Status);
+        Assert.Empty(await new AuditService(_db.CreateFactory(_tenant)).GetAsync(DateTime.Today, DateTime.Today));
+    }
+
+    [Fact]
+    public async Task Taking_a_procedure_off_can_cancel_the_case_tests_with_it()
+    {
+        var (cbc, _, _) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var records = Records();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null), new(_scaling, null, null)]);
+        await records.OrderLabTestsAsync(_patient, opened.Id, null, [cbc], null, null);
+        var scaling = (await dentist.GetCaseAsync(opened.Id))!.Procedures.Single(p => p.ProcedureId == _scaling);
+
+        var after = await dentist.RemoveCaseProcedureAsync(opened.Id, scaling.Id, cancelLabTests: true, reason: "Scaling not needed");
+
+        Assert.Equal(4000m, after.TotalCost);
+        Assert.Empty(await records.GetLabTestsAsync(_patient));
+    }
+
+    [Fact]
+    public async Task Lab_tests_need_an_open_case_to_bill_on()
+    {
+        var (cbc, _, _) = await LabCatalogueAsync();
+        var dentist = Dentist();
+        var opened = await dentist.OpenCaseAsync(NewCase(), procedures: [new(_rct, "36", null)]);
+        await dentist.UpdateCaseStatusAsync(opened.Id, DentalCaseStatus.Cancelled, "Patient chose to stop");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Records().OrderLabTestsAsync(_patient, opened.Id, null, [cbc], null, null));
     }
 
     // ── Tokens ──────────────────────────────────────────────────────────────

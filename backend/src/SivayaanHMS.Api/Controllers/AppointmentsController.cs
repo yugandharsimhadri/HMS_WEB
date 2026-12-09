@@ -132,7 +132,7 @@ public class AppointmentsController(
 
         try
         {
-            await appointments.CancelAsync(id, request.Reason.Trim());
+            await appointments.CancelAsync(id, request.Reason.Trim(), User.Identity?.Name);
             return NoContent();
         }
         catch (InvalidOperationException ex)

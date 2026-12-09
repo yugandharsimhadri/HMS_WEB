@@ -119,7 +119,7 @@ public class InpatientController(InpatientService ip) : ControllerBase
 
     [HttpPost("admissions/{id:guid}/cancel")]
     public Task<IActionResult> Cancel(Guid id, ReasonRequest r)
-        => Run(async () => { await ip.CancelAdmissionAsync(id, r.Reason); return null; });
+        => Run(async () => { await ip.CancelAdmissionAsync(id, r.Reason, User.Identity?.Name); return null; });
 
     [HttpPost("admissions/{id:guid}/charges")]
     public Task<IActionResult> AddCharge(Guid id, AddChargeRequest r) => Run(async () => (object)await ip.AddChargeAsync(id, r));
@@ -143,7 +143,7 @@ public class InpatientController(InpatientService ip) : ControllerBase
     [HttpPost("admissions/{id:guid}/bills/{billId:guid}/cancel")]
     [Authorize(Policy = TenantClaimTypes.ClinicAdminPolicy)]
     public Task<IActionResult> CancelBill(Guid id, Guid billId, ReasonRequest r)
-        => Run(async () => { await ip.CancelBillAsync(id, billId, r.Reason); return null; });
+        => Run(async () => { await ip.CancelBillAsync(id, billId, r.Reason, User.Identity?.Name); return null; });
 
     [HttpPost("admissions/{id:guid}/bills/{billId:guid}/adjust-to-insurance")]
     public Task<IActionResult> AdjustToInsurance(Guid id, Guid billId)

@@ -456,12 +456,12 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
     /// or paid: money taken has to be refunded first, so it never vanishes from the
     /// day's collections.
     /// </summary>
-    public async Task CancelAdmissionAsync(Guid admissionId, string reason)
+    public async Task CancelAdmissionAsync(Guid admissionId, string reason, string? by = null)
     {
         if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Say why the admission is being cancelled.");
 
         await using var db = await factory.CreateDbContextAsync();
-        var a = await db.Admissions.Include(x => x.Bed).Include(x => x.Stays)
+        var a = await db.Admissions.Include(x => x.Bed).Include(x => x.Stays).Include(x => x.Patient)
                     .FirstOrDefaultAsync(x => x.Id == admissionId)
                 ?? throw new InvalidOperationException("Admission not found.");
 
@@ -478,6 +478,8 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
         a.Reason = $"{a.Reason} [Cancelled: {reason.Trim()}]".Trim();
         foreach (var stay in a.Stays.Where(s => s.To is null)) stay.To = clock.Now;
         a.Bed.Status = BedStatus.Available;
+        AuditLog.Cancelled(db, clock.Now, by, "In-patients", "Admission cancelled", a.Id, a.IpNo,
+            a.PatientId, a.Patient?.Name, 0, reason.Trim());
 
         await SaveGuardedAsync(db, "This admission was just changed by someone else. Refresh and try again.");
     }
@@ -701,7 +703,7 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
     /// and the admission is open for a new bill. Payments stay on the admission and
     /// count towards the next bill.
     /// </summary>
-    public async Task CancelBillAsync(Guid admissionId, Guid billId, string reason)
+    public async Task CancelBillAsync(Guid admissionId, Guid billId, string reason, string? by = null)
     {
         if (string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException("Say why the bill is being cancelled.");
 
@@ -713,6 +715,10 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
         bill.Status = IpBillStatus.Cancelled;
         bill.CancelledOn = clock.Now;
         bill.CancelReason = reason.Trim();
+        var patient = await db.Admissions.Where(x => x.Id == admissionId)
+            .Select(x => new { x.PatientId, x.Patient.Name, x.IpNo }).FirstAsync();
+        AuditLog.Cancelled(db, clock.Now, by, "In-patients", "IP bill cancelled", bill.Id, $"{bill.BillNo} · {patient.IpNo}",
+            patient.PatientId, patient.Name, bill.Net, bill.CancelReason);
 
         await SaveGuardedAsync(db, "This bill was just changed by someone else. Refresh and try again.");
     }

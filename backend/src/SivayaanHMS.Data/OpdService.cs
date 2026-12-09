@@ -506,10 +506,11 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
         return order.BillDate < bill.BillDate ? order : bill;
     }
 
-    public async Task SetStatusAsync(Guid visitId, VisitStatus status)
+    /// <param name="reason">Required to cancel a token: it goes into the audit log.</param>
+    public async Task SetStatusAsync(Guid visitId, VisitStatus status, string? reason = null, string? by = null)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var visit = await db.Visits.FirstOrDefaultAsync(v => v.Id == visitId);
+        var visit = await db.Visits.Include(v => v.Patient).FirstOrDefaultAsync(v => v.Id == visitId);
         if (visit is null) return;
 
         // Refused here and not only on screen: a paid or completed visit has a
@@ -548,6 +549,13 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
                 throw new InvalidOperationException(
                     $"That doctor is already in consultation with {busy.PatientName} (token {busy.TokenCode}). " +
                     "Complete that consultation, or send it back to waiting, before starting this one.");
+        }
+
+        if (status == VisitStatus.Cancelled && visit.Status != VisitStatus.Cancelled)
+        {
+            var why = AuditLog.RequireReason(reason, $"token {visit.TokenCode} is being cancelled");
+            AuditLog.Cancelled(db, clock.Now, by, "OPD", "Token cancelled", visit.Id,
+                $"Token {visit.TokenCode} · {visit.VisitNo}", visit.PatientId, visit.Patient?.Name, 0, why);
         }
 
         visit.Status = status;

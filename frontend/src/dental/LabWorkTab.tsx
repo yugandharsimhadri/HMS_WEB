@@ -4,6 +4,7 @@ import { api, ApiError } from '../api/client';
 import type { DentalCase, DentalLabStatus, DentalLabWork, DentalToothCondition, Patient } from '../api/types';
 import { TeethField } from './ToothChart';
 import { day, forDateInput, money } from './teeth';
+import { ReasonDialog } from '../shell/ReasonDialog';
 
 const WORK_TYPES = ['PFM crown', 'Zirconia crown', 'Metal crown', 'Bridge', 'Complete denture', 'Partial denture', 'Night guard', 'Aligner', 'Post & core'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -38,8 +39,10 @@ export function LabWorkTab({ patient, cases, marks, onStatus }: {
   useLoad(load);
   useEffect(() => { void api.get<string[]>('/api/dentist/lab-names').then(setLabs).catch(() => setLabs([])); }, [editing]);
 
+  const [cancelling, setCancelling] = useState<DentalLabWork | null>(null);
   const setStatus = (w: DentalLabWork, status: DentalLabStatus) => {
-    if (status === 'Cancelled' && !window.confirm(`Cancel the ${w.workType} with ${w.labName}?`)) return;
+    // Cancelling asks why, for the audit log.
+    if (status === 'Cancelled') { setCancelling(w); return; }
     void (async () => {
       setError(null);
       try {
@@ -47,7 +50,7 @@ export function LabWorkTab({ patient, cases, marks, onStatus }: {
         await load();
         onStatus(status === 'Received' ? `${w.workType} received from ${w.labName}.`
           : status === 'Fitted' ? `${w.workType} fitted.`
-            : status === 'Cancelled' ? `${w.workType} cancelled.` : `${w.workType} back at the lab.`);
+            : `${w.workType} back at the lab.`);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'That did not go through.');
       }
@@ -109,6 +112,22 @@ export function LabWorkTab({ patient, cases, marks, onStatus }: {
             </tbody>
           </table>
         </section>
+      )}
+      {cancelling && (
+        <ReasonDialog
+          title="Cancel lab work"
+          question={`Cancel the ${cancelling.workType} with ${cancelling.labName}?`}
+          confirmLabel="Cancel the work"
+          placeholder="e.g. patient chose a different crown"
+          onClose={() => setCancelling(null)}
+          onConfirm={async (reason) => {
+            const w = cancelling;
+            await api.post(`/api/dentist/lab-work/${w.id}/status`, { status: 'Cancelled', reason });
+            setCancelling(null);
+            await load();
+            onStatus(`${w.workType} cancelled.`);
+          }}
+        />
       )}
     </>
   );

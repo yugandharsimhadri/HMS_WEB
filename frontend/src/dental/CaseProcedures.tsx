@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { DentalCase, DentalPackageMaster, DentalToothCondition, Doctor, Patient, Procedure } from '../api/types';
+import type { DentalCase, DentalCaseProcedure, DentalPackageMaster, DentalToothCondition, Doctor, LabOrder, Patient, Procedure } from '../api/types';
+import { CancelWithTestsDialog } from './CancelWithTests';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
 import { useHotkey } from '../shell/hotkeys';
 import { TeethField } from './ToothChart';
@@ -220,8 +221,10 @@ export function NewCaseCard({ patient, doctors, procedures, packages, packagesFa
  * The procedures on a case, on the case's own panel: what each one is, its teeth and price.
  * While the case is open, another can be added, a price or the teeth changed, or one taken off.
  */
-export function CaseProcedureList({ dentalCase, procedures, marks, editable, onChanged, onError }: {
+export function CaseProcedureList({ dentalCase, procedures, marks, editable, labTests, onChanged, onError }: {
   dentalCase: DentalCase;
+  /** Lab orders billed on this case: taking a procedure off warns about them. */
+  labTests: LabOrder[];
   procedures: Procedure[];
   marks: Record<string, DentalToothCondition>;
   editable: boolean;
@@ -236,6 +239,7 @@ export function CaseProcedureList({ dentalCase, procedures, marks, editable, onC
   const [newName, setNewName] = useState('');
   const [newTeeth, setNewTeeth] = useState('');
   const [newPrice, setNewPrice] = useState('');
+  const [removing, setRemoving] = useState<DentalCaseProcedure | null>(null);
 
   if (dentalCase.packageId) return null;
 
@@ -296,8 +300,7 @@ export function CaseProcedureList({ dentalCase, procedures, marks, editable, onC
                     {l.id && <button type="button" className="ghost" onClick={() => { setEditing(l.id); setTeeth(l.teeth ?? ''); setPrice(String(l.price)); }}>Edit</button>}
                     {l.id && lines.length > 1 && (
                       <button type="button" className="ghost" onClick={() => {
-                        if (window.confirm(`Take ${l.procedureName} off this case? The case total drops by ${money(l.price)}.`))
-                          void call(() => api.post(`/api/dentist/cases/${dentalCase.id}/procedures/${l.id}/remove`), `${l.procedureName} taken off the case.`);
+                        setRemoving(l);
                       }}>Remove</button>
                     )}
                   </td>
@@ -328,6 +331,21 @@ export function CaseProcedureList({ dentalCase, procedures, marks, editable, onC
       </table>
       {editable && !adding && (
         <button type="button" className="ghost" onClick={() => { setAdding(true); setNewTeeth(dentalCase.toothNumber ?? ''); }}>+ Add procedure to this case</button>
+      )}
+      {removing && (
+        <CancelWithTestsDialog
+          mode="procedure"
+          title="Take a procedure off"
+          question={`Take ${removing.procedureName} off this case? The case total drops by ${money(removing.price)}.`}
+          confirmLabel="Take it off"
+          orders={labTests}
+          onClose={() => setRemoving(null)}
+          onConfirm={async (reason, cancelTests) => {
+            await api.post(`/api/dentist/cases/${dentalCase.id}/procedures/${removing.id}/remove`, { reason, cancelLabTests: cancelTests });
+            setRemoving(null);
+            await onChanged(`${removing.procedureName} taken off the case${cancelTests ? ', with its waiting lab tests' : ''}.`);
+          }}
+        />
       )}
     </div>
   );

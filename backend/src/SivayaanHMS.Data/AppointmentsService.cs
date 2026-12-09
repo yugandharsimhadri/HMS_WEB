@@ -163,8 +163,9 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
     /// cancellation is still a fact worth keeping, the same reasoning
     /// <c>StockAdjustment</c> writes a document rather than silently
     /// correcting a number.</summary>
-    public async Task CancelAsync(Guid appointmentId, string reason)
+    public async Task CancelAsync(Guid appointmentId, string reason, string? by = null)
     {
+        reason = AuditLog.RequireReason(reason, "the appointment is being cancelled");
         await using var db = await factory.CreateDbContextAsync();
         var appointment = await db.Appointments.FirstOrDefaultAsync(a => a.Id == appointmentId);
         if (appointment is null) return;
@@ -173,6 +174,9 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
             throw new InvalidOperationException(
                 "This appointment has already been checked in and cannot be cancelled — cancel the record it turned into instead.");
 
+        AuditLog.Cancelled(db, clock.Now, by, "Appointments", "Appointment cancelled", appointment.Id,
+            $"{appointment.AppointmentNo} · {appointment.ScheduledOn:dd MMM yyyy HH:mm}{(string.IsNullOrWhiteSpace(appointment.DoctorName) ? "" : $" · {appointment.DoctorName}")}",
+            appointment.PatientId, appointment.PatientName, 0, reason);
         appointment.Status = AppointmentStatus.Cancelled;
         appointment.Notes = string.IsNullOrWhiteSpace(appointment.Notes)
             ? $"Cancelled: {reason}"

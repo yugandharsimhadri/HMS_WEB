@@ -22,7 +22,14 @@ public record SaveLabWorkRequest(
     Guid PatientId, Guid? CaseId, string LabName, string WorkType, string? Teeth, string? Shade, string? Material,
     DateTime? SentOn, DateTime? DueOn, decimal LabCost, string? Notes);
 
-public record SetLabStatusRequest(DentalLabStatus Status);
+public record SetLabStatusRequest(DentalLabStatus Status, string? Reason = null);
+
+/// <summary>Why something is being cancelled - every cancellation says, for the audit log.</summary>
+public record CancelReasonRequest(string? Reason);
+
+/// <summary>Pathology tests a dentist orders: single tests, a panel (lab package), or both.
+/// The case is the one the charge goes on.</summary>
+public record OrderLabTestsRequest(Guid PatientId, Guid CaseId, Guid? DoctorId, List<Guid>? ReportIds, Guid? PackageId, string? Remarks);
 
 /// <summary>A picture sent as base64 inside the JSON - an X-ray is one file of a few MB at
 /// most, and this keeps every call on the one JSON client.</summary>
@@ -129,7 +136,27 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
 
     [HttpPost("lab-work/{id:guid}/status")]
     public Task<IActionResult> SetLabStatus(Guid id, SetLabStatusRequest request)
-        => Run(async () => Ok(await records.SetLabStatusAsync(id, request.Status)));
+        => Run(async () => Ok(await records.SetLabStatusAsync(id, request.Status, request.Reason, User.Identity?.Name)));
+
+    // ── Lab tests (Pathology Lab) ───────────────────────────────────────────
+
+    [HttpGet("patients/{patientId:guid}/lab-tests")]
+    public async Task<List<LabOrder>> LabTests(Guid patientId) => await records.GetLabTestsAsync(patientId);
+
+    [HttpPost("lab-tests")]
+    public Task<IActionResult> OrderLabTests(OrderLabTestsRequest r)
+        => Run(async () => Ok(await records.OrderLabTestsAsync(r.PatientId, r.CaseId, r.DoctorId, r.ReportIds ?? [], r.PackageId, r.Remarks)));
+
+    [HttpPost("patients/{patientId:guid}/lab-tests/seen")]
+    public async Task<IActionResult> LabTestsSeen(Guid patientId)
+    {
+        await records.MarkLabResultsSeenAsync(patientId);
+        return NoContent();
+    }
+
+    [HttpPost("lab-tests/{id:guid}/cancel")]
+    public Task<IActionResult> CancelLabTests(Guid id, CancelReasonRequest request)
+        => Run(async () => { await records.CancelLabTestsAsync(id, request.Reason, User.Identity?.Name); return NoContent(); });
 
     // ── X-rays ──────────────────────────────────────────────────────────────
 

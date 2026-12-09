@@ -355,7 +355,7 @@ public sealed class OpdValidDaysTests : IAsyncLifetime
         var review = await BookAsync(fee: 0m, waivedAgainst: first.Id);
         Assert.True((await ReloadAsync(review.Id)).CanCancel);
 
-        await _opd.SetStatusAsync(review.Id, VisitStatus.Cancelled);
+        await _opd.SetStatusAsync(review.Id, VisitStatus.Cancelled, "Patient left");
         Assert.Equal(VisitStatus.Cancelled, (await ReloadAsync(review.Id)).Status);
     }
 

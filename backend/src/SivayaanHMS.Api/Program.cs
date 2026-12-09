@@ -106,6 +106,7 @@ builder.Services.AddScoped<GynecologyService>();
 builder.Services.AddScoped<ClinicalHistoryService>();
 builder.Services.AddScoped<DentistService>();
 builder.Services.AddScoped<DentalRecordsService>();
+builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<DiagnosticsService>();
 builder.Services.AddScoped<PathologyLabService>();
 builder.Services.AddScoped<ProcedureBillsService>();

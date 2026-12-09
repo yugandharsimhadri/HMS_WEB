@@ -199,8 +199,11 @@ public class PrintController(
         await using var db = await factory.CreateDbContextAsync();
         var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PatientId);
         var doctor = await db.Doctors.AsNoTracking().Where(d => d.Id == dentalCase.DoctorId).Select(d => d.Name).FirstOrDefaultAsync();
+        var labOrders = await db.LabOrders.AsNoTracking().AsSplitQuery()
+            .Include(o => o.Reports).ThenInclude(r => r.Results)
+            .Where(o => o.DentalCaseId == caseId).ToListAsync();
         var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
-        return Inline(DentalCaseSheetDocument.Generate(dentalCase, patient, doctor, clinic, theme), "dental-case-sheet.pdf");
+        return Inline(DentalCaseSheetDocument.Generate(dentalCase, patient, doctor, clinic, theme, labOrders), "dental-case-sheet.pdf");
     }
 
     /// <summary>A treatment plan as the estimate the patient takes home.</summary>

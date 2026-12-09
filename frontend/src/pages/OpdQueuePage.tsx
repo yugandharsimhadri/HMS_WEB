@@ -8,6 +8,7 @@ import { BookVisitDialog } from '../opd/BookVisitDialog';
 import { CollectFeeDialog } from '../opd/CollectFeeDialog';
 import { describeCombo, useHotkey } from '../shell/hotkeys';
 import { ShortcutHints } from '../shell/ShortcutHints';
+import { ReasonDialog } from '../shell/ReasonDialog';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { useLoad } from '../shell/useLoad';
 
@@ -189,9 +190,10 @@ export function OpdQueuePage() {
       return;
     }
 
-    if (!window.confirm(`Cancel token ${visit.tokenCode} for ${visit.patient.name}?`)) return;
-    await setStatusOf(visit, 'Cancelled', `Token ${visit.tokenCode} cancelled.`);
+    // Cancelling asks why, for the audit log.
+    setCancelling(visit);
   };
+  const [cancelling, setCancelling] = useState<Visit | null>(null);
 
   const consult = async (visit: Visit) => {
     // Moving to InConsultation before opening is what takes the tile out of
@@ -456,6 +458,21 @@ export function OpdQueuePage() {
       </div>
 
       <ShortcutHints keys={[['arrowup arrowdown', 'move'], ['enter', 'consult'], ['f4', 'fee'], ['f6', 'arrived'], ['f8', 'complete'], ['f2', 'book visit']]} />
+
+      {cancelling && (
+        <ReasonDialog
+          title="Cancel token"
+          question={`Cancel token ${cancelling.tokenCode} for ${cancelling.patient.name}?`}
+          confirmLabel="Cancel token"
+          placeholder="e.g. patient left without waiting"
+          onClose={() => setCancelling(null)}
+          onConfirm={async (reason) => {
+            const visit = cancelling;
+            setCancelling(null);
+            await act(() => api.post(`/api/visits/${visit.id}/status`, { status: 'Cancelled', reason }), `Token ${visit.tokenCode} cancelled.`);
+          }}
+        />
+      )}
 
       {booking && (
         <BookVisitDialog

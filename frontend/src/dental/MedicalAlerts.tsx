@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { MedicalHistory, Patient } from '../api/types';
+import type { LabOrder, MedicalHistory, Patient } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
-import { MEDICAL_LABELS } from './teeth';
+import { day, MEDICAL_LABELS } from './teeth';
+import { missingChecks, recentFlagged } from './labTests';
 
 /**
  * The medical alert above every dental tab: what the doctor must know before an injection
  * or an extraction - blood thinners, diabetes, pregnancy, allergies. Loud when there is
  * something, quiet when nothing has been recorded.
  */
-export function MedicalAlerts({ patient, onStatus }: { patient: Patient; onStatus: (message: string) => void }) {
+export function MedicalAlerts({ patient, onStatus, labTests, onOrderTests }: {
+  patient: Patient;
+  onStatus: (message: string) => void;
+  /** The patient's lab tests, or null when the clinic has no Pathology Lab. */
+  labTests: LabOrder[] | null;
+  onOrderTests: () => void;
+}) {
   const [history, setHistory] = useState<MedicalHistory | null>(null);
   const [conditions, setConditions] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
@@ -29,6 +36,8 @@ export function MedicalAlerts({ patient, onStatus }: { patient: Patient; onStatu
   if (!history) return null;
   const alerts = history.conditions.map((c) => MEDICAL_LABELS[c] ?? c);
   const anything = alerts.length > 0 || !!history.allergies || !!history.notes;
+  const flagged = labTests ? recentFlagged(labTests) : [];
+  const checks = labTests ? missingChecks(history.conditions, labTests) : [];
 
   return (
     <>
@@ -45,6 +54,20 @@ export function MedicalAlerts({ patient, onStatus }: { patient: Patient; onStatu
         )}
         <button type="button" className="ghost" onClick={() => setEditing(true)}>{anything ? 'Edit' : 'Record'}</button>
       </div>
+      {(flagged.length > 0 || checks.length > 0) && (
+        <div className="medical-labs">
+          {flagged.length > 0 && (
+            <span>
+              <strong>Recent lab:</strong>{' '}
+              {flagged.map((f, i) => (
+                <span key={f.name}>{i > 0 && ' · '}{f.name} <span className="lab-flag">{f.value} ({f.flag})</span> <span className="hint">{day(f.on)}</span></span>
+              ))}
+            </span>
+          )}
+          {checks.map((c) => <span key={c} className="lab-check">{c}</span>)}
+          {checks.length > 0 && <button type="button" className="ghost" onClick={onOrderTests}>Order tests</button>}
+        </div>
+      )}
       {editing && (
         <MedicalHistoryDialog
           history={history}

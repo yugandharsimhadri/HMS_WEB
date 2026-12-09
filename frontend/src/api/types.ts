@@ -1104,6 +1104,9 @@ export interface DentalCase {
   totalCost: number;
   amountPaid: number;
   balance: number;
+  /** Why the case was cancelled, while it stays cancelled. */
+  cancelReason?: string | null;
+  cancelledOn?: string | null;
 }
 
 /** One procedure inside a dental case, at the price agreed for it. */
@@ -1342,6 +1345,11 @@ export interface LabOrder {
   transactionNo: string | null;
   status: LabOrderStatus;
   remarks: string | null;
+  /** Ordered from the Dentist screen: billed on this dental case, not at the lab counter. */
+  dentalCaseId?: string | null;
+  requestedByDoctorId?: string | null;
+  /** When the doctor first looked at the verified results. */
+  resultsSeenOn?: string | null;
   reports: LabOrderReport[];
 }
 
@@ -1409,7 +1417,7 @@ export type ReportKind =
   | 'None' | 'DayBook' | 'GstSummary' | 'OpdRegister' | 'ExpiringSoon'
   | 'LowStock' | 'StockRegister' | 'ScheduleH1' | 'Collections' | 'OpdByDoctor'
   | 'IpCensus' | 'IpRegister' | 'IpBills' | 'IpDues' | 'BedOccupancy' | 'Concessions'
-  | 'DentalDues' | 'DentalSittingsDue' | 'DentalTakings' | 'DentalLabPending';
+  | 'DentalDues' | 'DentalSittingsDue' | 'DentalTakings' | 'DentalLabPending' | 'DentalLabTests' | 'Cancellations';
 
 export type ReportAlign = 'Left' | 'Right' | 'Center';
 export type ReportFormat =

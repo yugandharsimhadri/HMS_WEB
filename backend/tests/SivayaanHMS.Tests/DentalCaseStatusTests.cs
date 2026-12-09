@@ -64,7 +64,7 @@ public sealed class DentalCaseStatusTests : IAsyncLifetime
         var dentist = new DentistService(_db.CreateFactory(_tenant), _clock);
         var dentalCase = await NewCaseAsync();
 
-        await dentist.UpdateCaseStatusAsync(dentalCase.Id, DentalCaseStatus.Cancelled);
+        await dentist.UpdateCaseStatusAsync(dentalCase.Id, DentalCaseStatus.Cancelled, "Patient chose to stop");
         await dentist.UpdateCaseStatusAsync(dentalCase.Id, DentalCaseStatus.Planned);
 
         var reopened = await dentist.GetCaseAsync(dentalCase.Id);

@@ -69,5 +69,19 @@ public sealed class CaseNotesPrintTests
         Assert.Equal(8700m, dentalCase.GrossCost);
         Assert.Equal(8200m, dentalCase.TotalCost);
         Valid(DentalCaseSheetDocument.Generate(dentalCase, Patient, "Dr. Priya Nair", Clinic, new DocumentTheme()), "case-sheet-dental.pdf");
+
+        // With the lab tests ordered on the case: checked results print with their range and
+        // flag; tests still at the lab print where they have got to.
+        var ready = new LabOrder { OrderDate = DateTime.Today.AddDays(-9), Status = LabOrderStatus.Verified };
+        var sugar = new LabOrderReport { ReportName = "Random Blood Sugar" };
+        sugar.Results.Add(new LabResult { AnalyteName = "Random Blood Sugar", ResultValue = "186", Units = "mg/dL", ReferenceRangeDisplay = "70 - 140", Flag = LabResultFlag.High });
+        var pt = new LabOrderReport { ReportName = "Prothrombin Time (PT/INR)" };
+        pt.Results.Add(new LabResult { AnalyteName = "INR", ResultValue = "1.1", ReferenceRangeDisplay = "0.8 - 1.2" });
+        ready.Reports.Add(sugar);
+        ready.Reports.Add(pt);
+        var waiting = new LabOrder { OrderDate = DateTime.Today, Status = LabOrderStatus.SampleCollected };
+        waiting.Reports.Add(new LabOrderReport { ReportName = "HbA1c" });
+        Valid(DentalCaseSheetDocument.Generate(dentalCase, Patient, "Dr. Priya Nair", Clinic, new DocumentTheme(), [ready, waiting]),
+            "case-sheet-dental-lab.pdf");
     }
 }

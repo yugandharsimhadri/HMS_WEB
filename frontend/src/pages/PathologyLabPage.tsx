@@ -137,6 +137,32 @@ export function PathologyLabPage() {
     enabled: !patient,
   });
 
+  // ── Tests doctors asked for from their own screens ─────────────────────
+  const [requested, setRequested] = useState<LabOrder[]>([]);
+  const loadRequested = useCallback(async () => {
+    try {
+      setRequested(await api.get<LabOrder[]>('/api/lab/orders/requested'));
+    } catch {
+      setRequested([]);
+    }
+  }, []);
+  useLoad(loadRequested);
+
+  /** Opens a doctor's request: its patient, with the order picked for sample and results. */
+  const openRequest = async (o: LabOrder) => {
+    setError(null);
+    try {
+      const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(o.patientNo)}`);
+      const p = found.find((x) => x.id === o.patientId);
+      if (!p) { setError(`Could not find ${o.patientName}.`); return; }
+      selectPatient(p);
+      resetSearch();
+      setSelectedOrderId(o.id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not open the request.');
+    }
+  };
+
   const changePatient = () => {
     setPatient(null);
     resetSearch();
@@ -324,6 +350,7 @@ export function PathologyLabPage() {
       setStatus(await fn());
       if (patient) await loadOrders(patient.id);
       if (selectedOrderId) await loadResultRows(selectedOrderId);
+      await loadRequested();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'That did not go through.');
     }
@@ -442,6 +469,27 @@ export function PathologyLabPage() {
 
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
+
+      {requested.length > 0 && (
+        <section className="card">
+          <h2>Requested by doctors <span className="hint">· {requested.length} waiting</span></h2>
+          <table className="rc-4 lab-requests">
+            <thead><tr><th>Ordered</th><th>Patient</th><th>Tests</th><th>Doctor</th><th>Status</th></tr></thead>
+            <tbody>
+              {requested.map((o) => (
+                <tr key={o.id} onClick={() => void openRequest(o)} className={selectedOrderId === o.id ? 'selected-row' : undefined}>
+                  <td>{new Date(o.orderDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}<div className="hint">{o.orderNo}</div></td>
+                  <td>{o.patientName}<div className="hint">{o.patientNo}</div></td>
+                  <td>{o.reports.map((r) => r.reportName).join(', ')}{o.remarks && <div className="hint">{o.remarks}</div>}</td>
+                  <td>{o.referredBy ?? '—'}</td>
+                  <td><span className="badge">{STATUS_LABELS[o.status]}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="hint">Billed on the doctor's case - nothing to collect at the counter. Click a row to collect the sample and enter results.</p>
+        </section>
+      )}
 
       <section className="card">
         <h2>New order</h2>
@@ -563,7 +611,7 @@ export function PathologyLabPage() {
                 <td>{o.orderNo}</td>
                 <td>{new Date(o.orderDate).toLocaleDateString()}</td>
                 <td>{o.reports.length}</td>
-                <td>{money(o.finalAmount)}</td>
+                <td>{money(o.finalAmount)}{o.dentalCaseId && <div className="hint">On dental case</div>}</td>
                 <td><span className="badge">{STATUS_LABELS[o.status]}</span></td>
               </tr>
             ))}

@@ -2339,3 +2339,32 @@ button.link { background: none; border: 0; padding: 0; box-shadow: none; color: 
   display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0;
 }
 .settings-row > .segmented { align-self: flex-start; }
+
+/* ── Dentist: lab tests from the Pathology Lab ─────────────────────────── */
+.badge.lab-good { background: var(--c-ok-weak); color: var(--c-ok); }
+.badge.lab-bad { background: var(--c-crit-weak); color: var(--c-crit); }
+.badge.lab-wait { background: var(--c-info-weak); color: var(--c-info); }
+.lab-flag { color: var(--c-crit); font-weight: 600; }
+.lab-results-row > td { background: var(--c-surface-3); }
+.lab-result-block { margin: 4px 0 10px; }
+.lab-result-table { width: auto; min-width: 60%; margin-top: 4px; }
+.lab-result-table td, .lab-result-table th { padding: 4px 14px 4px 0; }
+.lab-result-table tr.lab-out td { color: var(--c-crit); }
+.medical-labs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -4px 0 10px; font-size: var(--fs-sm); }
+.medical-labs .lab-flag { font-weight: 600; }
+.medical-labs .lab-check { color: var(--c-warn); font-weight: 600; }
+.lab-requests td { cursor: pointer; }
+.lab-order-lines { margin-top: 10px; }
+.lab-order-lines tfoot td { border-top: 1px solid var(--c-line-strong); padding-top: 8px; }
+.lab-order-entry { margin-top: 14px; }
+.lab-order-lines tfoot td:nth-child(2) { text-align: right; }
+.lab-order-note { margin-top: 12px; }
+.lab-warning { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--c-warn); border-left-width: 4px; border-radius: var(--r-md); background: var(--c-warn-weak); }
+.lab-warning p { margin: 6px 0 0; }
+.lab-warning .lab-warning-head { margin: 0 0 6px; color: var(--c-warn); font-weight: 700; }
+.lab-warning-list { width: 100%; background: transparent; }
+.lab-warning-list td { padding: 4px 8px 4px 0; background: transparent; }
+.lab-warning .lab-warning-strong { color: var(--c-crit); font-weight: 600; }
+.reason-row { margin-top: 12px; }
+.reason-row textarea { width: 100%; }
+.overlay-body .reason-row > label { flex-direction: row; align-items: baseline; gap: 0; }

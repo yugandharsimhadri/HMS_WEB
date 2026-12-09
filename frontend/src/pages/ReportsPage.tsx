@@ -47,6 +47,7 @@ const TABS: Tab[] = [
   { id: 'collections', label: 'Collections', kind: 'Collections' },
   // Every concession given, on every kind of bill, with why and by whom.
   { id: 'concessions', label: 'Concessions', kind: 'Concessions' },
+  { id: 'cancellations', label: 'Cancellations', kind: 'Cancellations' },
   // Last, and with no export of its own — the desktop's tenth tab.
   { id: 'diagnostics', label: 'Diagnostics', kind: 'None', path: '/api/reports/diagnostics' },
 ];
@@ -70,6 +71,7 @@ const DENTAL_TABS: Tab[] = [
   { id: 'dental-sittings', label: 'Sittings due', kind: 'DentalSittingsDue' },
   { id: 'dental-takings', label: 'Dental takings', kind: 'DentalTakings' },
   { id: 'dental-lab', label: 'Lab work pending', kind: 'DentalLabPending' },
+  { id: 'dental-tests', label: 'Lab tests by doctor', kind: 'DentalLabTests' },
 ];
 const SNAPSHOT_KINDS: ReportKind[] = ['IpCensus', 'IpDues', 'DentalDues', 'DentalLabPending'];
 
@@ -77,7 +79,7 @@ const SNAPSHOT_KINDS: ReportKind[] = ['IpCensus', 'IpDues', 'DentalDues', 'Denta
  * the dues are about now and take no dates. */
 const RANGE_KINDS: ReportKind[] = [
   'DayBook', 'GstSummary', 'OpdRegister', 'ScheduleH1', 'Collections', 'OpdByDoctor',
-  'IpRegister', 'IpBills', 'BedOccupancy', 'Concessions', 'DentalSittingsDue', 'DentalTakings',
+  'IpRegister', 'IpBills', 'BedOccupancy', 'Concessions', 'DentalSittingsDue', 'DentalTakings', 'DentalLabTests', 'Cancellations',
 ];
 
 const EXPIRING_DAY_OPTIONS = [30, 60, 90, 180];

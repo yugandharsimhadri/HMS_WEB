@@ -10,6 +10,7 @@ import type {
   DentalToothCondition,
   DentalToothRecord,
   Doctor,
+  LabOrder,
   PaymentMode,
   Patient,
   Procedure,
@@ -28,6 +29,10 @@ import { ChartTab } from '../dental/ChartTab';
 import { PlansTab } from '../dental/PlansTab';
 import { LabWorkTab } from '../dental/LabWorkTab';
 import { XraysTab } from '../dental/XraysTab';
+import { LabTestsTab } from '../dental/LabTestsTab';
+import { CancelWithTestsDialog } from '../dental/CancelWithTests';
+import { newResults } from '../dental/labTests';
+import { useGeneralSettings } from '../settings/SettingsContext';
 import { CaseProcedureList, NewCaseCard } from '../dental/CaseProcedures';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
@@ -39,7 +44,7 @@ const STATUS_LABELS: Record<DentalCaseStatus, string> = {
   Cancelled: 'Cancelled',
 };
 
-type Tab = 'cases' | 'chart' | 'plans' | 'treatment' | 'payments' | 'xrays' | 'lab';
+type Tab = 'cases' | 'chart' | 'plans' | 'treatment' | 'payments' | 'xrays' | 'tests' | 'lab';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'cases', label: 'Cases' },
@@ -48,7 +53,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'treatment', label: 'Treatment' },
   { id: 'payments', label: 'Payments' },
   { id: 'xrays', label: 'X-rays' },
-  { id: 'lab', label: 'Lab work' },
+  { id: 'tests', label: 'Lab tests' },
+  { id: 'lab', label: 'Dental lab work' },
 ];
 
 const money = (n: number) => `₹${n.toFixed(2)}`;
@@ -56,6 +62,8 @@ const money = (n: number) => `₹${n.toFixed(2)}`;
 export function DentistPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('cases');
+  // Pathology tests are ordered from here only when the clinic runs its own lab.
+  const labOn = useGeneralSettings()?.pathologyLabEnabled ?? false;
 
   // ── Patient ────────────────────────────────────────────────────────────
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -138,13 +146,26 @@ export function DentistPage() {
     }
   }, []);
 
+  // The patient's lab tests: the Lab tests tab, its "new" count, and the results beside the alert.
+  const [labTests, setLabTests] = useState<LabOrder[]>([]);
+  const loadLabTests = useCallback(async (patientId: string) => {
+    try {
+      setLabTests(await api.get<LabOrder[]>(`/api/dentist/patients/${patientId}/lab-tests`));
+    } catch {
+      setLabTests([]);
+    }
+  }, []);
+
   const selectPatient = useCallback((p: Patient) => {
     setPatient(p);
     setError(null);
     setSelectedCaseId(null);
+    setLabTests([]);
     void loadCases(p.id);
     void loadChart(p.id);
-  }, [loadCases, loadChart]);
+    void loadLabTests(p.id);
+  }, [loadCases, loadChart, loadLabTests]);
+  const reloadLabTests = useCallback(async () => { if (patient) await loadLabTests(patient.id); }, [patient, loadLabTests]);
 
   // One hook for the debounce, the fetch, the cancel and the single-match
   // rule - see usePatientSearch for why this stopped being written per page.
@@ -161,6 +182,7 @@ export function DentistPage() {
     resetSearch();
     setCases([]);
     setChart([]);
+    setLabTests([]);
     setSelectedCaseId(null);
   };
 
@@ -186,13 +208,14 @@ export function DentistPage() {
 
   /** By the case itself, not "the selected one": a status change must land on the case
    * whose button was pressed even if the selection moved a moment before. */
+  const [cancelling, setCancelling] = useState<DentalCase | null>(null);
+  const testsOn = (c: DentalCase) => labTests.filter((o) => o.dentalCaseId === c.id);
   const setCaseStatus = (target: DentalCase, next: DentalCaseStatus) => {
-    if (next === 'Cancelled' && !window.confirm(`Cancel the case "${target.procedureName ?? target.packageName}"? It can be reopened later.`)) return;
+    // Cancelling asks why (for the audit log), and warns about lab tests on the case.
+    if (next === 'Cancelled') { setCancelling(target); return; }
     void run(async () => {
       await api.post(`/api/dentist/cases/${target.id}/status`, { status: next });
-      if (next === 'Completed') return 'Case marked completed.';
-      if (next === 'Cancelled') return 'Case cancelled.';
-      return 'Case reopened.';
+      return next === 'Completed' ? 'Case marked completed.' : 'Case reopened.';
     });
   };
   /** Back to work: In progress once it has had a sitting, Planned before that. */
@@ -334,12 +357,25 @@ export function DentistPage() {
         )}
       </section>
 
-      {patient && <MedicalAlerts key={patient.id} patient={patient} onStatus={setStatus} />}
+      {patient && (
+        <MedicalAlerts
+          key={patient.id}
+          patient={patient}
+          onStatus={setStatus}
+          labTests={labOn ? labTests : null}
+          onOrderTests={() => setTab('tests')}
+        />
+      )}
 
       <div className="tabs">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" className={tab === t.id ? 'tab active' : 'tab'} onClick={() => setTab(t.id)}>{t.label}</button>
-        ))}
+        {TABS.filter((t) => t.id !== 'tests' || labOn).map((t) => {
+          const fresh = t.id === 'tests' ? newResults(labTests) : 0;
+          return (
+            <button key={t.id} type="button" className={tab === t.id ? 'tab active' : 'tab'} onClick={() => setTab(t.id)}>
+              {t.label}{fresh > 0 && <span className="tab-count">{fresh} new</span>}
+            </button>
+          );
+        })}
       </div>
 
       {error && <p className="auth-error">{error}</p>}
@@ -412,13 +448,15 @@ export function DentistPage() {
                 procedures={procedures}
                 marks={marks}
                 editable={canWork}
-                onChanged={async (message) => { setError(null); setStatus(message); await refreshKeepingSelection(); }}
+                labTests={testsOn(selectedCase)}
+                onChanged={async (message) => { setError(null); setStatus(message); await refreshKeepingSelection(); await reloadLabTests(); }}
                 onError={setError}
               />
               {!canWork && (
                 <p className="hint">
-                  This case is {STATUS_LABELS[selectedCase.status].toLowerCase()}. Reopen it to add sittings
-                  {selectedCase.status === 'Cancelled' ? ' or take payments' : ''}.
+                  This case is {STATUS_LABELS[selectedCase.status].toLowerCase()}
+                  {selectedCase.cancelReason ? <> - <strong>{selectedCase.cancelReason}</strong>{selectedCase.cancelledOn ? ` (${new Date(selectedCase.cancelledOn).toLocaleDateString()})` : ''}</> : ''}.
+                  {' '}Reopen it to add sittings{selectedCase.status === 'Cancelled' ? ' or take payments' : ''}.
                 </p>
               )}
               <div className="settings-actions">
@@ -681,7 +719,7 @@ export function DentistPage() {
         </>
       )}
 
-      {(tab === 'chart' || tab === 'plans' || tab === 'xrays' || tab === 'lab') && !patient && (
+      {(tab === 'chart' || tab === 'plans' || tab === 'xrays' || tab === 'tests' || tab === 'lab') && !patient && (
         <p className="hint">Choose a patient first.</p>
       )}
 
@@ -721,11 +759,43 @@ export function DentistPage() {
         />
       )}
 
+      {tab === 'tests' && patient && labOn && (
+        <LabTestsTab
+          key={patient.id}
+          patient={patient}
+          cases={cases}
+          doctors={doctors}
+          orders={labTests}
+          onReload={reloadLabTests}
+          onStatus={setStatus}
+          onCaseChanged={refreshKeepingSelection}
+        />
+      )}
+
       {tab === 'lab' && patient && (
         <LabWorkTab key={patient.id} patient={patient} cases={cases} marks={marks} onStatus={setStatus} />
       )}
 
       <ShortcutHints keys={[['f2', 'open case'], ['f3', 'find patient'], ['f7', 'add sitting']]} />
+
+      {cancelling && (
+        <CancelWithTestsDialog
+          mode="case"
+          title="Cancel case"
+          question={`Cancel the case "${cancelling.procedureName ?? cancelling.packageName}"? It can be reopened later.`}
+          confirmLabel="Cancel case"
+          orders={testsOn(cancelling)}
+          onClose={() => setCancelling(null)}
+          onConfirm={async (reason) => {
+            const target = cancelling;
+            const done = await api.post<{ labTestsCancelled: number }>(`/api/dentist/cases/${target.id}/status`, { status: 'Cancelled', reason });
+            setCancelling(null);
+            setStatus(done.labTestsCancelled > 0 ? `Case cancelled, with ${done.labTestsCancelled} lab test order(s).` : 'Case cancelled.');
+            await refreshKeepingSelection();
+            await reloadLabTests();
+          }}
+        />
+      )}
 
       {addingPatient && (
         <PatientEditorDialog

@@ -346,6 +346,81 @@ namespace SivayaanHMS.Data.Migrations
                     b.ToTable("Appointments");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.AuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PatientName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.HasIndex("PatientId");
+
+                    b.ToTable("AuditLog", (string)null);
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.Batch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -614,6 +689,12 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<decimal>("BaseCost")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("CancelReason")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("CancelledOn")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<DateTime?>("CompletedOn")
                         .HasColumnType("timestamp without time zone");
@@ -2874,6 +2955,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<Guid?>("AdmissionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CancelReason")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("CollectedOn")
                         .HasColumnType("timestamp without time zone");
 
@@ -2891,6 +2975,12 @@ namespace SivayaanHMS.Data.Migrations
                         .HasColumnType("timestamp without time zone");
 
                     b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DentalCaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DentalChargeLineId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Discount")
@@ -2949,6 +3039,12 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<string>("Remarks")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("RequestedByDoctorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ResultsSeenOn")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2983,11 +3079,15 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("AdmissionId");
 
+                    b.HasIndex("DentalCaseId");
+
                     b.HasIndex("OrderDate");
 
                     b.HasIndex("PackageId");
 
                     b.HasIndex("PatientId");
+
+                    b.HasIndex("RequestedByDoctorId");
 
                     b.HasIndex("VisitId");
 
@@ -5686,6 +5786,11 @@ namespace SivayaanHMS.Data.Migrations
                         .HasForeignKey("AdmissionId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("SivayaanHMS.Core.DentalCase", null)
+                        .WithMany()
+                        .HasForeignKey("DentalCaseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SivayaanHMS.Core.LabPackageMaster", null)
                         .WithMany()
                         .HasForeignKey("PackageId")
@@ -5696,6 +5801,11 @@ namespace SivayaanHMS.Data.Migrations
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("SivayaanHMS.Core.Doctor", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByDoctorId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("SivayaanHMS.Core.Visit", "Visit")
                         .WithMany()

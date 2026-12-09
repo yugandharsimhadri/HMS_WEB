@@ -94,7 +94,7 @@ public sealed class LabPackageConsultationTests : IAsyncLifetime
         await OrderAsync(order.PackageId, order.Id);
 
         // Cancelling the visit gives the consultation back.
-        await _opd.SetStatusAsync(visit.Id, VisitStatus.Cancelled);
+        await _opd.SetStatusAsync(visit.Id, VisitStatus.Cancelled, "Patient left");
         Assert.Equal(order.Id, (await _opd.FindPackageCoverAsync(_patient, _doctor, DateTime.Today))!.Id);
     }
 

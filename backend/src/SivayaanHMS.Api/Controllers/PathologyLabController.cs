@@ -330,6 +330,10 @@ public class PathologyLabController(
     public async Task<ActionResult<List<LabOrder>>> OrdersByPatient(Guid patientId)
         => Ok(await lab.GetOrdersByPatientAsync(patientId));
 
+    /// <summary>Tests doctors asked for from their own screens, still to be done.</summary>
+    [HttpGet("orders/requested")]
+    public async Task<ActionResult<List<LabOrder>>> Requested() => Ok(await lab.GetRequestedOrdersAsync());
+
     [HttpGet("orders/{id:guid}")]
     public async Task<ActionResult<LabOrder>> Order(Guid id)
     {

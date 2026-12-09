@@ -9,7 +9,8 @@ namespace SivayaanHMS.Api.Controllers;
 public record BookVisitRequest(Guid PatientId, Guid DoctorId, DateTime ScheduledOn, string? Complaint, decimal Fee);
 public record CollectFeeRequest(PaymentMode Mode, decimal? Amount, string? TransactionNo,
     decimal Concession = 0, string? ConcessionReason = null);
-public record SetStatusRequest(VisitStatus Status);
+/// <summary>A reason is required to cancel a token; it goes into the audit log.</summary>
+public record SetStatusRequest(VisitStatus Status, string? Reason = null);
 
 /// <summary>The paid visit that still covers a patient with a doctor — what the
 /// booking screen needs in order to say "free, because of receipt X until Y".
@@ -128,7 +129,7 @@ public class VisitsController(OpdService opd) : ControllerBase
     {
         try
         {
-            await opd.SetStatusAsync(id, request.Status);
+            await opd.SetStatusAsync(id, request.Status, request.Reason, User.Identity?.Name);
             return NoContent();
         }
         catch (InvalidOperationException ex)

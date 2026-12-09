@@ -107,8 +107,12 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     }
 
     /// <summary>Takes a procedure off an open case. The last one stays: cancel the case instead.</summary>
-    public async Task<DentalCase> RemoveCaseProcedureAsync(Guid caseId, Guid lineId)
+    /// <param name="cancelLabTests">Also cancel the case's lab tests the lab has not yet taken a
+    /// sample for - when they were ordered for the procedure coming off.</param>
+    public async Task<DentalCase> RemoveCaseProcedureAsync(Guid caseId, Guid lineId, bool cancelLabTests = false,
+        string? reason = null, string? by = null)
     {
+        var why = AuditLog.RequireReason(reason, "the procedure is coming off the case");
         await using (var db = await factory.CreateDbContextAsync())
         {
             var dentalCase = await LoadEditableAsync(db, caseId);
@@ -119,6 +123,11 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
                 throw new InvalidOperationException("A case needs at least one procedure - cancel the case instead.");
             line.IsDeleted = true;
             ApplyProcedures(dentalCase);
+            var now = clock.Now;
+            AuditLog.Cancelled(db, now, by, "Dentist", "Procedure taken off", line.Id,
+                $"{line.ProcedureName}{(string.IsNullOrWhiteSpace(line.Teeth) ? "" : $" · {line.Teeth}")}",
+                dentalCase.PatientId, dentalCase.PatientName, line.Price, why);
+            if (cancelLabTests) await CancelPendingLabTestsAsync(db, caseId, why, by, now);
             await db.SaveChangesAsync();
         }
         return (await GetCaseAsync(caseId))!;
@@ -185,11 +194,37 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
 
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    public async Task UpdateCaseStatusAsync(Guid caseId, DentalCaseStatus status)
+    /// <returns>How many lab test orders went with the case when it was cancelled.</returns>
+    /// <param name="reason">Required to cancel: it goes on the case and into the audit log.</param>
+    public async Task<int> UpdateCaseStatusAsync(Guid caseId, DentalCaseStatus status, string? reason = null, string? by = null)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var dentalCase = await db.DentalCases.FirstOrDefaultAsync(c => c.Id == caseId);
-        if (dentalCase is null) return;
+        var dentalCase = await db.DentalCases.AsSplitQuery()
+            .Include(c => c.Procedures).Include(c => c.Sittings).Include(c => c.Replacements).Include(c => c.Payments)
+            .FirstOrDefaultAsync(c => c.Id == caseId);
+        if (dentalCase is null) return 0;
+
+        // A cancelled case takes no payments, so tests still waiting for their sample go with
+        // it, charge and all. Tests the lab has already started on stay - the work is done.
+        var labTestsCancelled = 0;
+        if (status == DentalCaseStatus.Cancelled && dentalCase.Status != DentalCaseStatus.Cancelled)
+        {
+            var why = AuditLog.RequireReason(reason, "the case is being cancelled");
+            var now = clock.Now;
+            // The tests first: their charges come off the case (and each gets its own entry),
+            // so the case's entry carries only what is left and nothing is counted twice.
+            labTestsCancelled = await CancelPendingLabTestsAsync(db, caseId, why, by, now);
+            AuditLog.Cancelled(db, now, by, "Dentist", "Case cancelled", dentalCase.Id,
+                $"{dentalCase.ProcedureName ?? dentalCase.PackageName}{(string.IsNullOrWhiteSpace(dentalCase.ToothNumber) ? "" : $" · {dentalCase.ToothNumber}")}",
+                dentalCase.PatientId, dentalCase.PatientName, dentalCase.TotalCost, why);
+            dentalCase.CancelReason = why;
+            dentalCase.CancelledOn = now;
+        }
+        else if (status != DentalCaseStatus.Cancelled)
+        {
+            dentalCase.CancelReason = null;
+            dentalCase.CancelledOn = null;
+        }
 
         dentalCase.Status = status;
         // Reopening a case (back to Planned or In progress) takes its completion date away,
@@ -197,6 +232,26 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
         dentalCase.CompletedOn = status == DentalCaseStatus.Completed ? clock.Now.Date : null;
 
         await db.SaveChangesAsync();
+        return labTestsCancelled;
+    }
+
+    /// <summary>Cancels the case's lab tests the lab has not yet taken a sample for, and takes
+    /// their charges off the case. Saved by the caller, with whatever else it is changing.</summary>
+    private static async Task<int> CancelPendingLabTestsAsync(AppDbContext db, Guid caseId, string reason, string? by, DateTime now)
+    {
+        var pending = await db.LabOrders
+            .Where(o => o.DentalCaseId == caseId && o.Status == LabOrderStatus.Ordered).ToListAsync();
+        var lineIds = pending.Where(o => o.DentalChargeLineId != null).Select(o => o.DentalChargeLineId!.Value).ToList();
+        var lines = await db.DentalCaseReplacements.Where(r => lineIds.Contains(r.Id)).ToListAsync();
+        foreach (var line in lines) line.IsDeleted = true;
+        foreach (var order in pending)
+        {
+            order.IsDeleted = true;
+            order.CancelReason = reason;
+            AuditLog.Cancelled(db, now, by, "Dentist", "Lab tests cancelled", order.Id, order.OrderNo,
+                order.PatientId, order.PatientName, order.FinalAmount, reason);
+        }
+        return pending.Count;
     }
 
     public async Task<DentalCase?> GetCaseAsync(Guid caseId)

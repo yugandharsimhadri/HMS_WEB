@@ -81,6 +81,7 @@ public class AppDbContext : DbContext
     public DbSet<LabPackageMaster> LabPackageMasters => Set<LabPackageMaster>();
     public DbSet<LabPackageReport> LabPackageReports => Set<LabPackageReport>();
     public DbSet<LabOrder> LabOrders => Set<LabOrder>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<LabOrderReport> LabOrderReports => Set<LabOrderReport>();
     public DbSet<LabResult> LabResults => Set<LabResult>();
 
@@ -735,6 +736,13 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.ReportId).OnDelete(DeleteBehavior.Restrict);
         });
 
+        b.Entity<AuditEntry>(e =>
+        {
+            e.ToTable("AuditLog");
+            e.HasIndex(x => x.At);
+            e.HasIndex(x => x.PatientId);
+        });
+
         b.Entity<LabOrder>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.OrderNo }).IsUnique();
@@ -748,6 +756,11 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.VisitId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<LabPackageMaster>().WithMany()
                 .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.DentalCaseId);
+            e.HasOne<DentalCase>().WithMany()
+                .HasForeignKey(x => x.DentalCaseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Doctor>().WithMany()
+                .HasForeignKey(x => x.RequestedByDoctorId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Reports).WithOne(r => r.Order)
                 .HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Cascade);
         });

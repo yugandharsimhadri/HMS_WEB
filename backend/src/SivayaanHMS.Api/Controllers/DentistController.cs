@@ -25,7 +25,14 @@ public record CaseProcedureRequest(Guid? ProcedureId, string? Teeth, decimal? Pr
 
 public record UpdateCaseProcedureRequest(string? Teeth, decimal Price);
 
-public record SetDentalCaseStatusRequest(DentalCaseStatus Status);
+/// <summary>A reason is required to cancel; it goes on the case and into the audit log.</summary>
+public record SetDentalCaseStatusRequest(DentalCaseStatus Status, string? Reason = null);
+
+/// <summary>Taking a procedure off says why, and may cancel the case's waiting lab tests with it.</summary>
+public record RemoveCaseProcedureRequest(string? Reason, bool CancelLabTests = false);
+
+/// <summary>What a status change did besides the status: lab tests cancelled with the case.</summary>
+public record SetDentalCaseStatusResult(int LabTestsCancelled);
 
 /// <summary><c>NextSittingOn</c> may carry the time ("2026-12-15T10:30"); a date alone books 10:00.
 /// <c>BookAppointment</c> puts the next sitting on the appointment book.</summary>
@@ -309,17 +316,17 @@ public class DentistController(
     }
 
     [HttpPost("cases/{id:guid}/procedures/{lineId:guid}/remove")]
-    public async Task<ActionResult<DentalCase>> RemoveProcedure(Guid id, Guid lineId)
+    public async Task<ActionResult<DentalCase>> RemoveProcedure(Guid id, Guid lineId, RemoveCaseProcedureRequest request)
     {
-        try { return Ok(await dentist.RemoveCaseProcedureAsync(id, lineId)); }
+        try { return Ok(await dentist.RemoveCaseProcedureAsync(id, lineId, request.CancelLabTests, request.Reason, User.Identity?.Name)); }
         catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
     }
 
     [HttpPost("cases/{id:guid}/status")]
-    public async Task<IActionResult> SetStatus(Guid id, SetDentalCaseStatusRequest request)
+    public async Task<ActionResult<SetDentalCaseStatusResult>> SetStatus(Guid id, SetDentalCaseStatusRequest request)
     {
-        await dentist.UpdateCaseStatusAsync(id, request.Status);
-        return NoContent();
+        try { return Ok(new SetDentalCaseStatusResult(await dentist.UpdateCaseStatusAsync(id, request.Status, request.Reason, User.Identity?.Name))); }
+        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
     }
 
     // ── Sittings ───────────────────────────────────────────────────────────
