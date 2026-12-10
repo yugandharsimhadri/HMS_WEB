@@ -23,6 +23,7 @@ Read next, only as needed:
 | Frontend gate (tsc + oxlint at 0 warnings) | `.\dev\Check-Frontend.ps1` |
 | Commit + push, with secret scan | `.\dev\Commit-Push.ps1 -Paths backend,frontend/src,docs -MessageFile msg.txt` |
 | Release packages (API zip, frontend zip, migration SQL) | `.\dev\Build-Package.ps1` (or `-FrontendOnly`) |
+| Rebuild `docs/USER_GUIDE.pdf` after editing the guide | `.\dev\Build-UserGuide.ps1` |
 | Add a migration | `cd backend; dotnet ef migrations add <Name> --project src/SivayaanHMS.Data` |
 
 - The local PostgreSQL login comes from `backend/src/SivayaanHMS.Api/appsettings.Local.json`
@@ -50,7 +51,9 @@ Read next, only as needed:
   money rules, new endpoints, new migrations, files that matter.
 - `CLAUDE.md` (this file) — when a convention, script, gotcha or module rule changes.
 - The module's `docs/PARITY_*.md` — when behaviour diverges from or extends the desktop.
-- `docs/USER_GUIDE.md` — when what a clinic user does changes.
+- `docs/USER_GUIDE.md` — when what a clinic user does changes; then `.\dev\Build-UserGuide.ps1`
+  and commit the PDF with it. Describe only what is on screen now (check labels in the code or
+  the running app); drop pictures that show an old layout rather than leave them wrong.
 
 ---
 

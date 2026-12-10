@@ -440,7 +440,8 @@ many are new. Tests can be cancelled only until the sample is collected.
 ## W. Cancel something — and see every cancellation
 
 Every cancel — an appointment, an OPD token, an admission, an IP bill, a dental
-case, a procedure taken off a case, dental lab tests, dental lab work — asks
+case, a procedure taken off a case, dental lab tests, dental lab work, an
+overdue vaccine reminder skipped — asks
 **why**. The box is required; nothing is cancelled without a reason.
 
 - Cancelling a dental case that has lab tests ordered lists them: tests not yet
@@ -469,6 +470,18 @@ what opens first.
 | **Reports** | End of day, GST, expiry, low stock |
 | **Diagnostics** | Lab test billing. Only shown once switched on — [section 11](#11-diagnostics) |
 | **Settings** | Clinic details, doctors, screen layout, optional modules |
+
+The optional screens — **Appointments**, **Reminders**, **Diagnostics**,
+**Pediatrics**, **Gynecology**, **Dentist**, **Pathology Lab**, **In-patients** —
+appear in the menu once switched on under **Settings → Features**.
+
+## The side menu
+
+The menu shows each screen's **name beside its icon**, or folds down to the icons
+alone to give the screen more room. Switch between the two with **Collapse menu**
+(or **Expand menu** when folded) at the foot of the menu, or **Ctrl+B** from
+anywhere. Each computer remembers its own choice. A wide screen starts with the
+names showing; a tablet or a narrow window starts folded.
 
 ## The Dashboard
 
@@ -518,6 +531,13 @@ gets saved on top of another one.
 
 A form over the screen is opened for one job and taken away when that job is
 done. **Cancel**, or the **Esc** key, closes it and writes nothing.
+
+Every form where something is typed has **Clear** and **Cancel** side by side at
+the bottom, always in that order:
+
+- **Clear** puts the form back the way it opened — empty for something new, the
+  saved values for something being edited — and keeps it open.
+- **Cancel** closes it without saving.
 
 That is also why the lists behind them now have the whole window: the catalogue,
 the register and the stock list are no longer sharing it with a form.
@@ -815,29 +835,36 @@ A patient moves from one to the other and can be moved back.
 
 | On the tile | Meaning |
 |---|---|
-| Green number | **Token number**. What you call out |
+| Token, e.g. `DRAK-1` | **Token number** — what you call out. Each doctor has their own numbering every day, starting from 1, with the doctor's prefix in front (set on the doctor under **Settings → Doctors**; taken from their initials when left empty) |
 | Name | The patient |
 | `4F · 08:55` | Age, sex, and the time they were booked |
 | Grey line | What they came in with |
 | `Fee paid` / `Fee due` | Green if the consultation fee is taken, amber if not |
 | `just arrived` / `waiting 12m` | How long they have been sitting there |
 
-## Buttons on a waiting tile
+## Buttons on a tile
 
 | Button | What it does |
 |---|---|
-| **Consult** | Opens the consultation window for this patient |
-| **Fee** | Opens the fee form — see [section 5](#5-taking-the-consultation-fee) |
-| **Done** | Moves the tile to Completed without a consultation |
-| **Cancel** | Cancels the visit. Asks first. Greyed out once the fee has been taken or the visit is finished — see below |
+| **Arrived** | On an advance booking: the patient has come in. Moves them to Waiting (**F6**) |
+| **Consult** | Opens the consultation for this patient (**Enter**) |
+| **Back to waiting** | On a patient in consultation: sends them back to Waiting — for a consultation opened on the wrong token |
+| **Complete** | Moves the tile to Completed without a consultation (**F8**) |
+| **Fee** | Opens the fee form — see [section 5](#5-taking-the-consultation-fee) (**F4**) |
+| **Slip** / **Receipt** | Prints the token slip, or the fee receipt once paid (later copies marked DUPLICATE). **WhatsApp slip / receipt** beside it sends it to the patient |
+| **Rx** | Prints the prescription slip. Before the consultation it prints a blank one — letterhead, the patient, the doctor and the complaint taken at the desk, then fields and ruled lines to write on by hand. It does not wait for the fee. **WhatsApp Rx** sends it |
+| **Reopen** | On a completed tile: moves the patient back to Waiting |
+| **Cancel** | Cancels the visit — asks **why**, and the reason is required. Greyed out once the fee has been taken or the visit is finished — see below |
 
-## Buttons on a completed tile
+## One doctor, one patient at a time
 
-| Button | What it does |
-|---|---|
-| **Rx** | Prints the prescription slip. Before the consultation, prints a blank one — letterhead, the patient, the doctor and the complaint taken at the desk, then fields and ruled lines to write on by hand. It does not wait for the fee |
-| **Receipt** | Prints the fee receipt again, marked DUPLICATE |
-| **Reopen** | Moves the patient back to Waiting |
+A doctor can have only one patient **In consultation**. Pressing **Consult** on a
+second patient of the same doctor is refused with the name and token of the
+patient already in the room: *"That doctor is already in consultation with … —
+complete that consultation, or send it back to waiting, before starting this
+one."* This holds on every computer in the clinic, not only the one you are on.
+A doctor going back to their own patient is not a second consultation, and a
+tile forgotten yesterday does not block today.
 
 ## When a visit can no longer be cancelled
 
@@ -858,6 +885,11 @@ and the reports are counting.
 
 A visit that is only part-way through — the patient is in the room, nothing
 paid — can still be cancelled.
+
+**Every cancellation needs a reason.** The Cancel dialog has a required
+**Reason** box; the token is cancelled only once it is filled in, and the
+cancellation is recorded with your name and the time in **Reports →
+Cancellations**.
 
 ## Choosing tiles or rows
 
@@ -1366,13 +1398,18 @@ Every control, ringed and explained:
 
 | Control | What it does |
 |---|---|
-| **Medicine** | Type part of the name. Enter searches |
-| **Find** | Runs the search |
-| **Results list** | Shows pack, maker, rack and stock. Click one |
-| **Batch** | **The nearest-expiry batch with stock is chosen for you** |
+| **Medicine** | Type part of the name. A list opens under the box with each medicine's strength, pack, generic name, maker, stock, rack, schedule and **price** |
+| **Price** | The price the next unit sells at, per pack and per unit — *₹30.91 / strip of 15 · ₹2.06 per tablet*. **2 prices** marks a medicine whose stock on the shelf is at more than one MRP. Cheapest first; nothing-in-stock last |
+| **Choosing** | Click a row, or arrow down and **Enter**. Nothing is chosen for you; the box then shows the full name and the cursor moves to the quantity |
+| **Batch** | **The nearest-expiry batch with stock is chosen for you.** When the shelf holds the medicine at more than one price, **Add to bill** first asks which batch — which box is handed over decides what the customer pays. **F10** opens the batch chooser any time |
 | **Qty (units)** | **Tablets, not strips.** `5` sells five out of a strip |
-| **Add to bill** | Adds the line, then empties the search and lets go of the medicine. The bill is untouched — type the next medicine's name to carry on |
-| **Stock came in — add it** | Puts stock on the shelf from here. See below |
+| **Add to bill** | Adds the line, then empties the search. The bill is untouched — type the next medicine's name to carry on |
+| **Stock came in — add it** | Puts stock on the shelf from here (**F7**). See below |
+
+Two entries of the same medicine — *syp Seezcold* and *syp seez cold* — get
+noticed when the second is saved under **Medicines**: it asks whether this is a
+different medicine. Medicines entered twice by mistake can be merged — see
+[task Q](#q-merge-a-medicine-that-appears-twice).
 
 ## The medicine is in the shop but the screen says none
 
@@ -1413,11 +1450,17 @@ onto the shelf"* — before anything is committed.
 | Column | Notes |
 |---|---|
 | **MEDICINE**, **BATCH**, **EXPIRY** | What is being handed over |
-| **QTY** | Base units. Editable |
+| **QTY** | Base units. A line loaded from a prescription shows *6 prescribed · 4 taken* when less than prescribed is sold |
 | **PACKS** | Reads back as `2 × 10 TAB + 3` |
-| **MRP**, **DISC %** | Editable |
+| **MRP** | Per pack and per unit |
 | **GST %**, **AMOUNT** | Calculated |
-| **✕** | Removes the line |
+
+**To change a line, click it** (or move to it with ↑ ↓ and press **Enter**). A
+small window opens with the quantity and **−** / **+**, **Give full N** to sell
+what was prescribed, and the amount as it changes. **Update** saves it,
+**Remove** takes the line off, **Close** leaves it as it was. **Delete** on a
+selected row removes it straight away, with **Undo** for six seconds. A line
+keeps its place when its quantity changes, and a sealed pack cannot be broken.
 
 ## Customer (right)
 
@@ -1427,6 +1470,14 @@ onto the shelf"* — before anything is committed.
 | **Load prescription** (**F6**) | Puts every prescribed medicine that is in stock on the bill. Done for you when you choose a patient still waiting for medicines |
 | **Name** | The chosen patient's name. Typed only for a walk-in; defaults to `Guest`. **A walk-in needs no patient record** |
 | **Prescribed by** | Filled from the visit. Required on the bill for a Schedule H1 drug |
+
+## Bill saved
+
+Saving any bill — pharmacy, diagnostics, pathology lab, pediatrics — shows a
+**Bill saved** window: the bill number, the patient, how it was paid and the
+amount. **Print** is ready to press (a second print is marked DUPLICATE),
+**WhatsApp** sends it to the patient, **New bill** starts the next one and
+**Close** goes back to the screen.
 
 ## Totals
 
@@ -1709,7 +1760,16 @@ Collections report has its own cards for cash, UPI and card.
 | **Low stock** | Anything at or below its reorder level |
 | **Stock register** | Every batch on hand, searchable, with running totals for products, batches, units, cost value and MRP value |
 | **Schedule H1 register** | Statutory record of H1 sales, by date range, with a running total. **Keep for three years** |
+| **OPD by doctor** | How many patients each doctor saw and what their consultations brought in, over the dates chosen |
+| **Collections** | All the money taken, from every screen. The cards at the top — **Total**, **Cash**, **UPI**, **Card** (and **Insurance** when there is any) — filter the table when clicked |
+| **Concessions** | Every concession given on any bill, with its reason and who gave it |
+| **Cancellations** | The cancellation audit log: every appointment, OPD token, admission, IP bill, dental case, dental procedure, dental lab test, dental lab work and skipped vaccine reminder in the dates chosen — when, which screen, what, the patient, the amount taken off, **the reason** and **who** did it. Totals show the count, the amount and how many each person cancelled |
 | **Diagnostics** | Today's diagnostic bills, with **Reprint selected bill**. Only shown once that module is on |
+| **IP census**, **Admissions & discharges**, **IP bills**, **IP dues**, **Bed occupancy** | In-patients — shown once that module is on |
+| **Dental dues**, **Sittings due**, **Dental takings**, **Lab work pending**, **Lab tests by doctor** | Dentist — shown once that module is on. *Lab tests by doctor* lists the pathology tests each dentist ordered, with a total per doctor |
+
+Every report has **From** and **To** dates where a range makes sense, and
+exports to **Excel** (**F7**) or **PDF** (**F8**).
 
 ## Stock to reconcile
 
@@ -1964,6 +2024,14 @@ message like:
 > *Taking the fee could not be completed. The change could not be saved — it may
 > already exist, or a required field is missing. Nothing was changed.*
 
+## The screen is blank, or says "Failed to load module script"
+
+This happens just after a new version of HMS is put on the server, in a tab that
+was opened before it. The app reloads itself once when it notices; if the screen
+is still blank, press **Ctrl+F5** (or close the tab and open HMS again). If even
+that leaves it blank, the new version was not put on the server completely — ask
+whoever installed it to upload the frontend package again.
+
 ## Things it refuses on purpose
 
 | It says | Why |
@@ -1975,6 +2043,9 @@ message like:
 | "Bill … was already received on …" | Importing twice would double your stock |
 | "No MRP" during import | The counter prices from MRP and cannot sell without one |
 | "Batch number is required" | It has to appear on the bill by law |
+| "Say why …" | Every cancellation needs a reason — it is kept in the audit log |
+| "That doctor is already in consultation with …" | One patient at a time per doctor — complete that one, or send it back to waiting |
+| Lab tests "cannot be cancelled" | The lab has already taken the sample |
 
 ## Your data
 
@@ -2037,78 +2108,151 @@ inspector.
 # 18. The Dentist screen
 
 Optional — off by default, same as Diagnostics. Switched on from **Settings
-→ Features**, and once on it stays on; the nav button appears immediately,
-no restart needed. The patient panel sits above three tabs — **Cases**,
-**Treatment**, **Payments** — one task per tab, so nothing about sittings,
-replacements or payments is on screen while you are simply opening a case.
+→ Features**; the menu item appears immediately, no restart needed.
+
+Search the patient at the top (name, phone or patient no.; **Enter** picks the
+first match). Under the patient's name sits the **medical alert** strip, and
+under that the tabs:
+
+**Cases · Chart · Plans · Treatment · Payments · X-rays · Lab tests · Dental lab work**
+
+*Lab tests* is there only while **Pathology Lab** is switched on.
+
+## Medical alerts
+
+A red strip whenever the patient has something the dentist must know before
+touching them — diabetes, high BP, heart disease, blood thinners, a bleeding
+disorder, asthma, epilepsy, pregnancy, thyroid, kidney disease, hepatitis, HIV —
+and any allergies (kept on the patient's own record under **Patients**).
+**Edit** ticks the conditions and notes other medicines.
+
+With the lab on, the strip also shows:
+
+- **Recent lab:** the patient's out-of-range results from the last 90 days,
+  the ones that matter most first — INR, blood sugar, haemoglobin, platelets,
+  clotting times.
+- **Reminders** when a check is missing: a diabetic with no sugar test in the
+  last 30 days; a patient on blood thinners or with a bleeding disorder with no
+  INR or clotting test in the last 7 days. **Order tests** opens the order
+  straight away.
 
 ## Cases
 
-Pick a patient above, then open a case against a procedure or a package.
+The patient's cases — what, which teeth, started, status, total, paid and
+balance. **Click a case** to see it below, with its procedures and the buttons
+**Sittings**, **Payments**, **Print case sheet**, **Complete case**, **Cancel
+case** and **Close**.
 
-![Dentist — Cases, explained](images/dentist-cases-annotated.png)
+**Open a new case**
 
-| | Control | What it is for |
-|---|---|---|
-| 1 | **This patient's cases** | Every case on record for them. Select one to see it below |
-| 2 | **Procedure** | What the case is opened against — or **or Package** below it instead, never both |
-| 3 | **Mark completed** | Marks the selected case done. A later payment is still accepted — see **Cancel case** beside it for one that should not have been opened at all |
-| 4 | **Tooth** | FDI or Universal notation. Optional |
-| 5 | **Open case** | Opens the case at the procedure's own price — snapshotted, so a later master price change never moves it |
+1. **Doctor** — who is treating.
+2. **Against** — **Procedures** or a **Package**.
+3. One row per procedure: the **procedure** (its price fills the amount), the
+   **teeth** (type *36, 37* or click **Chart…** to pick them on the tooth
+   drawing) and the **amount**, which can be changed. **Others (type what was
+   done)…** takes any work not in the list with your own amount.
+4. **+ Add another procedure** for each further one. Several procedures done as
+   one treatment — a root canal and a crown on the same tooth — belong on one case.
+5. **Notes** if needed, then **Open case** (**F2**).
 
-Selecting a case shows its total, paid and balance, and a note pointing at
-the two tabs where the actual work happens — nothing about a sitting,
-replacement or payment can be entered from here.
+While a case is open its procedures can be **edited**, more can be added, and
+one can be **removed** — removing asks why (see *Cancelling* below).
+
+## Chart
+
+The tooth chart (FDI numbering, upper and lower, right and left), each tooth
+drawn by its type. **Click a tooth** to record what is wrong with it — decayed,
+missing, filled, root canal treated, crowned, implant, fractured, to be
+extracted, or watch — with a note; the condition is drawn on the tooth. **Set
+healthy** clears it. **Show milk teeth** switches to the child's chart. Below
+the chart, every recorded tooth with its condition, note and date.
+
+## Plans
+
+A treatment plan is an estimate for the patient to agree to before anything is
+started. **New plan**: a title, the doctor, the procedures with teeth and
+prices, and notes for the patient. **Print estimate** gives the patient a copy.
+
+A plan is **Proposed** until you **Mark accepted** or **Mark declined** (**Back
+to proposed** undoes it). From an accepted plan, tick the lines to start — or
+**Tick all** — and **Start as one case** or **Start as separate cases**. The
+plan list shows how many of its lines have been started.
 
 ## Treatment
 
-Sittings — what was done, and any anesthesia that day — and replacements —
-crowns, bridges, dentures, implants — against whichever case is selected on
-Cases.
+For the case chosen on **Cases** — its name, status, total, paid and balance
+stay at the top, with **Print case sheet** and **Switch case**.
 
-![Dentist — Treatment, explained](images/dentist-treatment-annotated.png)
-
-| | Control | What it is for |
-|---|---|---|
-| 1 | **Balance** | What is still owed, next to the total and what has already been paid |
-| 2 | **Case title** | Which case this is, and its status — the same strip repeats on Payments, so it is never lost switching tabs |
-| 3 | **Add replacement** | Adds the picked item at its own unit cost × quantity |
-| 4 | **Add sitting** | Logs the visit; the form clears itself once added, ready for the next one. Picking an anesthesia type fills in its default cost, which can still be changed |
-
-**Switch case ↗**, on the right of the strip, jumps straight back to Cases —
-for picking a different one without losing this one's progress, or simply
-for a look at the full case list again.
+- **Add a sitting** (**F7**): the work done, any anesthesia (its cost fills in),
+  and **Next sitting on** — a date and time, which is booked as a Dentist
+  appointment so the patient appears in **Appointments** and the reminders.
+- **Replacements**: crowns, bridges, dentures and other items charged on the
+  case. X-ray charges and lab test charges appear here too, as their own lines.
 
 ## Payments
 
-Record a payment against the same case, and see every payment already on
-it. Unlike the pharmacy counter, a dental case is not necessarily settled in
-one visit — a partial payment is normal, and the balance carries to the next
-one.
+Record a payment on the case — **Amount** (need not be the whole balance),
+**Mode** (Cash, UPI, Card), then **Record payment** or **Record & print**. A
+**Concession** with its reason can be given within the limit set in Settings.
+Every payment on the case is listed below with its receipt number. A cancelled
+case takes no payments; reopen it first.
 
-![Dentist — Payments, explained](images/dentist-payments-annotated.png)
+## X-rays
 
-| | Control | What it is for |
-|---|---|---|
-| 1 | **Amount** | How much is being paid right now — need not be the full balance |
-| 2 | **Payment mode** | Cash, UPI or card |
-| 3 | **Record & print receipt** | Records the payment and opens a receipt for it. **Record without printing** does the same without opening the preview |
-| 4 | **Payment history** | Every payment against this case, most recent included |
+**Add X-ray**: the type (IOPA, OPG…), teeth, date taken, the picture — from the
+sensor, or a phone photo of the film; JPG, PNG or PDF up to 8 MB, can be added
+later — the findings, and a **charge** (0 for none; a charge goes onto the case
+as its own line). **View** opens the picture with **Zoom in** / **Zoom out**.
 
-> ### Why a strip, not the whole detail panel
->
-> Total, paid, balance, title and status used to sit in the middle of one
-> crowded screen alongside sittings, replacements and payments, all visible
-> at once whether or not they were being used. Splitting those onto their
-> own tabs meant the case itself needed a way to stay in view without
-> repeating the Cases tab's full card — the strip is exactly that: enough to
-> know which case and how much is owed, nothing more, wherever it is
-> needed.
+## Lab tests
 
-The four masters this screen bills against — **Procedures**, **Dental
-Replacements**, **Anesthesia Types** and **Dental Packages** — live on the
-shared **General Master** screen, its own nav entry, alongside Pediatrics'
-Vaccine Master and the Procedure Master both specialties draw from.
+Pathology tests ordered for this patient — see [task V](#v-order-lab-tests-from-the-dentist-screen).
+**Order tests**: the case to bill on, **Requested by**, then the tests as rows
+(**Add a test**, or **Or a panel** for a package from Masters at the package
+price), a note for the lab, and **Send to lab**. The charge goes on the case.
+
+The list shows each order's status — *Sent to lab*, *Sample collected*,
+*Being checked*, *Ready* — and the tab shows **N new** when
+results have come in. **Results are shown once the lab has verified them**,
+out-of-range values in red; **Print** gives the lab report. An order can be
+**cancelled** (with a reason) only until the lab has taken the sample; its
+charge then comes off the case.
+
+## Dental lab work
+
+Crowns, bridges, dentures and other work made by an outside dental lab.
+**Send to lab**: the work, the lab, teeth, shade, material, the case it is for,
+sent on, due back, the **lab cost** (what the lab charges the clinic — not added
+to the patient's bill) and notes. Mark it **Received**, then **Fitted**, or
+**Back to lab** for a remake. Overdue work is marked. **Cancel** asks why.
+**Reports → Lab work pending** lists everything still out.
+
+## Cancelling a case or taking a procedure off
+
+**Cancel case** and **Remove** on a procedure always ask **why** — the reason is
+required and goes into **Reports → Cancellations** with your name and the time.
+A cancelled case shows its reason and date, and can be reopened (**Reopen
+case**).
+
+If lab tests are ordered on the case, the dialog lists them first:
+
+- Tests the lab **has not sampled yet** are cancelled **with the case**, and
+  their charge comes off it. When taking off one procedure you choose whether
+  to cancel them too.
+- Tests the lab **has already started** cannot be cancelled; their charge stays
+  on the case. As a cancelled case takes no payments, collect for those tests
+  first — or complete the case instead of cancelling it.
+
+## The case sheet
+
+**Print case sheet** prints the whole case — the patient, doctor and status,
+the procedures and teeth, case notes, every sitting, the replacements, what has
+been paid and the balance, and the lab tests with their results once verified.
+
+The masters this screen bills against — **Procedures**, **Dental
+Replacements**, **Anesthesia Types** and **Dental Packages** — live under
+**Masters**, alongside Pediatrics' Vaccine Master and the Procedure Master both
+specialties draw from.
 
 ---
 
@@ -2151,7 +2295,7 @@ booked either way. The wording is fixed, never typed:
 |---|---|---|
 | 1 | **Day** | Any day, not just today — pick one to see its own list |
 | 2 | **The list** | Everyone booked for the chosen day, across every module |
-| 3 | **Check in** | Converts the appointment into a real OPD visit and hands it a token — wired up for the General module only today. A Dentist or Pathology Lab appointment is still tracked here, but is checked in from its own screen |
+| 3 | **Check in** | Converts the appointment into a real OPD visit and hands it a token. A Dentist patient with an open dental case checks in as a **dental sitting** — no consultation fee. A review within the valid days, or a package consultation, is checked in with no fee due too; the message says which |
 | 4 | **Cancel** | A reason is required — kept against the appointment, not just a silent removal |
 | 5 | **Reschedule** | Moves it to a new date and time without cancelling and rebooking |
 | — | **WhatsApp welcome** | Sends the welcome for that appointment with one click. Shown while WhatsApp is on for the clinic and the appointment is still scheduled. Once sent, the row says *Welcome sent on WhatsApp* and the button reads **Resend welcome** |
@@ -2295,6 +2439,18 @@ report** stays greyed out until the order is verified.
 
 > A result outside its own reference range flags itself automatically — H
 > or L beside the value — the moment it is saved, no separate step needed.
+
+## Requested by doctors
+
+Tests a dentist orders from the **Dentist** screen arrive here under **Requested
+by doctors** — patient, order number, doctor, tests and status — until they are
+verified. Click one to open the patient's order, then collect the sample, enter
+and verify the results as usual.
+
+These orders are **paid on the dental bill**, not here: the order shows *On dental
+case*, its tests and price cannot be changed at the lab, its receipt reads
+*CHARGED TO DENTAL CASE*, and it is left out of the lab's takings so the money
+is counted once. The dentist sees the results as soon as they are verified.
 
 ## Master
 

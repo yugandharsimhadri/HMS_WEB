@@ -181,6 +181,20 @@ during - the doctor carries paper into the room, not a screen.
   a stable JWT key so a restart does not sign everyone out. See CLAUDE.md, "Never point local
   dev or tests at a clinic's real database".
 
+### User guide brought up to date (docs/USER_GUIDE.md + PDF)
+- Section 18 Dentist rewritten for the current screen: medical alerts with recent lab values,
+  Cases (several procedures, Others, teeth picker), Chart, Plans, Treatment, Payments, X-rays,
+  Lab tests, Dental lab work, cancelling with tests, the case sheet. The old annotated Dentist
+  pictures showed the previous layout and were dropped.
+- Side menu (collapse, Ctrl+B); Clear/Cancel on every form; OPD tokens per doctor (`DRAK-1`), the
+  tile buttons as they are now, one consultation per doctor, cancel needs a reason; pharmacy
+  counter search list with prices, batch question and F10, the bill-line window, Bill saved;
+  Reports tab list (Collections, Concessions, Cancellations, IP and Dental tabs); appointment
+  check-in as a dental sitting; Pathology "Requested by doctors";
+  troubleshooting for "Failed to load module script"; tasks V and W.
+- `dev\Build-UserGuide.ps1` rebuilds `docs/USER_GUIDE.pdf` (Markdown → HTML with
+  `dev/userguide/md2html.js`, then Edge headless to A4 PDF). Run it whenever the guide changes.
+
 ### Fix: "Expected a JavaScript module script but the server responded with text/html"
 - Cause 1 — packages: Windows PowerShell 5.1's `Compress-Archive` wrote zip entries as
   `assets\x.js`. Cloudflare Pages and non-Windows unzip tools treat that as a file *named*

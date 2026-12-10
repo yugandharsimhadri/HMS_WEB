@@ -9,6 +9,7 @@ All are PowerShell, run from the repo root, and find the repo from their own loc
 | `Run-Tests.ps1 [-Filter ...] [-SamplePdfs dir]` | `dotnet test` in **Release** (no clash with the running Debug API), printing only the summary and failures. `-SamplePdfs` makes document tests save their PDFs for a visual check. Exit code = test result. |
 | `Check-Frontend.ps1` | `tsc -b` then `oxlint` at 0 warnings. Stops on the first failure. |
 | `Commit-Push.ps1 -Paths ... -MessageFile f` | Stages only the named paths (or `-All`), refuses secret files and secret patterns, commits, pushes (`-NoPush` to skip). |
+| `Build-UserGuide.ps1` | Rebuilds `docs\USER_GUIDE.pdf` from `docs\USER_GUIDE.md` (Node + Microsoft Edge headless, A4). Commit the PDF with the guide. |
 | `Build-Package.ps1 [-FrontendOnly] [-Since commit] [-Suffix plus]` | Needs a clean tree. Builds `backend\artifacts\SivayaanHMS-IIS-<date>-<commit>.zip` (API + Migrate-Database.ps1 + template + VERSION.txt + idempotent BOM-free `apply-pending-migrations.sql`) and `SivayaanHMS-Frontend-<date>-<commit>.zip`. VERSION.txt lists the commits and **new migrations** since the last package (`backend\artifacts\last-build.txt`). Carries the server's `appsettings.Production.json` over from the newest earlier IIS zip. |
 
 ## First-time setup on a new machine
