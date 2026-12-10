@@ -1659,11 +1659,21 @@ recent included. Both shown only once that module is on.
 ## Finding a report
 
 Every report the clinic has sits under **Reports** in the menu on the left.
-Click the **+** beside it and they open, grouped by the part of the clinic they
-belong to — Money, Clinic, Pharmacy, Diagnostics, Dentist, In-patients. Click
-the **−** and they fold away again. Whether you leave it open or shut is
-remembered for you, on your own machine: the pharmacist and the dentist can
-keep different menus on the same system.
+Click the **+** beside it and the groups open — Money, Clinic, Pharmacy,
+Diagnostics, Dentist, In-patients — and each group has a **+** of its own, with
+the number of reports in it beside the name, so you can see what is in a group
+without opening it.
+
+Above the groups, **“5 of 24 shown”** tells you how much is open, and **Expand
+all** opens every group at once (then offers **Collapse all**). A group that is
+shut but holds the report you are reading keeps a small blue dot, so you never
+lose your place.
+
+Whatever you leave open is remembered for you, on your own machine: the
+pharmacist and the dentist can keep different menus on the same system. A small
+clinic — four groups or fewer — starts with everything open, because there is
+nothing to be gained by folding away fourteen reports. A clinic running every
+module starts with just the group you are reading from.
 
 A module you have switched off in **Settings → Features** takes its whole
 group with it — the heading and its reports together. A clinic with no dentist

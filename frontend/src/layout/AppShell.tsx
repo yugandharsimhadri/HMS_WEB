@@ -2,7 +2,7 @@ import { useGeneralSettings } from '../settings/SettingsContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { reportGroupsFor } from '../reports/catalogue';
+import { firstReportFor, groupOf, reportGroupsFor } from '../reports/catalogue';
 import { CommandPalette, type Destination, type PaletteAction } from '../shell/CommandPalette';
 import { ShortcutSheet } from '../shell/ShortcutSheet';
 import { ANYWHERE, describeCombo, useHotkey } from '../shell/hotkeys';
@@ -22,8 +22,42 @@ const NAV_KEY = 'sivayaanhms:nav';
  *  like the two above: the pharmacist and the dentist want different menus out
  *  of the same clinic. */
 const REPORTS_KEY = 'sivayaanhms:nav-reports';
+/** Which groups under Reports are open, as `{ money: true, … }`. Null until
+ *  this person has opened or shut one; see `defaultOpenGroups`. */
+const GROUPS_KEY = 'sivayaanhms:nav-report-groups';
 
 type Theme = 'light' | 'dark';
+type OpenGroups = Record<string, boolean>;
+
+/** What a person sees before they have chosen anything.
+ *
+ *  A small clinic - four groups or fewer, which is most of them - gets the
+ *  whole list open: collapsing nine reports is an extra click for nothing. A
+ *  clinic running everything gets just the group holding the report on screen,
+ *  because twenty-nine reports under Masters and Settings buries them.
+ *
+ *  Derived while rendering rather than seeded into state, so it can follow the
+ *  report being read until the moment this person expresses a preference - and
+ *  so it costs no effect. */
+function defaultOpenGroups(keys: string[], currentGroup: string | undefined): OpenGroups {
+  const open: OpenGroups = {};
+  const all = keys.length <= 4;
+  for (const key of keys) open[key] = all || key === (currentGroup ?? keys[0]);
+  return open;
+}
+
+function readOpenGroups(): OpenGroups | null {
+  const saved = localStorage.getItem(GROUPS_KEY);
+  if (!saved) return null;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    return parsed && typeof parsed === 'object' ? (parsed as OpenGroups) : null;
+  } catch {
+    // Someone's localStorage, not ours to trust: fall back to the default
+    // rather than taking the menu down with a parse error.
+    return null;
+  }
+}
 type Density = 'dense' | 'comfortable';
 
 /** Open shows each menu item's name beside its icon; closed is the icon rail. What this person
@@ -59,10 +93,39 @@ export function AppShell() {
   const reportGroups = useMemo(() => reportGroupsFor(general), [general]);
 
   // Which report the menu should mark as the one being read. `ReportsPage`
-  // falls back to the day book when `?tab=` is missing, so the menu does too -
-  // otherwise arriving on /reports leaves nothing marked.
-  const currentReport =
-    location.pathname === '/reports' ? (searchParams.get('tab') ?? 'daybook') : null;
+  // falls back to the first report it can open when `?tab=` is missing, so the
+  // menu does too - otherwise arriving on /reports leaves nothing marked.
+  const currentReport = location.pathname === '/reports'
+    ? (searchParams.get('tab') ?? firstReportFor(general).id)
+    : null;
+  const currentGroup = currentReport ? groupOf(currentReport)?.key : undefined;
+
+  const [chosenGroups, setChosenGroups] = useState<OpenGroups | null>(readOpenGroups);
+  const openGroups = useMemo(
+    () => chosenGroups ?? defaultOpenGroups(reportGroups.map((g) => g.key), currentGroup),
+    [chosenGroups, reportGroups, currentGroup],
+  );
+
+  const reportTotal = reportGroups.reduce((n, g) => n + g.reports.length, 0);
+  const reportsShown = reportGroups.reduce(
+    (n, g) => (openGroups[g.key] ? n + g.reports.length : n), 0,
+  );
+  const everyGroupOpen = reportGroups.every((g) => openGroups[g.key]);
+
+  const setGroups = useCallback((next: OpenGroups) => {
+    localStorage.setItem(GROUPS_KEY, JSON.stringify(next));
+    setChosenGroups(next);
+  }, []);
+
+  const toggleGroup = useCallback((key: string) => {
+    setGroups({ ...openGroups, [key]: !openGroups[key] });
+  }, [openGroups, setGroups]);
+
+  const toggleEveryGroup = useCallback(() => {
+    const next: OpenGroups = {};
+    for (const group of reportGroups) next[group.key] = !everyGroupOpen;
+    setGroups(next);
+  }, [reportGroups, everyGroupOpen, setGroups]);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -230,6 +293,7 @@ export function AppShell() {
                       <Icon />
                       <span className="nav-label">{item.label}</span>
                     </NavLink>
+                    <span className="nav-count">{reportTotal}</span>
                     <button
                       type="button"
                       className="nav-twisty"
@@ -242,23 +306,51 @@ export function AppShell() {
                     </button>
                   </div>
 
-                  {reportsOpen && reportGroups.map((group) => (
-                    <div key={group.key}>
-                      {/* A heading, not a button: Reports is the only thing in
-                          the menu that opens and shuts. */}
-                      <div className="nav-group">{group.label}</div>
-                      {group.reports.map((report) => (
-                        <Link
-                          to={`/reports?tab=${report.id}`}
-                          key={report.id}
-                          className={currentReport === report.id ? 'nav-report active' : 'nav-report'}
-                          aria-current={currentReport === report.id ? 'page' : undefined}
-                        >
-                          <span className="nav-label">{report.label}</span>
-                        </Link>
-                      ))}
+                  {reportsOpen && (
+                    <div className="nav-tally">
+                      <span>{reportsShown} of {reportTotal} shown</span>
+                      <button type="button" className="nav-tally-action" onClick={toggleEveryGroup}>
+                        {everyGroupOpen ? 'Collapse all' : 'Expand all'}
+                      </button>
                     </div>
-                  ))}
+                  )}
+
+                  {reportsOpen && reportGroups.map((group) => {
+                    const groupOpen = openGroups[group.key] === true;
+                    // A shut group holding the report being read keeps a mark,
+                    // so collapsing never loses your place.
+                    const holdsCurrent = !groupOpen && group.key === currentGroup;
+                    return (
+                      <div key={group.key}>
+                        <button
+                          type="button"
+                          className="nav-group"
+                          aria-expanded={groupOpen}
+                          onClick={() => toggleGroup(group.key)}
+                        >
+                          <span className="nav-twisty nav-twisty-sm" aria-hidden="true">
+                            {groupOpen ? '−' : '+'}
+                          </span>
+                          <span className="nav-group-name">{group.label}</span>
+                          {holdsCurrent && (
+                            <span className="nav-here" title="The report you are reading is in here" />
+                          )}
+                          <span className="nav-count">{group.reports.length}</span>
+                        </button>
+
+                        {groupOpen && group.reports.map((report) => (
+                          <Link
+                            to={`/reports?tab=${report.id}`}
+                            key={report.id}
+                            className={currentReport === report.id ? 'nav-report active' : 'nav-report'}
+                            aria-current={currentReport === report.id ? 'page' : undefined}
+                          >
+                            <span className="nav-label">{report.label}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             }

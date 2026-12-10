@@ -12,6 +12,28 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Every report group in the menu opens and shuts on its own
+
+**No migration.** Frontend only.
+
+- Each group under **Reports** now carries its own `+` / `−` and the number of
+  reports in it, so a shut group still says what it holds. Above them,
+  **"n of m shown"** and one **Expand all** / **Collapse all**.
+- A shut group holding the report being read keeps a **blue dot**, so collapsing
+  never loses your place.
+- **What opens by default**, until this person opens or shuts one themselves:
+  a clinic with **four groups or fewer** gets all of them open - collapsing
+  fourteen reports is an extra click for nothing - and a clinic with more gets
+  only the group holding the report on screen. Derived while rendering rather
+  than seeded into state, so before a preference exists it follows the report
+  being read, and it costs no effect.
+- The choice is stored per person per machine as `sivayaanhms:nav-report-groups`
+  (`{"money":true,…}`). Unreadable JSON there falls back to the default rather
+  than taking the menu down.
+- Files: `layout/AppShell.tsx` (`defaultOpenGroups`, `readOpenGroups`),
+  `index.css` (`.nav-group` is now a button, plus `.nav-count`, `.nav-here`,
+  `.nav-tally`).
+
 ### The Reports screen: no tab strip, the report's own name, and figures that belong to it
 
 **No migration.** Frontend only.
@@ -49,8 +71,8 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 - **Reports** in the left menu is now the one entry with something under it: a `+` beside it
   opens the clinic's reports, grouped by the module that owns them (Money, Clinic, Pharmacy,
-  Diagnostics, Dentist, In-patients). Group names are headings, not buttons - Reports is the
-  only thing in the menu that opens and shuts. The link itself still opens the screen.
+  Diagnostics, Dentist, In-patients). The link itself still opens the screen. (Groups started
+  as plain headings; the entry below gave each one a `+` of its own.)
 - Open or shut is remembered per person per machine (`sivayaanhms:nav-reports`), like the menu
   width and the theme, because the pharmacist and the dentist want different menus out of one
   clinic. It starts shut, so nobody's first sign-in buries Masters and Settings.
