@@ -12,6 +12,37 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### The Reports screen: no tab strip, the report's own name, and figures that belong to it
+
+**No migration.** Frontend only.
+
+- **The twenty-four-tab strip is gone.** It wrapped onto four rows in an order
+  nobody could predict. The reports are now in the main menu under **Reports**
+  (previous entry) and behind **Choose report** on the screen, for whoever keeps
+  the menu collapsed to icons. The picker lists each report with a line about
+  what it is for, and filters on both - *inspector* finds the Schedule H1
+  register, *stock* finds both stock reports.
+- **The report's own name is the heading**, with its group above it
+  (`Reports > Money`). All twenty-four were headed "Reports", so every printout
+  and screenshot looked alike.
+- **Money rule, visible**: the four pharmacy cards (sales, cash, UPI, card) are
+  drawn over the **Day book** and the **GST summary** only, and only when the
+  Pharmacy module is on. They used to sit over every report, so a clinic reading
+  Dental dues saw "Pharmacy sales ₹0.00" above it and a clinic with no pharmacy
+  saw four cards of zeroes it could never fill. The day-book summary is no
+  longer even fetched for the reports that do not show it.
+- `reports/catalogue.ts` is now the **single list**: the menu and the screen
+  read the same groups, ids, kinds and endpoint overrides, so a report can no
+  longer exist in one and 404 in the other. `ReportsPage`'s three tab arrays are
+  gone. The order within it is still fixed, and the three reports with no export
+  of their own still hold their place with kind `None`.
+- Deliberate divergences from the desktop are recorded in
+  `docs/PARITY_REPORTS.md` under "Where this screen now departs from the
+  desktop, on purpose" (D.1-D.3); items 1.1-1.3 stay ☑.
+- Files: `reports/catalogue.ts`, `reports/ReportPicker.tsx` (new),
+  `pages/ReportsPage.tsx`, `index.css` (`.crumbs`, `.report-picker`,
+  `.report-group`, `.report-choice`), `docs/USER_GUIDE.md` §13.
+
 ### The report list moved into the main menu, under Reports
 
 **No migration.** Frontend only.

@@ -222,3 +222,24 @@ Also added, all present on the desktop and absent here:
   An unpaid OPD visit carries no id, so it cannot offer a receipt that does
   not exist.
 - **Enter submits the bill search**, matching the view's `KeyBinding`.
+
+---
+
+## Where this screen now departs from the desktop, on purpose
+
+The web app has reports the desktop never had. The desktop's ten tabs became
+twenty-four once Collections, Concessions, Cancellations, the five in-patient
+and the five dental reports were built, and twenty-four tabs in one strip is
+not what `TabOrder` was designed to carry. These three changes are deliberate
+divergences, not gaps.
+
+| # | Change | Why |
+|---|---|---|
+| D.1 | **The tab strip is gone.** The reports are listed in the main menu under **Reports**, grouped by the module that owns them, and on the screen behind **Choose report** | Twenty-four tabs wrapped onto four rows in no order a user could predict - "Part packs" between "Expiring soon" and "Stock to reconcile", "Dental dues" beside "Bed occupancy". Neither the strip nor the desktop's fixed order survives that many |
+| D.2 | **The report's own name is the heading**, with its group above it (`Reports > Money`), in place of `Reports` on all of them | Every report, printout and screenshot was headed "Reports", which told the reader nothing about what they were looking at |
+| D.3 | **The four pharmacy cards (sales, cash, UPI, card) appear over the Day book and the GST summary only**, and only when the Pharmacy module is on. The desktop draws them over every tab | A clinic reading Dental dues or Bed occupancy was shown "Pharmacy sales ₹0.00" above it, and a clinic with no pharmacy was shown four cards of zeroes it could never fill. A figure that does not belong to the report under it is worse than no figure. The summary is no longer fetched for the reports that do not show it |
+
+`1.1`, `1.2` and `1.3` above record what the desktop did and stay ☑: the order
+in `reports/catalogue.ts` is still fixed, the three reports with no export of
+their own still hold their place in it with kind `None`, and each report still
+shows only the filters it reads.

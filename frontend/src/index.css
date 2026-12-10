@@ -2426,3 +2426,47 @@ button.link { background: none; border: 0; padding: 0; box-shadow: none; color: 
 .reason-row { margin-top: 12px; }
 .reason-row textarea { width: 100%; }
 .overlay-body .reason-row > label { flex-direction: row; align-items: baseline; gap: 0; }
+
+/* Reports: the report's own name is the heading, with the module it belongs to
+   above it. Twenty-four reports all headed "Reports" told the reader nothing,
+   and made every printout and screenshot look alike. */
+.crumbs {
+  margin: 0 0 2px;
+  font-size: var(--fs-xs);
+  color: var(--c-text-3);
+  letter-spacing: 0.03em;
+}
+.crumbs span { margin: 0 2px; }
+
+/* The report list on the screen, for whoever keeps the menu collapsed. */
+.report-picker { width: min(620px, 94vw); }
+.report-picker .overlay-body { max-height: 62vh; overflow-y: auto; }
+.report-group { margin-top: var(--gap); }
+.report-group:first-of-type { margin-top: 6px; }
+.report-group h3 {
+  margin: 0 0 4px;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--c-text-3);
+}
+.report-choice {
+  display: block;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: none;
+  padding: 8px 10px;
+  margin-bottom: 3px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  box-shadow: none;
+}
+.report-choice:hover { background: var(--c-surface-2); border-color: var(--c-line); }
+.report-choice.current { background: var(--c-accent-weak); border-color: var(--c-accent); }
+.report-choice-name { display: block; font-size: var(--fs-base); font-weight: 600; color: var(--c-text); }
+.report-choice.current .report-choice-name { color: var(--c-accent); }
+.report-choice-about { display: block; font-size: var(--fs-sm); color: var(--c-text-2); margin-top: 1px; }

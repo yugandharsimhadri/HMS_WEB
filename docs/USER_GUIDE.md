@@ -1656,10 +1656,34 @@ recent included. Both shown only once that module is on.
 
 ![Reports](images/reports.png)
 
-Across the top for the chosen date: pharmacy sales, cash, UPI, consultation fees
-collected, and OPD visits.
+## Finding a report
 
-| Tab | What it is for |
+Every report the clinic has sits under **Reports** in the menu on the left.
+Click the **+** beside it and they open, grouped by the part of the clinic they
+belong to — Money, Clinic, Pharmacy, Diagnostics, Dentist, In-patients. Click
+the **−** and they fold away again. Whether you leave it open or shut is
+remembered for you, on your own machine: the pharmacist and the dentist can
+keep different menus on the same system.
+
+A module you have switched off in **Settings → Features** takes its whole
+group with it — the heading and its reports together. A clinic with no dentist
+never sees the dental reports.
+
+If you work with the menu collapsed to icons, use **Choose report** at the top
+of the screen instead. It lists the same reports with a line about each one,
+and you can type to narrow them — searching *stock* finds both stock reports,
+searching *inspector* finds the Schedule H1 register.
+
+The heading on the screen is the report's own name, with its group above it, so
+a printout or a screenshot says what it is.
+
+## What each report is for
+
+Figures above the table belong to the report under them. The pharmacy and
+consultation totals sit over the **Day book** and the **GST summary**; the
+Collections report has its own cards for cash, UPI and card.
+
+| Report | What it is for |
 |---|---|
 | **Day book** | Every bill for the day. **Find any bill** searches every date by bill number or customer name. **Reprint selected bill** prints it again |
 | **GST summary** | Taxable value, CGST and SGST grouped by rate — what a return needs |
@@ -1668,7 +1692,7 @@ collected, and OPD visits.
 | **Part packs** | Opened strips with less than a full pack left — sell these first, or write them off deliberately under Inventory → Correct the stock count |
 | **Stock to reconcile** | Everything put on the shelf at the counter with no supplier bill behind it. See below |
 | **Low stock** | Anything at or below its reorder level |
-| **Stock Register** | Every batch on hand, searchable, with running totals for products, batches, units, cost value and MRP value |
+| **Stock register** | Every batch on hand, searchable, with running totals for products, batches, units, cost value and MRP value |
 | **Schedule H1 register** | Statutory record of H1 sales, by date range, with a running total. **Keep for three years** |
 | **Diagnostics** | Today's diagnostic bills, with **Reprint selected bill**. Only shown once that module is on |
 

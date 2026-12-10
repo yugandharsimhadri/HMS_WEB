@@ -7,6 +7,10 @@ import { todayInput, type Range } from '../shell/dates';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { useLoad } from '../shell/useLoad';
+import { ReportPicker } from '../reports/ReportPicker';
+import {
+  firstReportFor, groupOf, reportById, reportGroupsFor, type ReportEntry,
+} from '../reports/catalogue';
 import type {
   CollectionsSummary, DayBookSummary,
   DiagnosticsReport,
@@ -17,62 +21,16 @@ import type {
   PaymentMode,
 } from '../api/types';
 
-/** The tab order. `None` holds a place for the two tabs with no export of
- * their own, exactly as the desktop's `TabOrder` array does, so inserting or
- * reordering a tab can never point an export at the wrong report. */
-interface Tab {
-  id: string;
-  label: string;
-  kind: ReportKind;
-  /** Endpoint override for the two tabs that are not a `ReportKind`. */
-  path?: string;
-}
-
-const TABS: Tab[] = [
-  { id: 'daybook', label: 'Day book', kind: 'DayBook' },
-  { id: 'gst', label: 'GST summary', kind: 'GstSummary' },
-  { id: 'opd', label: 'OPD register', kind: 'OpdRegister' },
-  // Grouped by doctor over a range — a day rarely says much about one
-  // doctor's own load, so this sits with Collections and the GST summary
-  // rather than the single-day OPD Register above it.
-  { id: 'opd-doctor', label: 'OPD by doctor', kind: 'OpdByDoctor' },
-  { id: 'expiring', label: 'Expiring soon', kind: 'ExpiringSoon' },
-  { id: 'partpacks', label: 'Part packs', kind: 'None', path: '/api/reports/part-packs' },
-  { id: 'reconcile', label: 'Stock to reconcile', kind: 'None', path: '/api/reports/to-reconcile' },
-  { id: 'lowstock', label: 'Low stock', kind: 'LowStock' },
-  { id: 'stock', label: 'Stock Register', kind: 'StockRegister' },
-  { id: 'h1', label: 'Schedule H1 register', kind: 'ScheduleH1' },
-  // Money in, from every module, grouped by how it was paid — the till and
-  // the bank statement are checked against this one.
-  { id: 'collections', label: 'Collections', kind: 'Collections' },
-  // Every concession given, on every kind of bill, with why and by whom.
-  { id: 'concessions', label: 'Concessions', kind: 'Concessions' },
-  { id: 'cancellations', label: 'Cancellations', kind: 'Cancellations' },
-  // Last, and with no export of its own — the desktop's tenth tab.
-  { id: 'diagnostics', label: 'Diagnostics', kind: 'None', path: '/api/reports/diagnostics' },
-];
-
-/** Shown only when the In-patients module is on. The census and dues are about now; the
- * other three are read over the From/To range. */
-const IP_TABS: Tab[] = [
-  { id: 'ip-census', label: 'IP census', kind: 'IpCensus' },
-  { id: 'ip-register', label: 'Admissions & discharges', kind: 'IpRegister' },
-  { id: 'ip-bills', label: 'IP bills', kind: 'IpBills' },
-  { id: 'ip-dues', label: 'IP dues', kind: 'IpDues' },
-  { id: 'ip-occupancy', label: 'Bed occupancy', kind: 'BedOccupancy' },
-];
+/**
+ * The reports themselves live in `reports/catalogue.ts`, grouped by the module
+ * that owns them — one list, shared with the report list in the main menu, so
+ * the two can never offer different reports. What stays here is only what the
+ * screen does with the one that is open.
+ */
+type Tab = ReportEntry;
 
 const IP_KINDS: ReportKind[] = ['IpCensus', 'IpRegister', 'IpBills', 'IpDues', 'BedOccupancy'];
 
-/** Shown only when the Dentist module is on. Dues and lab work are about now; sittings due
- * and takings are read over the From/To range. */
-const DENTAL_TABS: Tab[] = [
-  { id: 'dental-dues', label: 'Dental dues', kind: 'DentalDues' },
-  { id: 'dental-sittings', label: 'Sittings due', kind: 'DentalSittingsDue' },
-  { id: 'dental-takings', label: 'Dental takings', kind: 'DentalTakings' },
-  { id: 'dental-lab', label: 'Lab work pending', kind: 'DentalLabPending' },
-  { id: 'dental-tests', label: 'Lab tests by doctor', kind: 'DentalLabTests' },
-];
 const SNAPSHOT_KINDS: ReportKind[] = ['IpCensus', 'IpDues', 'DentalDues', 'DentalLabPending'];
 
 /** Every report about what happened is read over From/To; the stock views, the census and
@@ -160,11 +118,8 @@ export function ReportsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
 
-  const tabs = useMemo(() => [
-    ...TABS,
-    ...(general?.inpatientEnabled ? IP_TABS : []),
-    ...(general?.dentistEnabled ? DENTAL_TABS : []),
-  ], [general?.inpatientEnabled, general?.dentistEnabled]);
+  const groups = useMemo(() => reportGroupsFor(general), [general]);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // ?tab=ip-register opens straight onto a report - the dashboard's tiles and
   // the report list in the menu both link here. The URL is the selected tab
@@ -172,15 +127,17 @@ export function ReportsPage() {
   // while this screen is already open, and state seeded once would ignore that
   // and leave the menu pointing at a report the screen is not showing.
   const tab = useMemo(
-    () => [...TABS, ...IP_TABS, ...DENTAL_TABS].find((t) => t.id === params.get('tab')) ?? TABS[0],
-    [params],
+    () => reportById(params.get('tab')) ?? firstReportFor(general),
+    [params, general],
   );
+  const group = useMemo(() => groupOf(tab.id), [tab.id]);
   // Replace, not push: twenty tabs would otherwise be twenty presses of Back
   // between the queue and wherever the user came from.
   const setTab = useCallback((next: Tab) => {
     const q = new URLSearchParams(params);
     q.set('tab', next.id);
     setParams(q, { replace: true });
+    setPickerOpen(false);
   }, [params, setParams]);
 
   const [range, setRange] = useState<Range>(() => ({ from: todayInput(), to: todayInput() }));
@@ -266,14 +223,21 @@ export function ReportsPage() {
   // module. The pharmacy cards above the other tabs are pharmacy bills only, and read as the
   // clinic's cash beside a Collections table they did not agree with.
   const isCollections = tab.kind === 'Collections';
+  const pharmacyOn = general?.pharmacyEnabled !== false;
+
+  /** The day book's own cards: the counter's takings and the consultation
+   *  fees beside them. They describe the money reports and nothing else, so
+   *  they are not drawn — nor fetched — over a stock count or a ward census. */
+  const showsDayBookCards = tab.kind === 'DayBook' || tab.kind === 'GstSummary';
+
   const loadSummary = useCallback(async () => {
     try {
       if (isCollections) setTakings(await api.get<CollectionsSummary>(`/api/reports/collections/summary?from=${from}&to=${to}`));
-      else setSummary(await api.get<DayBookSummary>(`/api/reports/day-book/summary?from=${from}&to=${to}`));
+      else if (showsDayBookCards) setSummary(await api.get<DayBookSummary>(`/api/reports/day-book/summary?from=${from}&to=${to}`));
     } catch {
       if (isCollections) setTakings(null); else setSummary(null);
     }
-  }, [from, to, isCollections]);
+  }, [from, to, isCollections, showsDayBookCards]);
 
   const loadThisTab = useCallback(() => load(tab), [load, tab]);
   useLoad(loadThisTab);
@@ -382,10 +346,22 @@ export function ReportsPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Reports</h1>
-          <p className="hint">{table ? `${table.title} · ${table.dateLabel}` : 'Loading…'}</p>
+          {/* The report's own name is the heading. "Reports" was the heading
+              on all twenty-four of them, which told the reader nothing about
+              what they were looking at and made every screenshot and every
+              printout look alike. */}
+          <p className="crumbs">
+            Reports
+            {group && <> <span aria-hidden="true">›</span> {group.label}</>}
+          </p>
+          <h1>{tab.label}</h1>
+          <p className="hint">{table ? `${table.title} · ${table.dateLabel}` : tab.about}</p>
         </div>
         <div className="inline-form">
+          {/* The way to another report when the menu is collapsed to icons,
+              and the answer to "what reports do we have?" that a strip of
+              twenty-four tabs never gave. */}
+          <button type="button" onClick={() => setPickerOpen(true)}>Choose report</button>
           {reprintLabel && (
             <button type="button" disabled={!selectedId} onClick={() => selectedId && void reprintRow(selectedId)}>
               {reprintLabel}
@@ -397,18 +373,14 @@ export function ReportsPage() {
         </div>
       </div>
 
-      <div className="tabs">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={t.id === tab.id ? 'tab active' : 'tab'}
-            onClick={() => setTab(t)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {pickerOpen && (
+        <ReportPicker
+          groups={groups}
+          currentId={tab.id}
+          onPick={setTab}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
 
       {/* Only the filters this report actually reads — a From/To pair on the
           day book would imply a range it does not use. */}
@@ -521,25 +493,35 @@ export function ReportsPage() {
         </div>
       )}
 
-      {!isCollections && summary && (
+      {/* Only over the reports they describe. The desktop put these four
+          pharmacy cards above every tab, and the port carried that across: a
+          clinic reading Dental dues, or Bed occupancy, was shown "Pharmacy
+          sales ₹0.00" over it, and a clinic with no pharmacy at all was shown
+          four cards of zeroes it could never fill. A figure that does not
+          belong to the report under it is worse than no figure. */}
+      {showsDayBookCards && summary && (
         <div className="kpi-row">
-          <div className="kpi">
-            <span className="kpi-label">Pharmacy sales</span>
-            <span className="kpi-value">{formatCell(summary.totalCollected, 'Money')}</span>
-          </div>
-          {/* Pharmacy bills only - the clinic's whole takings by mode are on the Collections tab. */}
-          <div className="kpi">
-            <span className="kpi-label">Pharmacy cash</span>
-            <span className="kpi-value">{formatCell(summary.cashTotal, 'Money')}</span>
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Pharmacy UPI</span>
-            <span className="kpi-value">{formatCell(summary.upiTotal, 'Money')}</span>
-          </div>
-          <div className="kpi">
-            <span className="kpi-label">Pharmacy card</span>
-            <span className="kpi-value">{formatCell(summary.cardTotal, 'Money')}</span>
-          </div>
+          {pharmacyOn && (
+            <>
+              <div className="kpi">
+                <span className="kpi-label">Pharmacy sales</span>
+                <span className="kpi-value">{formatCell(summary.totalCollected, 'Money')}</span>
+              </div>
+              {/* Pharmacy bills only - the clinic's whole takings by mode are on the Collections tab. */}
+              <div className="kpi">
+                <span className="kpi-label">Pharmacy cash</span>
+                <span className="kpi-value">{formatCell(summary.cashTotal, 'Money')}</span>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Pharmacy UPI</span>
+                <span className="kpi-value">{formatCell(summary.upiTotal, 'Money')}</span>
+              </div>
+              <div className="kpi">
+                <span className="kpi-label">Pharmacy card</span>
+                <span className="kpi-value">{formatCell(summary.cardTotal, 'Money')}</span>
+              </div>
+            </>
+          )}
           {/* Beside pharmacy sales, never inside them - a consultation fee is not a taxable
               supply of goods. */}
           <div className="kpi">
@@ -551,7 +533,7 @@ export function ReportsPage() {
             <span className="kpi-value">{summary.visitCount}</span>
           </div>
           {/* Medicines that went on IP bills: sold, but paid for with the IP bill, not here. */}
-          {summary.onIpBills > 0 && (
+          {pharmacyOn && summary.onIpBills > 0 && (
             <div className="kpi">
               <span className="kpi-label">Pharmacy on IP bills</span>
               <span className="kpi-value">{formatCell(summary.onIpBills, 'Money')}</span>

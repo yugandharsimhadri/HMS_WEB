@@ -1,22 +1,32 @@
-import type { GeneralSettings } from '../api/types';
+import type { GeneralSettings, ReportKind } from '../api/types';
 
 /**
  * Every report the clinic can open, grouped by the module that owns it.
  *
- * The menu reads this to build the list under Reports; `ReportsPage` keeps its
- * own `TABS` for the moment and the two share the same `id` strings, because a
- * menu entry opens a report with `/reports?tab=<id>`. When the Reports screen
- * moves onto this catalogue the duplication goes - until then, an id added in
- * one place has to be added in the other.
+ * One list, read by two things that must never disagree: the report list in
+ * the main menu, and the Reports screen itself. Before this, the screen held
+ * three arrays of tabs and the menu would have held a fourth; a report added
+ * to one and forgotten in the other is a report that exists in the menu and
+ * 404s on the screen.
  *
  * Money sits first and is never gated: the day book, the takings and the GST
  * return span every module and belong to none of them, so a clinic that has
  * bought nothing but OPD still has all five.
+ *
+ * `None` is the kind for the three reports that are not a `ReportKind` - they
+ * have an endpoint of their own and no export. It is not a placeholder, and
+ * the order here is the order everywhere, so inserting one can never point an
+ * export at the wrong report.
  */
 export interface ReportEntry {
-  /** Matches the tab id in `ReportsPage`, and is what `?tab=` carries. */
+  /** What `?tab=` carries, and the key for everything on the screen. */
   id: string;
   label: string;
+  kind: ReportKind;
+  /** Endpoint override for the reports that are not a `ReportKind`. */
+  path?: string;
+  /** One line under the name in the picker: what the report is for. */
+  about: string;
 }
 
 export interface ReportGroup {
@@ -39,11 +49,16 @@ export const REPORT_GROUPS: ReportGroup[] = [
     label: 'Money',
     enabled: () => true,
     reports: [
-      { id: 'daybook', label: 'Day book' },
-      { id: 'collections', label: 'Collections' },
-      { id: 'gst', label: 'GST summary' },
-      { id: 'concessions', label: 'Concessions' },
-      { id: 'cancellations', label: 'Cancellations' },
+      { id: 'daybook', label: 'Day book', kind: 'DayBook',
+        about: 'The counter day: every bill, the tax on it, and what is in the till.' },
+      { id: 'collections', label: 'Collections', kind: 'Collections',
+        about: 'Every receipt the clinic took, from every module, split by cash, UPI and card.' },
+      { id: 'gst', label: 'GST summary', kind: 'GstSummary',
+        about: 'Taxable value, CGST and SGST for the return.' },
+      { id: 'concessions', label: 'Concessions', kind: 'Concessions',
+        about: 'Every discount given, on which bill, by whom and why.' },
+      { id: 'cancellations', label: 'Cancellations', kind: 'Cancellations',
+        about: 'Everything cancelled, with the reason and who did it.' },
     ],
   },
   {
@@ -51,8 +66,10 @@ export const REPORT_GROUPS: ReportGroup[] = [
     label: 'Clinic',
     enabled: (g) => onByDefault(g?.opdEnabled),
     reports: [
-      { id: 'opd', label: 'OPD register' },
-      { id: 'opd-doctor', label: 'OPD by doctor' },
+      { id: 'opd', label: 'OPD register', kind: 'OpdRegister',
+        about: 'The day as it was seen: token, patient, doctor, fee.' },
+      { id: 'opd-doctor', label: 'OPD by doctor', kind: 'OpdByDoctor',
+        about: 'How much each doctor saw and earned over a range.' },
     ],
   },
   {
@@ -60,12 +77,18 @@ export const REPORT_GROUPS: ReportGroup[] = [
     label: 'Pharmacy',
     enabled: (g) => onByDefault(g?.pharmacyEnabled),
     reports: [
-      { id: 'lowstock', label: 'Low stock' },
-      { id: 'expiring', label: 'Expiring soon' },
-      { id: 'stock', label: 'Stock register' },
-      { id: 'partpacks', label: 'Part packs' },
-      { id: 'reconcile', label: 'Stock to reconcile' },
-      { id: 'h1', label: 'Schedule H1 register' },
+      { id: 'lowstock', label: 'Low stock', kind: 'LowStock',
+        about: 'What has fallen under its reorder level.' },
+      { id: 'expiring', label: 'Expiring soon', kind: 'ExpiringSoon',
+        about: 'Batches going out of date in 30, 60, 90 or 180 days.' },
+      { id: 'stock', label: 'Stock register', kind: 'StockRegister',
+        about: 'Every batch on hand, with its value.' },
+      { id: 'partpacks', label: 'Part packs', kind: 'None', path: '/api/reports/part-packs',
+        about: 'Opened strips, and what is left of them.' },
+      { id: 'reconcile', label: 'Stock to reconcile', kind: 'None', path: '/api/reports/to-reconcile',
+        about: 'Counts that do not agree with the books.' },
+      { id: 'h1', label: 'Schedule H1 register', kind: 'ScheduleH1',
+        about: 'The H1 sales register the drug inspector asks for.' },
     ],
   },
   {
@@ -73,7 +96,8 @@ export const REPORT_GROUPS: ReportGroup[] = [
     label: 'Diagnostics',
     enabled: (g) => offByDefault(g?.diagnosticsEnabled),
     reports: [
-      { id: 'diagnostics', label: 'Diagnostics summary' },
+      { id: 'diagnostics', label: 'Diagnostics summary', kind: 'None', path: '/api/reports/diagnostics',
+        about: 'Bills taken, revenue by day, and the tests asked for most.' },
     ],
   },
   {
@@ -81,11 +105,16 @@ export const REPORT_GROUPS: ReportGroup[] = [
     label: 'Dentist',
     enabled: (g) => offByDefault(g?.dentistEnabled),
     reports: [
-      { id: 'dental-dues', label: 'Dental dues' },
-      { id: 'dental-sittings', label: 'Sittings due' },
-      { id: 'dental-takings', label: 'Dental takings' },
-      { id: 'dental-lab', label: 'Lab work pending' },
-      { id: 'dental-tests', label: 'Lab tests by doctor' },
+      { id: 'dental-dues', label: 'Dental dues', kind: 'DentalDues',
+        about: 'What each open case still owes.' },
+      { id: 'dental-sittings', label: 'Sittings due', kind: 'DentalSittingsDue',
+        about: 'Patients with a sitting booked or overdue.' },
+      { id: 'dental-takings', label: 'Dental takings', kind: 'DentalTakings',
+        about: 'Money taken on dental cases.' },
+      { id: 'dental-lab', label: 'Lab work pending', kind: 'DentalLabPending',
+        about: 'Crowns and dentures out at the lab.' },
+      { id: 'dental-tests', label: 'Lab tests by doctor', kind: 'DentalLabTests',
+        about: 'Pathology tests each dentist ordered.' },
     ],
   },
   {
@@ -93,11 +122,16 @@ export const REPORT_GROUPS: ReportGroup[] = [
     label: 'In-patients',
     enabled: (g) => offByDefault(g?.inpatientEnabled),
     reports: [
-      { id: 'ip-census', label: 'IP census' },
-      { id: 'ip-register', label: 'Admissions & discharges' },
-      { id: 'ip-bills', label: 'IP bills' },
-      { id: 'ip-dues', label: 'IP dues' },
-      { id: 'ip-occupancy', label: 'Bed occupancy' },
+      { id: 'ip-census', label: 'IP census', kind: 'IpCensus',
+        about: 'Who is in a bed right now.' },
+      { id: 'ip-register', label: 'Admissions & discharges', kind: 'IpRegister',
+        about: 'Who came in and who went home.' },
+      { id: 'ip-bills', label: 'IP bills', kind: 'IpBills',
+        about: 'Every in-patient bill raised.' },
+      { id: 'ip-dues', label: 'IP dues', kind: 'IpDues',
+        about: 'What discharged patients still owe.' },
+      { id: 'ip-occupancy', label: 'Bed occupancy', kind: 'BedOccupancy',
+        about: 'How full the ward ran, day by day.' },
     ],
   },
 ];
@@ -108,7 +142,29 @@ export function reportGroupsFor(general: GeneralSettings | null | undefined): Re
   return REPORT_GROUPS.filter((g) => g.enabled(general) && g.reports.length > 0);
 }
 
-/** How many reports the menu would list. Used for the count beside Reports. */
-export function reportCountFor(general: GeneralSettings | null | undefined): number {
-  return reportGroupsFor(general).reduce((n, g) => n + g.reports.length, 0);
+/** Flattened, in the order the groups declare. The Reports screen's tab order. */
+export function reportsFor(general: GeneralSettings | null | undefined): ReportEntry[] {
+  return reportGroupsFor(general).flatMap((g) => g.reports);
+}
+
+/** Which group a report belongs to, for the breadcrumb over the report. Looked
+ *  up across every group, gated or not: a link to a report whose module has
+ *  since been switched off should still be able to say where it came from. */
+export function groupOf(id: string): ReportGroup | undefined {
+  return REPORT_GROUPS.find((g) => g.reports.some((r) => r.id === id));
+}
+
+/** The report a `?tab=` points at, from the whole catalogue. */
+export function reportById(id: string | null): ReportEntry | undefined {
+  if (!id) return undefined;
+  for (const group of REPORT_GROUPS) {
+    const found = group.reports.find((r) => r.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The report a clinic lands on with no `?tab=`: the first one it can open. */
+export function firstReportFor(general: GeneralSettings | null | undefined): ReportEntry {
+  return reportsFor(general)[0] ?? REPORT_GROUPS[0].reports[0];
 }
