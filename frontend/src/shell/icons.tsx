@@ -210,3 +210,11 @@ export const IconSidebar = ({ open, ...p }: P & { open: boolean }) => (
     <path d={open ? 'M15.5 10 13.5 12l2 2' : 'M13.5 10l2 2-2 2'} />
   </svg>
 );
+
+/** The WhatsApp mark - a speech bubble with a handset - for a button that sends on WhatsApp. */
+export const IconWhatsApp = (p: P) => (
+  <svg {...box} {...p}>
+    <path d="M3.5 20.5l1.3-4.2A8.5 8.5 0 1 1 8 19.3z" />
+    <path fill="currentColor" stroke="none" d="M9 8.3c.2-.4.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.7l-.6.7c.6 1.1 1.6 2.1 2.8 2.8l.7-.6c.2-.2.5-.2.7-.1l1.6.7c.3.1.4.3.4.5v.5c0 .3-.1.6-.5.8-.7.4-1.6.5-2.5.2-2.1-.8-3.8-2.5-4.6-4.6-.3-.9-.2-1.8.2-2.5z" />
+  </svg>
+);

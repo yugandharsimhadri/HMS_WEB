@@ -1253,31 +1253,58 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .queue-columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); align-items: start; }
 .queue-column h2 { display: flex; align-items: center; gap: 8px; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(268px, 100%), 1fr)); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(228px, 100%), 1fr)); gap: 8px; }
 
 .tile {
   background: var(--c-surface);
   border: 1px solid var(--c-line);
   border-radius: var(--r-md);
-  padding: 11px 12px;
+  padding: 7px 9px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 5px;
   transition: border-color var(--speed) var(--ease), box-shadow var(--speed) var(--ease);
 }
 .tile:hover { border-color: var(--c-line-strong); box-shadow: var(--shadow-2); }
 .tile.selected-row { border-color: var(--c-accent); box-shadow: var(--ring); }
 
-.tile-head { display: flex; align-items: flex-start; gap: 10px; }
+.tile-head { display: flex; align-items: flex-start; gap: 8px; }
 .tile-head > div { flex: 1; min-width: 0; }
 .tile-head > .badge { flex: none; white-space: nowrap; }
 .tile-head strong { font-size: var(--fs-base); font-weight: 600; letter-spacing: -0.01em; }
-.tile .row-actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; }
-/* The tile's buttons share each line they land on, so every line runs edge to edge
-   instead of ending raggedly wherever the last button happened to fit. */
-.tile .row-actions > * { flex: 1 1 auto; }
-.tile .row-actions > .whatsapp-send { display: flex; }
-.tile .row-actions > .whatsapp-send > button { flex: 1 1 auto; }
+/* The tile's buttons in two even rows - columns = half the buttons, set by the
+   screen as --cols - so a tile is always the same short height and every row runs
+   edge to edge. Labels that do not fit are cut with an ellipsis; the full label is
+   the button's accessible name. */
+.tile .row-actions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  gap: 4px;
+}
+/* Print + WhatsApp mark share one cell: the print button takes the room, the mark a square. */
+.tile .row-actions > .with-wa { display: flex; gap: 2px; min-width: 0; }
+.tile .row-actions > .with-wa > button { flex: 1; }
+.tile .row-actions > .with-wa > .whatsapp-send { display: flex; flex: none; }
+.tile .row-actions button {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  line-height: 22px;
+  display: block;
+  text-align: center;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-head .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The WhatsApp mark alone, in the "sent / ok" colour; its name is the tooltip. */
+.tile .row-actions button.wa-icon { width: 26px; padding: 0; color: var(--c-ok); background: var(--c-ok-weak); }
+.tile .row-actions button.wa-icon svg { width: 15px; height: 15px; vertical-align: -3px; }
+.tile .wa-note { margin: 0; font-size: var(--fs-xs); }
+.tile-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tile-meta .complaint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 6px; }
 
 .token {
   font-family: var(--font-num);
@@ -2244,6 +2271,7 @@ tr.clickable:hover td { background: var(--c-surface-2); }
    finger's size. A mouse keeps the dense rows. */
 @media (pointer: coarse) {
   .row-actions button, .tile .row-actions button { height: 36px; min-width: 44px; }
+  .tile .row-actions button { line-height: 34px; }
 }
 
 /* The search box in the top bar shrinks with the screen instead of pushing the

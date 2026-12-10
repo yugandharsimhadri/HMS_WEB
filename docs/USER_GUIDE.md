@@ -844,6 +844,13 @@ A patient moves from one to the other and can be moved back.
 
 ## Buttons on a tile
 
+Tiles are kept small so more patients fit on the screen: the status sits on the
+same line as the complaint, and the buttons always sit in **two rows**, however
+many there are. A long name, doctor or complaint is cut short with *…* — point
+at it to read the whole line. When the clinic sends on WhatsApp, a small green
+WhatsApp mark sits beside **Receipt** and **Rx**; whether it went is written
+under the tile's buttons.
+
 | Button | What it does |
 |---|---|
 | **Arrived** | On an advance booking: the patient has come in. Moves them to Waiting (**F6**) |
@@ -851,8 +858,8 @@ A patient moves from one to the other and can be moved back.
 | **Back to waiting** | On a patient in consultation: sends them back to Waiting — for a consultation opened on the wrong token |
 | **Complete** | Moves the tile to Completed without a consultation (**F8**) |
 | **Fee** | Opens the fee form — see [section 5](#5-taking-the-consultation-fee) (**F4**) |
-| **Slip** / **Receipt** | Prints the token slip, or the fee receipt once paid (later copies marked DUPLICATE). **WhatsApp slip / receipt** beside it sends it to the patient |
-| **Rx** | Prints the prescription slip. Before the consultation it prints a blank one — letterhead, the patient, the doctor and the complaint taken at the desk, then fields and ruled lines to write on by hand. It does not wait for the fee. **WhatsApp Rx** sends it |
+| **Slip** / **Receipt** | Prints the token slip, or the fee receipt once paid (later copies marked DUPLICATE). The green **WhatsApp** mark beside it sends it to the patient (point at it to see what it sends) |
+| **Rx** | Prints the prescription slip. Before the consultation it prints a blank one to write on — the letterhead, the patient and the doctor, the vitals down the left (**Weight, Height, BP, Pulse, SpO₂, Temp** — filled in when already taken, empty when not) and blank space under **Rx**. No ruled lines. It does not wait for the fee. The green **WhatsApp** mark beside it sends it |
 | **Reopen** | On a completed tile: moves the patient back to Waiting |
 | **Cancel** | Cancels the visit — asks **why**, and the reason is required. Greyed out once the fee has been taken or the visit is finished — see below |
 

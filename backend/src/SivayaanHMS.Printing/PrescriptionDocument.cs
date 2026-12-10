@@ -17,25 +17,25 @@ namespace SivayaanHMS.Printing;
 /// desktop still prints all three; the clinic asked for them off this slip, and
 /// for the doctor's registration number to take their place. The registration
 /// therefore has its own cell and is no longer repeated in the credentials line.</item>
-/// <item><b>Height, heart rate and SpO₂</b> after the vitals the desktop prints
-/// (weight, blood pressure, temperature). The desktop has nowhere to record
-/// them; here a clinician may have, and dropping them from the paper would lose
-/// what they entered.</item>
+/// <item><b>Height, pulse and SpO₂</b> besides the vitals the desktop prints
+/// (weight, blood pressure, temperature), all in the order the clinic asked for:
+/// Weight, Height, BP, Pulse, SpO₂, Temp. The desktop has nowhere to record the
+/// extra three; here a clinician may have, and dropping them from the paper would
+/// lose what they entered.</item>
 /// </list>
 /// </summary>
 public static class PrescriptionDocument
 {
     private const double SizeDelta = 2;
 
-    /// <summary>Lines in each area of the before-consultation slip. Together
-    /// with the fields they must fill A4 down to the signature, no more - the
+    /// <summary>Blank space under Rx on the before-consultation slip, in lines of
+    /// handwriting. It must take the slip down to the signature, no further - the
     /// tests fail if the slip spills onto a second sheet.</summary>
-    private const int ComplaintLines = 3;
-    private const int RxLines = 13;
+    private const int RxSpaceLines = 20;
 
-    /// <summary>Lines left when the consultation was recorded but prescribed
+    /// <summary>Blank space left when the consultation was recorded but prescribed
     /// nothing - room to add a drug by hand, on a page already part full.</summary>
-    private const int LinesAfterConsultation = 5;
+    private const int SpaceAfterConsultation = 5;
 
     public static byte[] Generate(Visit visit, ClinicProfile clinic, DocumentTheme theme)
     {
@@ -74,13 +74,8 @@ public static class PrescriptionDocument
             return doc.ToPdf(theme);
         }
 
-        var vitals = new List<string>();
-        if (visit.WeightKg is { } w) vitals.Add($"Wt {w:0.#} kg");
-        if (!string.IsNullOrWhiteSpace(visit.BloodPressure)) vitals.Add($"BP {visit.BloodPressure}");
-        if (visit.TemperatureF is { } t) vitals.Add($"Temp {t:0.#} °F");
-        if (visit.HeightCm is { } h) vitals.Add($"Ht {h:0.#} cm");
-        if (visit.HeartRateBpm is { } hr) vitals.Add($"HR {hr}/min");
-        if (visit.Spo2Percent is { } spo2) vitals.Add($"SpO₂ {spo2}%");
+        // Same order as the blank slip's vitals column (see Vitals).
+        var vitals = Vitals(visit).Where(v => v.Value.Length > 0).Select(v => $"{v.Label} {v.Value}").ToList();
         if (vitals.Count > 0)
             doc.Add(Text(string.Join("   ·   ", vitals), 8 + SizeDelta, brush: Muted, role: SizeRole.Contact));
 
@@ -123,7 +118,7 @@ public static class PrescriptionDocument
             // so a drug can still be added by hand on a page already part full.
             doc.Add(Text("No medicines prescribed.", 8.5 + SizeDelta, brush: Muted, role: SizeRole.Body));
             if (visit.DiagnosticRequests.Count == 0)
-                doc.Add(WritingLines(LinesAfterConsultation));
+                doc.Add(WritingSpace(SpaceAfterConsultation));
         }
 
         if (visit.DiagnosticRequests.Count > 0)
@@ -185,83 +180,64 @@ public static class PrescriptionDocument
         => visit.Prescription.Count == 0 && visit.DiagnosticRequests.Count == 0 && !Recorded(visit);
 
     /// <summary>
-    /// The body of the slip a doctor carries into the room and writes on, laid
-    /// out after the OPD assessment forms two hospitals gave us as the shape
-    /// they want: the examination fields down the left, the prescription down
-    /// the right, and investigations across the foot.
+    /// The body of the slip a doctor carries into the room and writes on: the
+    /// vitals down the left - filled in when the desk or a nurse took them, left
+    /// empty to write in when not - and Rx down the right with plain blank space
+    /// under it. No ruled lines and no other headings, at the clinic's request:
+    /// the doctor writes the rest freely.
     ///
     /// The letterhead and identity grid above this are untouched - they are the
     /// same on a written slip and a printed one, which is the point: the clinic
     /// files both together.
-    ///
-    /// Anything the desk already recorded is printed in its field rather than
-    /// left blank, so a nurse's blood pressure is not written out twice.
     /// </summary>
     private static void AddBlankBody(FlowDoc doc, Visit visit)
     {
-        doc.Add(FieldLabel("Chief Complaints & Present Illness", 4));
-
-        // The desk records the complaint when the token is booked, so it is
-        // usually on the paper before the doctor sees the patient.
-        if (!string.IsNullOrWhiteSpace(visit.Complaint))
-            doc.Add(Text(visit.Complaint!.Trim(), 8.5 + SizeDelta, role: SizeRole.Body, topMargin: 2));
-
-        doc.Add(WritingLines(ComplaintLines));
-
-        var split = NewTable(1, 1.5);
+        var split = NewTable(1, 2);
         var row = new TblRow();
 
         var left = new TblCell();
-        left.Blocks.Add(FieldLabel("Physical Examination", 4));
         left.Blocks.Add(VitalFields(visit));
-        left.Blocks.Add(FieldLabel("Past History", 7));
-        left.Blocks.Add(WritingLines(2));
-        left.Blocks.Add(FieldLabel("Local Examination", 7));
-        left.Blocks.Add(WritingLines(2));
-        left.Blocks.Add(FieldLabel("Provisional Diagnosis", 7));
-        left.Blocks.Add(WritingLines(2));
 
         var right = new TblCell();
         right.Blocks.Add(Text("Rx", 15 + SizeDelta, Weight.Bold, topMargin: 4, bottomMargin: 1));
-        right.Blocks.Add(WritingLines(RxLines));
+        right.Blocks.Add(WritingSpace(RxSpaceLines));
 
         row.Cells.Add(left);
         row.Cells.Add(right);
         split.Rows.Add(row);
         doc.Add(split);
-
-        doc.Add(FieldLabel("Investigations", 2));
-        doc.Add(WritingLines(2));
     }
 
-    /// <summary>A form field's caption, as the reference forms print them: "Pulse :".</summary>
-    private static Para FieldLabel(string text, double topMargin = 0)
-        => Text($"{text} :", 8 + SizeDelta, Weight.Bold, topMargin: topMargin, bottomMargin: 1, role: SizeRole.Header);
+    /// <summary>
+    /// The vitals, in the order the clinic asked for: Weight, Height, BP, Pulse,
+    /// SpO₂, Temp. Value empty when not taken.
+    /// </summary>
+    private static (string Label, string Value)[] Vitals(Visit visit) =>
+    [
+        ("Weight", visit.WeightKg is { } w ? $"{w:0.#} kg" : ""),
+        ("Height", visit.HeightCm is { } h ? $"{h:0.#} cm" : ""),
+        ("BP", visit.BloodPressure?.Trim() ?? ""),
+        ("Pulse", visit.HeartRateBpm is { } hr ? $"{hr}/min" : ""),
+        ("SpO₂", visit.Spo2Percent is { } spo2 ? $"{spo2}%" : ""),
+        ("Temp", visit.TemperatureF is { } t ? $"{t:0.#} °F" : ""),
+    ];
 
     /// <summary>
-    /// The vitals column of the reference forms - caption, colon, and a ruled
-    /// slot to write in, carrying whatever the desk already took.
+    /// The vitals column of the blank slip - caption, colon, and the value when it
+    /// was taken. No ruled slot: an empty value is simply space to write in.
     /// </summary>
     private static Tbl VitalFields(Visit visit)
     {
         var table = NewTable(0.85, 1);
 
-        foreach (var (label, value) in new[]
-        {
-            ("BP", visit.BloodPressure?.Trim() ?? ""),
-            ("Pulse", visit.HeartRateBpm is { } hr ? $"{hr}/min" : ""),
-            ("Temp", visit.TemperatureF is { } t ? $"{t:0.#} °F" : ""),
-            ("SpO₂", visit.Spo2Percent is { } spo2 ? $"{spo2}%" : ""),
-            ("Weight", visit.WeightKg is { } w ? $"{w:0.#} kg" : ""),
-            ("Height", visit.HeightCm is { } h ? $"{h:0.#} cm" : ""),
-        })
+        foreach (var (label, value) in Vitals(visit))
         {
             var caption = new TblCell();
             caption.Blocks.Add(Text($"{label} :", 7.8 + SizeDelta, Weight.Bold, role: SizeRole.Header,
-                                    topMargin: 5, bottomMargin: 1));
+                                    topMargin: 12, bottomMargin: 1));
 
-            var slot = new TblCell { BorderBottom = 0.5 };
-            slot.Blocks.Add(Text(value, 8 + SizeDelta, role: SizeRole.Row, topMargin: 5, bottomMargin: 1));
+            var slot = new TblCell();
+            slot.Blocks.Add(Text(value, 8 + SizeDelta, role: SizeRole.Row, topMargin: 12, bottomMargin: 1));
 
             var row = new TblRow();
             row.Cells.Add(caption);
@@ -273,21 +249,22 @@ public static class PrescriptionDocument
     }
 
     /// <summary>
-    /// Ruled lines to write the prescription on by hand.
+    /// Blank space to write the prescription in by hand - no ruled lines, at the
+    /// clinic's request.
     ///
     /// A clinic asked to print this slip before the consultation and write on it
     /// during - the doctor carries paper into the room, not a screen. So an
     /// empty Rx area is not an error and not the sentence "No medicines
-    /// prescribed.": it is the space to write in. Each line is about 8 mm, the
-    /// room a hand needs.
+    /// prescribed.": it is the space to write in. Each line of space is about
+    /// 8 mm, the room a hand needs.
     /// </summary>
-    private static Tbl WritingLines(int count)
+    private static Tbl WritingSpace(int count)
     {
         var lines = NewTable(1);
 
         for (var line = 0; line < count; line++)
         {
-            var cell = new TblCell { BorderBottom = 0.5 };
+            var cell = new TblCell();
             // An empty paragraph whose margins carry the line's height. A space,
             // not an empty string, so the line box is the font's full height
             // whatever the renderer does with nothing at all.

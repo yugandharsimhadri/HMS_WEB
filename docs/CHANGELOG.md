@@ -12,6 +12,40 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### OPD queue tiles: smaller, buttons in two rows, Rx as a button, WhatsApp as an icon
+
+**No migration.** Frontend only.
+
+- **Rx** and Slip / Receipt are drawn like the other buttons, not as plain text.
+- **WhatsApp on a tile is a green WhatsApp mark** (`IconWhatsApp` in `shell/icons.tsx`) beside the
+  button that prints the same paper — `[Receipt][mark]`, `[Rx][mark]` — the pair sharing one cell
+  (`.with-wa`). Its name ("WhatsApp Rx" / "WhatsApp receipt") is the tooltip and accessible name.
+  `WhatsAppSendButton` gained `iconOnly` and `onResult`; on a tile the sent / failed answer shows
+  as one line under the tile's buttons. The table view keeps the labelled buttons.
+- A tile's buttons always sit in **two even rows**: `--cols` = half the cells it shows, set by
+  `OpdQueuePage` (`actions(visit, true)`); a WhatsApp mark shows only when WhatsApp sends that
+  document (`useSettings().whatsApp`). Labels that don't fit end in an ellipsis.
+- Smaller tiles: min width 228px (was 268), less padding and gap, 24px buttons; status and
+  complaint share one line (`.tile-meta`); the age · time · doctor line stays on one line with
+  the whole line as a tooltip. On a 1440px screen four waiting tiles show where two did.
+- Touch screens keep their larger buttons (the coarse-pointer rule).
+
+### The blank prescription slip: header, vitals and blank space only
+
+**No migration.** Backend only.
+
+At the clinic's request the slip printed before the consultation is now just:
+- the letterhead and identity grid (unchanged);
+- the **vitals down the left in this order: Weight, Height, BP, Pulse, SpO₂, Temp** — the value
+  when the desk or a nurse took it, otherwise empty to write in (no ruled slot);
+- **Rx** down the right with plain **blank space** under it — no ruled lines anywhere.
+
+Chief complaints, past history, local examination, provisional diagnosis and investigations
+are gone from the blank slip. The vitals line on a recorded prescription uses the same order
+(Pulse instead of HR). "No medicines prescribed." keeps blank space under it, also unruled.
+Files: `Printing/PrescriptionDocument.cs` (`AddBlankBody`, `Vitals`, `VitalFields`,
+`WritingSpace`); test `Blank_slip_carries_the_vitals_already_taken_and_still_fits_one_page`.
+
 ### The prescription slip prints before the consultation, to be written on by hand
 
 **No migration.** Backend + frontend.

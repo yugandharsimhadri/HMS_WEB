@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type { Appointment, ClinicDocumentKind, WhatsAppSendResult } from '../api/types';
 import { useSettings } from '../settings/SettingsContext';
+import { IconWhatsApp } from './icons';
 
 /**
  * "Send on WhatsApp" beside a bill, receipt or prescription print button.
@@ -11,12 +12,17 @@ import { useSettings } from '../settings/SettingsContext';
  * Features). The server builds the same PDF the print button opens and sends
  * it to the number on the patient's record; only the kind and id go from here.
  */
-export function WhatsAppSendButton({ kind, id, className = 'ghost', label = 'Send on WhatsApp', prepare }: {
+export function WhatsAppSendButton({ kind, id, className = 'ghost', label = 'Send on WhatsApp', iconOnly = false, onResult, prepare }: {
   kind: ClinicDocumentKind;
   /** The visit, sale, bill, dental payment, admission (IP bill) or IP payment. */
   id: string | null | undefined;
   className?: string;
   label?: string;
+  /** Where there is no room (a queue tile): only the WhatsApp mark is shown; `label` stays
+   *  the button's name and tooltip. */
+  iconOnly?: boolean;
+  /** Given, the "sent" / "failed" answer goes here instead of beside the button. */
+  onResult?: (result: { ok: boolean; text: string }) => void;
   /** Runs first - a screen with unsaved edits saves them, so what is sent is what is on screen.
    *  Returning false stops the send (the screen has already said why). */
   prepare?: () => Promise<boolean>;
@@ -36,8 +42,11 @@ export function WhatsAppSendButton({ kind, id, className = 'ghost', label = 'Sen
       if (prepare && !(await prepare())) return;
       const r = await api.post<WhatsAppSendResult>('/api/whatsapp/documents', { kind, id });
       setResult({ id, ok: r.sent, text: r.message });
+      onResult?.({ ok: r.sent, text: r.message });
     } catch (err) {
-      setResult({ id, ok: false, text: err instanceof ApiError ? err.message : 'Could not send it on WhatsApp.' });
+      const text = err instanceof ApiError ? err.message : 'Could not send it on WhatsApp.';
+      setResult({ id, ok: false, text });
+      onResult?.({ ok: false, text });
     } finally {
       setSendingFor(null);
     }
@@ -46,11 +55,11 @@ export function WhatsAppSendButton({ kind, id, className = 'ghost', label = 'Sen
   const shown = result?.id === id ? result : null;
   return (
     <span className="whatsapp-send">
-      <button type="button" className={className} disabled={sendingFor === id} onClick={() => void send()} aria-label={label}
-              title={whatsApp?.logOnly ? 'WhatsApp is not set up on the server yet: this is only written to its log.' : undefined}>
-        {sendingFor === id ? 'Sending…' : label}
+      <button type="button" className={iconOnly ? `${className} wa-icon`.trim() : className} disabled={sendingFor === id} onClick={() => void send()} aria-label={label}
+              title={whatsApp?.logOnly ? 'WhatsApp is not set up on the server yet: this is only written to its log.' : iconOnly ? label : undefined}>
+        {iconOnly ? <IconWhatsApp /> : sendingFor === id ? 'Sending…' : label}
       </button>
-      {shown && <span className={shown.ok ? 'hint whatsapp-ok' : 'hint whatsapp-failed'} role="status">{shown.text}</span>}
+      {shown && !onResult && <span className={shown.ok ? 'hint whatsapp-ok' : 'hint whatsapp-failed'} role="status">{shown.text}</span>}
     </span>
   );
 }

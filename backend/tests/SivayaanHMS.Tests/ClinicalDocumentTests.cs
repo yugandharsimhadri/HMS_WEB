@@ -104,7 +104,8 @@ public class ClinicalDocumentTests
     /// The slip a clinic prints BEFORE the consultation and writes on during it.
     /// Nothing has been recorded yet - no vitals, no diagnosis, no medicines -
     /// and that is not an error: it prints the letterhead, who the patient and
-    /// the doctor are, and ruled lines to write the prescription on by hand.
+    /// the doctor are, the vitals column empty, and blank space under Rx to
+    /// write the prescription in by hand (no ruled lines).
     /// Printing it used to be refused with "Token ... has no prescription yet."
     /// </summary>
     [Fact]
@@ -129,11 +130,39 @@ public class ClinicalDocumentTests
         Assert.Equal("%PDF"u8.ToArray(), bytes.Take(4).ToArray());
         Assert.True(bytes.Length > 1500, $"PDF suspiciously small: {bytes.Length} bytes.");
 
-        // The ruled lines must fit the page the doctor carries in - a second
-        // sheet with four lines on it is not what was asked for.
+        // The writing space must fit the page the doctor carries in - a second
+        // sheet with a few lines on it is not what was asked for.
         Assert.Equal(1, PageCount(bytes));
 
         File.WriteAllBytes(Path.Combine(Path.GetTempPath(), "sivayaanhms-sample-blank-prescription.pdf"), bytes);
+    }
+
+    /// <summary>
+    /// Vitals the desk or a nurse already took print in their places on the blank
+    /// slip (Weight, Height, BP, Pulse, SpO₂, Temp); the slip still fits one page.
+    /// </summary>
+    [Fact]
+    public void Blank_slip_carries_the_vitals_already_taken_and_still_fits_one_page()
+    {
+        var visit = SampleVisit();
+        visit.Prescription.Clear();
+        visit.DiagnosticRequests.Clear();
+        visit.Diagnosis = null;
+        visit.CaseNotes = null;
+        visit.Notes = null;
+        visit.FollowUpOn = null;
+        visit.WeightKg = 62.5m;
+        visit.HeightCm = 168m;
+        visit.BloodPressure = "120/80";
+        visit.HeartRateBpm = 76;
+        visit.Spo2Percent = 98;
+        visit.TemperatureF = 98.6m;
+
+        var bytes = PrescriptionDocument.Generate(visit, SampleClinic(), new DocumentTheme());
+
+        Assert.Equal(1, PageCount(bytes));
+        var dir = Environment.GetEnvironmentVariable("SIVAYAANHMS_SAMPLE_PDF_DIR");
+        if (!string.IsNullOrEmpty(dir)) File.WriteAllBytes(Path.Combine(dir, "prescription-blank-with-vitals.pdf"), bytes);
     }
 
     /// <summary>A recorded consultation that prescribed nothing still fits one page.</summary>

@@ -1,5 +1,5 @@
-import { useGeneralSettings } from '../settings/SettingsContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useGeneralSettings, useSettings } from '../settings/SettingsContext';
+import { Children, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type { ClinicProfile, ClinicSession, Doctor, Visit, VisitStatus } from '../api/types';
@@ -56,6 +56,10 @@ export function OpdQueuePage() {
   // it is a straight read of a value the provider already has, and copying
   // it into local state only created a window where the two disagreed.
   const general = useGeneralSettings();
+  // Which WhatsApp buttons exist - checked here too, so a tile counts only the buttons it shows.
+  const { whatsApp } = useSettings();
+  // The answer to the last WhatsApp send from a tile, shown under that tile's buttons.
+  const [waNote, setWaNote] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   const useTiles = general ? general.queueLayout === 'Tiles' : true;
 
   const [doctorTab, setDoctorTab] = useState<string | null>(null); // null = All
@@ -260,8 +264,13 @@ export function OpdQueuePage() {
     }
   });
 
-  const actions = (visit: Visit) => (
-    <div className="row-actions">
+  const actions = (visit: Visit, inTile = false) => {
+    // On a tile a WhatsApp send is the mark beside the button that prints the same paper,
+    // the pair taking one cell; in the table they stay two labelled buttons.
+    const withWhatsApp = (print: ReactNode, send: ReactNode) =>
+      inTile && send ? <span className="with-wa">{print}{send}</span> : <>{print}{send}</>;
+    const waProps = inTile ? { iconOnly: true, onResult: (r: { ok: boolean; text: string }) => setWaNote({ id: visit.id, ...r }) } : {};
+    const buttons = Children.toArray((<>
       {visit.status === 'Booked' && (
         <button type="button" onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} marked arrived.`)}>
           Arrived
@@ -305,36 +314,40 @@ export function OpdQueuePage() {
       {/* A review takes no money and gets no receipt number, but it still gets
           paper: a slip naming the doctor, the token and the receipt the fee was
           actually paid on. */}
-      {visit.feeSettled && visit.status !== 'Cancelled' && (
+      {visit.feeSettled && visit.status !== 'Cancelled' && withWhatsApp(
         <button
           type="button"
-          className="ghost"
           onClick={() => print(`/api/print/receipt/${visit.id}?reprint=true`, 'No receipt to print.')}
         >
           {visit.feePaid ? 'Receipt' : 'Slip'}
-        </button>
-      )}
-      {visit.feeSettled && visit.status !== 'Cancelled' && (
-        <WhatsAppSendButton kind="OpdReceipt" id={visit.id} label={visit.feePaid ? 'WhatsApp receipt' : 'WhatsApp slip'} />
+        </button>,
+        whatsApp?.bills && (
+          <WhatsAppSendButton kind="OpdReceipt" id={visit.id} className="" label={visit.feePaid ? 'WhatsApp receipt' : 'WhatsApp slip'} {...waProps} />
+        ),
       )}
       {/* Prints whether or not anything has been recorded, and whether or not
           the fee has been taken: a clinic asked to print the slip before the
-          consultation and write on it during, so an empty one comes out ruled
-          to write on. */}
-      <button
+          consultation and write on it during, so an empty one comes out as the
+          letterhead, the vitals column and blank space under Rx to write in. */}
+      {withWhatsApp(<button
         type="button"
-        className="ghost"
         title="Print the prescription slip. Nothing recorded yet prints a blank one to write on."
         onClick={() => print(`/api/print/prescription/${visit.id}`, `Could not print the slip for token ${visit.tokenCode}.`)}
       >
         Rx
-      </button>
-      {visit.status !== 'Cancelled' && <WhatsAppSendButton kind="Prescription" id={visit.id} label="WhatsApp Rx" />}
+      </button>,
+      visit.status !== 'Cancelled' && whatsApp?.prescriptions && (
+        <WhatsAppSendButton kind="Prescription" id={visit.id} className="" label="WhatsApp Rx" {...waProps} />
+      ))}
       {canCancel(visit) && (
         <button type="button" className="danger" onClick={() => cancel(visit)}>Cancel</button>
       )}
-    </div>
-  );
+    </>).props.children);
+    // On a tile the buttons sit in two even rows, however many there are, so the
+    // tile stays short and more patients fit on the screen.
+    const style = inTile ? ({ '--cols': Math.max(1, Math.ceil(buttons.length / 2)) } as CSSProperties) : undefined;
+    return <div className="row-actions" style={style}>{buttons}</div>;
+  };
 
   const tile = (visit: Visit) => (
     <div
@@ -347,7 +360,7 @@ export function OpdQueuePage() {
         <span className="token">{visit.tokenCode}</span>
         <div>
           <strong>{visit.patient.name}</strong>
-          <div className="hint">
+          <div className="hint" title={`${visit.patient.ageText} ${visit.patient.gender} · ${visit.doctor.name}`}>
             {`${visit.patient.ageText} `}
             {visit.patient.gender.charAt(0)} ·{' '}
             {new Date(visit.scheduledOn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ·{' '}
@@ -365,9 +378,15 @@ export function OpdQueuePage() {
           {visit.isReview || visit.isPackageConsultation ? visit.feeBadge : visit.feePaid ? `₹${visit.feeNet.toFixed(2)} paid${visit.feeConcession > 0 ? '*' : ''}` : `₹${visit.fee.toFixed(2)}`}
         </span>
       </div>
-      <StatusChip status={visit.status} />
-      {visit.complaint && <p className="hint complaint">{visit.complaint}</p>}
-      {actions(visit)}
+      {/* Status and complaint share one line, to keep the tile short. */}
+      <div className="tile-meta">
+        <StatusChip status={visit.status} />
+        {visit.complaint && <span className="hint complaint" title={visit.complaint}>{visit.complaint}</span>}
+      </div>
+      {actions(visit, true)}
+      {waNote?.id === visit.id && (
+        <p className={`hint wa-note ${waNote.ok ? 'whatsapp-ok' : 'whatsapp-failed'}`} role="status">{waNote.text}</p>
+      )}
     </div>
   );
 

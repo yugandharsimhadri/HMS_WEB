@@ -304,11 +304,14 @@ prints the slip before the consultation and writes on it during it, so an empty
 Rx area is a blank form, not an error. The refusal is gone from both the OPD
 queue's **Rx** button and **Save & Print** in the consultation; 1.15 stays ☑.
 
-**P.2 — An empty slip is laid out as an assessment form.** Chief complaints
-across the top, the examination fields down the left (BP, Pulse, Temp, SpO₂,
-Weight, Height, Past History, Local Examination, Provisional Diagnosis), Rx down
-the right, Investigations across the foot, all ruled. Taken from the OPD
-assessment forms two hospitals supplied. The desktop has no such layout.
+**P.2 — An empty slip is the header, the vitals and blank space.** Below the
+letterhead and identity grid: the vitals down the left in the clinic's order —
+Weight, Height, BP, Pulse, SpO₂, Temp — printed when taken, empty to write in
+when not; **Rx** down the right with plain blank space under it. No ruled lines
+and no other headings, at the clinic's request (2026-12-10; this replaced a first
+layout with complaint, history, examination, diagnosis and investigation fields,
+all ruled). The vitals line on a recorded slip uses the same order. The desktop
+has no such layout.
 
 **P.3 — The letterhead and identity grid are the same on both.** Deliberately
 unchanged above the rule, so a clinic can file a written slip and a printed one
