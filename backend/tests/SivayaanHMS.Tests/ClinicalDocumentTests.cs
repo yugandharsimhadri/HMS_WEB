@@ -100,6 +100,87 @@ public class ClinicalDocumentTests
         Assert.True(bytes.Length > 1000);
     }
 
+    /// <summary>
+    /// The slip a clinic prints BEFORE the consultation and writes on during it.
+    /// Nothing has been recorded yet - no vitals, no diagnosis, no medicines -
+    /// and that is not an error: it prints the letterhead, who the patient and
+    /// the doctor are, and ruled lines to write the prescription on by hand.
+    /// Printing it used to be refused with "Token ... has no prescription yet."
+    /// </summary>
+    [Fact]
+    public void Prescription_prints_a_blank_slip_to_write_on_before_the_consultation()
+    {
+        var visit = SampleVisit();
+        visit.Prescription.Clear();
+        visit.DiagnosticRequests.Clear();
+        visit.Diagnosis = null;
+        visit.CaseNotes = null;
+        visit.Notes = null;
+        visit.FollowUpOn = null;
+        visit.WeightKg = null;
+        visit.BloodPressure = null;
+        visit.TemperatureF = null;
+        visit.HeightCm = null;
+        visit.HeartRateBpm = null;
+        visit.Spo2Percent = null;
+
+        var bytes = PrescriptionDocument.Generate(visit, SampleClinic(), new DocumentTheme());
+
+        Assert.Equal("%PDF"u8.ToArray(), bytes.Take(4).ToArray());
+        Assert.True(bytes.Length > 1500, $"PDF suspiciously small: {bytes.Length} bytes.");
+
+        // The ruled lines must fit the page the doctor carries in - a second
+        // sheet with four lines on it is not what was asked for.
+        Assert.Equal(1, PageCount(bytes));
+
+        File.WriteAllBytes(Path.Combine(Path.GetTempPath(), "sivayaanhms-sample-blank-prescription.pdf"), bytes);
+    }
+
+    /// <summary>A recorded consultation that prescribed nothing still fits one page.</summary>
+    [Fact]
+    public void Prescription_with_nothing_prescribed_still_fits_one_page()
+    {
+        var visit = SampleVisit();
+        visit.Prescription.Clear();
+        visit.DiagnosticRequests.Clear();
+
+        Assert.Equal(1, PageCount(PrescriptionDocument.Generate(visit, SampleClinic(), new DocumentTheme())));
+    }
+
+    /// <summary>
+    /// Proves <see cref="PageCount"/> can see more than one page: without this
+    /// a counter that always answered 1 would make the one-page assertions
+    /// above pass while measuring nothing.
+    /// </summary>
+    [Fact]
+    public void The_page_counter_sees_a_prescription_that_runs_over()
+    {
+        var visit = SampleVisit();
+        visit.Prescription.Clear();
+        for (var n = 0; n < 120; n++)
+            visit.Prescription.Add(new PrescriptionItem
+            {
+                MedicineName = $"Medicine {n}", Dosage = "1 tab", Frequency = "1-0-1", Days = 5, Quantity = 10,
+            });
+
+        Assert.True(PageCount(PrescriptionDocument.Generate(visit, SampleClinic(), new DocumentTheme())) > 1);
+    }
+
+    /// <summary>
+    /// Pages in a PDF, read off the page tree's /Count. QuestPDF writes that
+    /// object uncompressed, so no PDF library is needed for the one number
+    /// these tests care about.
+    /// </summary>
+    private static int PageCount(byte[] pdf)
+    {
+        var text = System.Text.Encoding.Latin1.GetString(pdf);
+        var match = System.Text.RegularExpressions.Regex.Match(text, @"/Type\s*/Pages\b[^>]*?/Count\s+(\d+)");
+        if (!match.Success)
+            match = System.Text.RegularExpressions.Regex.Match(text, @"/Count\s+(\d+)[^>]*?/Type\s*/Pages\b");
+        Assert.True(match.Success, "Could not find the page tree's /Count in the PDF.");
+        return int.Parse(match.Groups[1].Value);
+    }
+
     [Fact]
     public void Fee_receipt_generates_a_real_pdf()
     {

@@ -12,6 +12,45 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### The prescription slip prints before the consultation, to be written on by hand
+
+**No migration.** Backend + frontend.
+
+A hospital asked to print the slip BEFORE the consultation and write on it
+during - the doctor carries paper into the room, not a screen.
+
+- **The "no prescription yet" refusal is gone.** `ClinicDocuments` threw
+  `Token ... has no prescription yet.` when a visit had no medicines and no
+  investigations, which the API turned into a 400. That one check was behind
+  both complaints: the **Rx** button on the OPD queue card, and **Save & Print**
+  (F8) in the consultation. Neither waits for the fee or for the consultation -
+  the Rx button never had a condition on it, it just could not succeed.
+- **An empty slip is now a form, not a sentence.** Printed before anything is
+  recorded, it lays out after the OPD assessment forms the hospitals gave us:
+  *Chief Complaints & Present Illness* across the top, the examination fields
+  down the left (BP, Pulse, Temp, SpO₂, Weight, Height, then Past History, Local
+  Examination, Provisional Diagnosis), **Rx** down the right, and
+  *Investigations* across the foot - all ruled to write on.
+- **The letterhead and identity grid above it are untouched**, deliberately: the
+  written slip and the printed one are the same document above the rule, which
+  is what lets a clinic file them together.
+- Anything the desk already took is printed in its field rather than left blank,
+  so a nurse's blood pressure is not written out twice. The complaint taken at
+  booking prints above the complaint lines.
+- A recorded consultation that prescribed nothing is unchanged in meaning: it
+  still says "No medicines prescribed.", and now gets five lines under it so a
+  drug can be added by hand.
+- **The slip must fit one page** - a second sheet with four lines on it is not
+  what was asked for. Tests assert the page count, and a page counter test
+  proves the counter can see more than one page, so the assertion is not vacuous.
+- Files: `SivayaanHMS.Printing/PrescriptionDocument.cs` (`IsBlankSlip`,
+  `AddBlankBody`, `VitalFields`, `WritingLines`, `AddFooter`),
+  `SivayaanHMS.Api/Documents/ClinicDocuments.cs` (guard removed),
+  `pages/OpdQueuePage.tsx` (what the Rx button says it does),
+  `tests/BlankPrescriptionSlipTests.cs` (new - a waiting, unpaid token with
+  nothing recorded renders a PDF; a missing visit is still not found),
+  `tests/ClinicalDocumentTests.cs`.
+
 ### The menu has a scrollbar again, and scrolls to the report you are reading
 
 **No migration.** Frontend only.

@@ -58,8 +58,11 @@ public sealed class ClinicDocuments(
             {
                 var visit = await opd.GetVisitAsync(id);
                 if (visit is null) return null;
-                if (visit.Prescription.Count == 0 && visit.DiagnosticRequests.Count == 0)
-                    throw new InvalidOperationException($"Token {visit.TokenCode} has no prescription yet.");
+                // No guard on an empty prescription. A clinic prints this slip
+                // BEFORE the consultation and writes on it during: the doctor
+                // carries paper into the room, not a screen. An empty Rx area is
+                // therefore a blank form to fill in, not an error - see
+                // PrescriptionDocument, which rules lines to write on.
                 return new(PrescriptionDocument.Generate(visit, await settings.GetClinicAsync(), theme),
                     $"prescription-{visit.VisitNo}.pdf", visit.PatientId)
                     { Number = visit.VisitNo, Date = visit.ScheduledOn, DoctorName = visit.Doctor?.Name };

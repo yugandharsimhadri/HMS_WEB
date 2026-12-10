@@ -835,7 +835,7 @@ A patient moves from one to the other and can be moved back.
 
 | Button | What it does |
 |---|---|
-| **Rx** | Prints the prescription. Says so if there isn't one |
+| **Rx** | Prints the prescription slip. Before the consultation, prints a blank one — letterhead, the patient, the doctor and the complaint taken at the desk, then fields and ruled lines to write on by hand. It does not wait for the fee |
 | **Receipt** | Prints the fee receipt again, marked DUPLICATE |
 | **Reopen** | Moves the patient back to Waiting |
 

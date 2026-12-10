@@ -295,3 +295,22 @@ Not fixed, and not to be mistaken for done:
 - **`Enter` to submit** the search boxes on Patients, Medicines, Inventory,
   the OPD book-visit dialog, the pharmacy counter and the edit-quantity
   dialog. The desktop binds it on all six; only Reports has it on the web.
+
+### Where the prescription print departs from the desktop, on purpose
+
+**P.1 — It prints before there is a prescription.** The desktop (and this
+system until now) refused with "Token ... has no prescription yet." A hospital
+prints the slip before the consultation and writes on it during it, so an empty
+Rx area is a blank form, not an error. The refusal is gone from both the OPD
+queue's **Rx** button and **Save & Print** in the consultation; 1.15 stays ☑.
+
+**P.2 — An empty slip is laid out as an assessment form.** Chief complaints
+across the top, the examination fields down the left (BP, Pulse, Temp, SpO₂,
+Weight, Height, Past History, Local Examination, Provisional Diagnosis), Rx down
+the right, Investigations across the foot, all ruled. Taken from the OPD
+assessment forms two hospitals supplied. The desktop has no such layout.
+
+**P.3 — The letterhead and identity grid are the same on both.** Deliberately
+unchanged above the rule, so a clinic can file a written slip and a printed one
+together. The divergences already recorded in `PrescriptionDocument`'s own
+summary (no visit/patient/token numbers, extra vitals) still apply to both.

@@ -317,10 +317,15 @@ export function OpdQueuePage() {
       {visit.feeSettled && visit.status !== 'Cancelled' && (
         <WhatsAppSendButton kind="OpdReceipt" id={visit.id} label={visit.feePaid ? 'WhatsApp receipt' : 'WhatsApp slip'} />
       )}
+      {/* Prints whether or not anything has been recorded, and whether or not
+          the fee has been taken: a clinic asked to print the slip before the
+          consultation and write on it during, so an empty one comes out ruled
+          to write on. */}
       <button
         type="button"
         className="ghost"
-        onClick={() => print(`/api/print/prescription/${visit.id}`, `Token ${visit.tokenCode} has no prescription yet.`)}
+        title="Print the prescription slip. Nothing recorded yet prints a blank one to write on."
+        onClick={() => print(`/api/print/prescription/${visit.id}`, `Could not print the slip for token ${visit.tokenCode}.`)}
       >
         Rx
       </button>
