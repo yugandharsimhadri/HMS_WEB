@@ -8,6 +8,7 @@ import type {
   ReminderSummary,
   WhatsAppReminderStatus,
 } from '../api/types';
+import { ReasonDialog } from '../shell/ReasonDialog';
 import { useGeneralSettings } from '../settings/SettingsContext';
 import { useLoad } from '../shell/useLoad';
 
@@ -56,6 +57,14 @@ const partsOf = (r: ReminderItem): ReminderItem[] => (r.parts.length > 0 ? r.par
 const skippableParts = (r: ReminderItem) =>
   partsOf(r).filter((p) => p.sourceKind === 'VaccineDue' && isOverdue(p.dueOn));
 
+/** Names the one dose, or counts them: several doses overdue together is one
+ * decision at the desk, and the question should read like that decision. */
+const skipQuestion = (r: ReminderItem) => {
+  const doses = skippableParts(r);
+  const what = doses.length === 1 ? doses[0].description : `${doses.length} overdue doses`;
+  return `Stop reminding ${r.patientName} about ${what}?`;
+};
+
 /** Sorted by the chosen column; a patient never seen goes last either way. */
 function sortRows(rows: ReminderItem[], sort: Sort): ReminderItem[] {
   if (!sort) return rows;
@@ -89,6 +98,9 @@ export function RemindersPage() {
   const [waResult, setWaResult] = useState<ReminderSendSummary | null>(null);
   // Null: the list's own order (still to remind first, earliest due first).
   const [sort, setSort] = useState<Sort>(null);
+  /** The row whose overdue doses are being taken off the call list, once the
+   * operator has said why. Null when the dialog is closed. */
+  const [skipping, setSkipping] = useState<ReminderItem | null>(null);
   const sortBy = (key: SortKey) =>
     setSort((s) => (s?.key === key ? { key, desc: !s.desc } : { key, desc: key === 'lastVisit' }));
   const arrow = (key: SortKey) => (sort?.key === key ? (sort.desc ? ' ↓' : ' ↑') : '');
@@ -152,32 +164,28 @@ export function RemindersPage() {
    * three doses is one decision at the desk, not three, and clearing them
    * together is what leaves the next dose actually due showing in its place.
    */
-  const skipOverdue = async (r: ReminderItem) => {
-    const doses = skippableParts(r);
-    if (doses.length === 0) return;
-
-    const what = doses.length === 1
-      ? doses[0].description
-      : `${doses.length} overdue doses`;
-    if (!window.confirm(
-      `Stop reminding ${r.patientName} about ${what}?\n\n` +
-      'It comes off the call list for good. Their next dose takes its place.',
-    )) return;
-
+  const skipOverdue = (r: ReminderItem) => {
+    if (skippableParts(r).length === 0) return;
     setError(null);
-    try {
-      for (const dose of doses) {
-        await api.post('/api/appointments/reminders/skip', {
-          sourceKind: dose.sourceKind,
-          sourceId: dose.sourceId,
-          patientId: dose.patientId,
-          dueOn: dose.dueOn,
-        });
-      }
-      await load(days, filter);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not skip that reminder.');
+    setSkipping(r);
+  };
+
+  /** The reason the operator gave, applied to every overdue dose in the row.
+   * Errors are thrown on, not swallowed: ReasonDialog shows them on itself and
+   * keeps the reason typed, so a refusal does not cost the operator their words. */
+  const confirmSkip = async (reason: string) => {
+    if (!skipping) return;
+    for (const dose of skippableParts(skipping)) {
+      await api.post('/api/appointments/reminders/skip', {
+        sourceKind: dose.sourceKind,
+        sourceId: dose.sourceId,
+        patientId: dose.patientId,
+        dueOn: dose.dueOn,
+        reason,
+      });
     }
+    setSkipping(null);
+    await load(days, filter);
   };
 
   const reminderKey = (r: ReminderItem) => `${r.sourceKind}-${r.sourceId}`;
@@ -440,7 +448,7 @@ export function RemindersPage() {
                       type="button"
                       className="ghost"
                       title="Take the overdue dose(s) off the call list; the next dose takes their place"
-                      onClick={() => void skipOverdue(r)}
+                      onClick={() => skipOverdue(r)}
                     >
                       Skip overdue
                     </button>
@@ -453,6 +461,21 @@ export function RemindersPage() {
           </tbody>
         </table>
       </section>
+
+      {skipping && (
+        <ReasonDialog
+          title="Stop chasing these doses"
+          question={skipQuestion(skipping)}
+          confirmLabel="Skip them"
+          placeholder="Why is this dose no longer being chased?"
+          onConfirm={confirmSkip}
+          onClose={() => setSkipping(null)}
+        >
+          <p className="hint">
+            They come off the call list for good. The patient&rsquo;s next dose takes their place.
+          </p>
+        </ReasonDialog>
+      )}
     </div>
   );
 }

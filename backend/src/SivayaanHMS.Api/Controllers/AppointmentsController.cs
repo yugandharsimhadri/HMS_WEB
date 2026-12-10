@@ -39,7 +39,7 @@ public record ToggleReminderRequest(
     ReminderFilter Filter = ReminderFilter.All);
 
 /// <summary>One overdue dose the desk has decided not to chase.</summary>
-public record SkipReminderRequest(ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn);
+public record SkipReminderRequest(ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, string? Reason = null);
 
 /// <summary>What a check-in produced, so the desk can read the token back.</summary>
 public record CheckInResult(Guid VisitId, int TokenNo, string TokenCode, string PatientName, bool IsReview = false, string? PackageName = null, bool DentalSitting = false);
@@ -288,7 +288,7 @@ public class AppointmentsController(
         {
             await appointments.SkipReminderAsync(
                 request.SourceKind, request.SourceId, request.PatientId, request.DueOn,
-                skippedBy: User.Identity?.Name);
+                skippedBy: User.Identity?.Name, reason: request.Reason);
             return NoContent();
         }
         catch (InvalidOperationException ex)

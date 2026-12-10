@@ -12,6 +12,38 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Skipping a vaccine reminder asks why, and is audited
+
+**No migration** — the reason goes to the existing `AuditLog` table.
+
+- **Reminders → Skip overdue** now opens the normal `ReasonDialog` instead of a browser
+  `window.confirm`. The reason is **required**, and each dose skipped writes an `AuditEntry`
+  (module `Reminders`, action `Vaccine reminder skipped`, amount `0`, reference *Dose due
+  &lt;date&gt;*), visible in **Reports → Cancellations** with who did it and why.
+- Taking a dose off the call list is irreversible and clinical, so the cancellation rule in
+  CLAUDE.md applies to it — the rule is about irreversibility, not only money.
+- A dose **not yet due** still cannot be skipped; a blank reason is refused by the server as
+  well as the dialog.
+- Why it changed: a native `confirm()` is suppressed by automated browsers, so the guarded
+  skip silently did nothing when driven — it could not be verified end to end. CLAUDE.md now
+  forbids `window.confirm` / `alert` / `prompt` outright.
+- Endpoint: `POST /api/appointments/reminders/skip` gains `reason` on `SkipReminderRequest`.
+- Files: `AppointmentsService.SkipReminderAsync`, `AppointmentsController`,
+  `pages/RemindersPage.tsx`, `shell/ReasonDialog.tsx` (unchanged, reused),
+  `tests/VaccineReminderWindowTests.cs`.
+- Also documented here for the first time (they shipped in `2a63665`, before the docs rule):
+  vaccinations are chased only from the patient's **registration date**; overdue rows are red
+  and upcoming rows green. See `docs/PARITY_APPOINTMENTS.md` §7.13–7.16 and the User Guide's
+  Reminders section.
+
+### Local dev points at the local database again
+
+- `.claude/launch.json`'s **api** entry ran `dotnet run` directly, which takes its connection
+  string from `appsettings.Local.json` — the clinic database `sivayaanhms`. It now runs
+  `dev\Start-DevApi.ps1`, which targets `sivayaanhms_localdev`, creates it if missing and keeps
+  a stable JWT key so a restart does not sign everyone out. See CLAUDE.md, "Never point local
+  dev or tests at a clinic's real database".
+
 ### Developer scripts and shared notes
 - `dev\` scripts replace hand-typed commands: `Start-DevApi`, `Run-Tests`, `Check-Frontend`,
   `Commit-Push` (with secret scan), `Build-Package` (writes VERSION.txt with the commits and new

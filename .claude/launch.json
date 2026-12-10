@@ -2,9 +2,10 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "//": "Goes through dev/Start-DevApi.ps1 rather than calling dotnet run directly. A bare dotnet run takes its connection string from appsettings.Local.json, which points at the clinic database sivayaanhms; the script points at sivayaanhms_localdev, creates it if missing and keeps a stable JWT key so a restart does not sign everyone out. See CLAUDE.md, 'Never point local dev or tests at a clinic's real database'.",
       "name": "api",
-      "runtimeExecutable": "dotnet",
-      "runtimeArgs": ["run", "--project", "backend/src/SivayaanHMS.Api", "--launch-profile", "http"],
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "dev/Start-DevApi.ps1"],
       "port": 5130
     },
     {

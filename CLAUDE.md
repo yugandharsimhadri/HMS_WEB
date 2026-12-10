@@ -99,7 +99,9 @@ AuditLog.Cancelled(db, clock.Now, by, "Dentist", "Case cancelled", id, reference
 ```
 `by` = `User.Identity?.Name`, passed from the controller. Covered today: appointments, OPD tokens,
 IP admissions, IP bills, dental cases, dental procedures taken off, dental lab tests, dental lab
-work. Viewed in Reports → Cancellations (`AuditService.GetAsync`). Log the amount that actually
+work, skipped vaccine reminders. Viewed in Reports → Cancellations (`AuditService.GetAsync`).
+It applies to anything irreversible, not only money: a skipped dose logs amount `0`. Log the
+amount that actually
 came off — when child items are cancelled first (e.g. a case's lab tests), log them separately and
 log the parent after, so nothing is counted twice. Screens use `shell/ReasonDialog.tsx`.
 
@@ -124,6 +126,9 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
   fails lint (`react/set-state-in-effect`). Memoise loaders with `useCallback`.
 - Modals: `overlay` / `overlay-card` / `overlay-head` / `overlay-body` / `overlay-actions` markup
   with `useModalBehaviour(onClose)` (Esc, focus). Confirmations of cancels use `ReasonDialog`.
+- **Never `window.confirm` / `alert` / `prompt`.** They ignore the theme, cannot carry a reason,
+  and are suppressed by automated browsers — a guarded action then silently does nothing, which
+  is how one shipped untested. Use the modal markup above, or `ReasonDialog` when a reason is due.
 - Forms: `settings-row` with a caption `<label>` then the control; `hint` for help text.
 - Only-export-components rule: a `.tsx` exports components only; helpers go in a `.ts`.
 - Settings flags: `useGeneralSettings()` (e.g. `pathologyLabEnabled` gates the dental Lab tests tab).

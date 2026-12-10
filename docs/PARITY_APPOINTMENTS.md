@@ -135,6 +135,10 @@ why. The bugs that testing surfaced are listed at the end.
 | 7.10 | Actioned-by is the signed-in user (the desktop wrote the literal "front desk") | Deliberate divergence — the web has a real authenticated user | ☑ stamped `admin@demo-clinic` |
 | 7.11 | The selection clears after toggling | ◐ n/a by design — the web screen acts per row, so it has no selection to clear (see deliberate differences) |
 | 7.12 | Row shows patient, phone, due date, description and status | The phone number is the point — this is a call list | ☑ |
+| 7.13 | A vaccine dose is chased only from the patient's **registration date** onwards (`Patient.CreatedAt`) | Extends the desktop. A patient registering at three has a dozen doses behind them this clinic never saw; chasing those buried the real ones and read as neglected care. The Immunization tab still shows the whole schedule — a clinical record is a different question from who to ring today | ☑ |
+| 7.14 | Overdue rows are red, upcoming rows green, each labelled | Extends the desktop. The desk acts on the two differently, so they should not look alike | ☑ |
+| 7.15 | **Skip overdue** takes an overdue dose off the call list for good; the next dose takes its place | Extends the desktop. Without it a dose that will never be given sits on the list forever, hiding the one that is coming | ☑ |
+| 7.16 | Skipping requires a **reason** and writes an `AuditEntry` (module `Reminders`); a dose **not yet due** cannot be skipped | The cancellation rule in CLAUDE.md applies — it is irreversible and clinical. Skipping a future dose would hide one the clinic means to give | ☑ |
 
 ## 8 · Tabs and refresh
 

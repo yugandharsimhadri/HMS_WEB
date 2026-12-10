@@ -134,7 +134,8 @@ public sealed class VaccineReminderWindowTests : IAsyncLifetime
         Assert.True(overdue.DueOn < Today, "dose 1 should be the overdue one");
 
         await appointments.SkipReminderAsync(
-            overdue.SourceKind, overdue.SourceId, child, overdue.DueOn, skippedBy: "reception@twinkle");
+            overdue.SourceKind, overdue.SourceId, child, overdue.DueOn, skippedBy: "reception@twinkle",
+            reason: "Parent had the dose given elsewhere");
 
         var after = await appointments.GetDueReminderPartsAsync(30);
 
@@ -157,7 +158,41 @@ public sealed class VaccineReminderWindowTests : IAsyncLifetime
         var upcoming = parts.Single(p => p.PatientId == child && p.DueOn > Today);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => appointments.SkipReminderAsync(
-            upcoming.SourceKind, upcoming.SourceId, child, upcoming.DueOn, skippedBy: "reception@twinkle"));
+            upcoming.SourceKind, upcoming.SourceId, child, upcoming.DueOn, skippedBy: "reception@twinkle",
+            reason: "Parent had the dose given elsewhere"));
+    }
+
+    [Fact]
+    public async Task Skipping_a_dose_needs_a_reason_and_is_audited()
+    {
+        // Taking a dose off the call list for good is a cancellation like any
+        // other: CLAUDE.md requires it carry a reason and leave an audit entry,
+        // so Reports -> Cancellations can answer who stopped chasing it, and why.
+        var child = await AddChild("Audited", bornDaysAgo: 70, joinedDaysAgo: 70);
+        var appointments = Appointments();
+
+        var overdue = (await appointments.GetDueReminderPartsAsync(30))
+            .Single(p => p.PatientId == child && p.DueOn < Today);
+
+        var blank = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            appointments.SkipReminderAsync(overdue.SourceKind, overdue.SourceId, child, overdue.DueOn,
+                                           skippedBy: "reception@twinkle", reason: "   "));
+        Assert.Contains("Say why", blank.Message);
+
+        // Refused means refused: nothing came off the list.
+        Assert.Contains(await appointments.GetDueReminderPartsAsync(30), p => p.SourceId == overdue.SourceId);
+
+        await appointments.SkipReminderAsync(overdue.SourceKind, overdue.SourceId, child, overdue.DueOn,
+                                             skippedBy: "reception@twinkle",
+                                             reason: "Dose given at the government camp");
+
+        await using var db = _db.CreateContext(_tenant);
+        var entry = db.AuditLog.Single(a => a.RecordId == overdue.SourceId);
+        Assert.Equal("Reminders", entry.Module);
+        Assert.Equal("reception@twinkle", entry.By);
+        Assert.Equal("Dose given at the government camp", entry.Reason);
+        Assert.Equal(child, entry.PatientId);
+        Assert.Equal(0m, entry.Amount);
     }
 
     private sealed class TestClock(DateTime now) : IClock

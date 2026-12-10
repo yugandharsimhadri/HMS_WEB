@@ -724,11 +724,16 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
     /// simply reappear on the next refresh.
     /// </remarks>
     public async Task SkipReminderAsync(
-        ReminderSourceKind sourceKind, Guid sourceId, Guid patientId, DateTime dueOn, string? skippedBy)
+        ReminderSourceKind sourceKind, Guid sourceId, Guid patientId, DateTime dueOn, string? skippedBy,
+        string? reason)
     {
         if (dueOn.Date >= clock.Now.Date)
             throw new InvalidOperationException(
                 "Only a dose that is already overdue can be skipped — this one is not due yet.");
+
+        // Skipping takes the dose off the call list for good, so it carries a reason and an
+        // audit entry like any other cancellation - see CLAUDE.md, "Cancellations".
+        var why = AuditLog.RequireReason(reason, "the dose is no longer being chased");
 
         await using var db = await factory.CreateDbContextAsync();
 
@@ -747,6 +752,14 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
 
         log.SkippedOn = clock.Now;
         log.SkippedBy = skippedBy;
+
+        var patientName = await db.Patients
+            .Where(p => p.Id == patientId)
+            .Select(p => p.Name)
+            .FirstOrDefaultAsync();
+
+        AuditLog.Cancelled(db, clock.Now, skippedBy, "Reminders", "Vaccine reminder skipped",
+                           sourceId, $"Dose due {dueOn:dd MMM yyyy}", patientId, patientName, 0m, why);
 
         await db.SaveChangesAsync();
     }

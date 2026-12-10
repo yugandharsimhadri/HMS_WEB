@@ -2143,6 +2143,23 @@ prescription — a visit without one makes no reminder. A follow-up leaves the
 list once the patient has come back. **Vaccinations** fall due from the child's
 date of birth and the Vaccine Master, and leave the list once given.
 
+A vaccination is only chased **from the day the patient registered with you**.
+A three-year-old registering today has a dozen doses behind them that this
+clinic never saw; listing those would bury the ones actually coming up and read
+as if a year of care had been neglected. Doses that fell due after they joined
+are still chased, including ones recently missed (up to six weeks past due).
+
+Rows are coloured by what they are: a dose **already past its date** is red and
+marked *Overdue*; one **still to come** is green and marked *Upcoming*.
+
+**Skip overdue** is for a dose the clinic is no longer going to chase — the
+parent had it given elsewhere, or the family has moved away. It asks **why**,
+and that reason is recorded against your name in **Reports → Cancellations**,
+like any other cancellation. The dose comes off the call list for good and the
+patient's **next** dose takes its place on the screen, so the desk is left
+looking at what it can still act on. Only a dose already overdue can be skipped
+— one still to come is a dose the clinic fully means to give.
+
 **Mark reminded** records that the desk followed up by phone; on a combined row
 it covers everything the row shows. With **Reminders on WhatsApp** on
 (**Settings → Features**), tick rows — or **Tick all not reminded** — and click
