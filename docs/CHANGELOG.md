@@ -12,6 +12,24 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### The menu has a scrollbar again, and scrolls to the report you are reading
+
+**No migration.** Frontend only.
+
+- The nav hid its scrollbar outright (`scrollbar-width: none`). That was fine
+  for seventeen icons and wrong for a list: with the report groups open the
+  menu is taller than a laptop screen, so there was nothing to drag and nothing
+  to say the menu continued below Settings. It is now a thin one in the rail's
+  own colours, with a **visible track** - the complaint was that there was no
+  scrollbar to find, and a transparent channel does not answer that - and
+  `scrollbar-gutter: stable` so the labels do not shift when it appears.
+- The menu now **scrolls the report being read into view** when it changes
+  (`block: 'nearest'`, so a report already on screen does not make it jump).
+  Deep-linking to `?tab=ip-dues` used to leave the menu at the top with the
+  marked report below the fold.
+- Files: `index.css` (`.shell-nav nav` scrollbar rules),
+  `layout/AppShell.tsx` (`activeReportRef`).
+
 ### Every report group in the menu opens and shuts on its own
 
 **No migration.** Frontend only.

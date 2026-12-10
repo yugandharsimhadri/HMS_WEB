@@ -505,9 +505,35 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   width: 100%;
   overflow-y: auto;
   overflow-x: visible;
-  scrollbar-width: none;
+  /* The menu scrolls once the report list is open - with every module on it
+     is longer than a laptop screen. It used to scroll with the scrollbar
+     hidden outright, which was fine for seventeen icons and wrong for a list:
+     there was nothing to drag, and nothing to say the menu continued below
+     Settings. Thin, in the rail's own colours, and only drawn when there is
+     something to scroll. `scrollbar-gutter` keeps the space reserved so the
+     labels do not shift sideways the moment it appears. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-line-strong) var(--c-surface-3);
+  scrollbar-gutter: stable;
 }
-.shell-nav nav::-webkit-scrollbar { display: none; }
+.shell-nav nav::-webkit-scrollbar { width: 9px; }
+.shell-nav nav::-webkit-scrollbar-track {
+  /* A visible channel, not a transparent one: the first complaint about this
+     menu was that there was no scrollbar to find. The track says the list
+     scrolls even when the thumb is at the far end of it. */
+  background: var(--c-surface-3);
+  border-radius: 999px;
+  margin: 4px 0;
+}
+.shell-nav nav::-webkit-scrollbar-thumb {
+  background-color: var(--c-line-strong);
+  border-radius: 999px;
+  /* Drawn inside a transparent border so the thumb reads as a slim pill with
+     room around it, rather than a bar wedged against the content. */
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.shell-nav nav:hover::-webkit-scrollbar-thumb { background-color: var(--c-text-3); }
 
 .shell-nav nav a {
   width: 40px;

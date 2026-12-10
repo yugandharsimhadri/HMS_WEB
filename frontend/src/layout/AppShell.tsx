@@ -1,5 +1,5 @@
 import { useGeneralSettings } from '../settings/SettingsContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { firstReportFor, groupOf, reportGroupsFor } from '../reports/catalogue';
@@ -100,6 +100,12 @@ export function AppShell() {
     : null;
   const currentGroup = currentReport ? groupOf(currentReport)?.key : undefined;
 
+  // The menu is taller than the window once the list is open, so the report
+  // being read can be below the fold with nothing to say where it is. Brought
+  // into view when it changes - `nearest`, so a report already on screen does
+  // not make the menu jump.
+  const activeReportRef = useRef<HTMLAnchorElement>(null);
+
   const [chosenGroups, setChosenGroups] = useState<OpenGroups | null>(readOpenGroups);
   const openGroups = useMemo(
     () => chosenGroups ?? defaultOpenGroups(reportGroups.map((g) => g.key), currentGroup),
@@ -150,6 +156,10 @@ export function AppShell() {
   // it. `GeneralSettings.Theme` was carried across in the port and then read
   // by nothing at all, which is why the setting appeared to do nothing.
   const effectiveTheme: Theme = theme ?? (general?.theme === 'Dark' ? 'dark' : 'light');
+
+  useEffect(() => {
+    activeReportRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [currentReport, reportsOpen, openGroups]);
 
   useEffect(() => { applyTheme(effectiveTheme); }, [effectiveTheme]);
   useEffect(() => { applyDensity(density); }, [density]);
@@ -342,6 +352,7 @@ export function AppShell() {
                           <Link
                             to={`/reports?tab=${report.id}`}
                             key={report.id}
+                            ref={currentReport === report.id ? activeReportRef : undefined}
                             className={currentReport === report.id ? 'nav-report active' : 'nav-report'}
                             aria-current={currentReport === report.id ? 'page' : undefined}
                           >

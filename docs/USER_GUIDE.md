@@ -1669,6 +1669,11 @@ all** opens every group at once (then offers **Collapse all**). A group that is
 shut but holds the report you are reading keeps a small blue dot, so you never
 lose your place.
 
+With everything open the menu is taller than the screen, so it scrolls — the
+scrollbar is on the right-hand edge of the menu — and it moves itself to show
+the report you are reading, so opening a report from elsewhere never leaves you
+hunting for it.
+
 Whatever you leave open is remembered for you, on your own machine: the
 pharmacist and the dentist can keep different menus on the same system. A small
 clinic — four groups or fewer — starts with everything open, because there is
