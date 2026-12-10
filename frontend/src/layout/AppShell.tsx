@@ -1,7 +1,8 @@
 import { useGeneralSettings } from '../settings/SettingsContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { reportGroupsFor } from '../reports/catalogue';
 import { CommandPalette, type Destination, type PaletteAction } from '../shell/CommandPalette';
 import { ShortcutSheet } from '../shell/ShortcutSheet';
 import { ANYWHERE, describeCombo, useHotkey } from '../shell/hotkeys';
@@ -17,6 +18,10 @@ import {
 const THEME_KEY = 'sivayaanhms:theme';
 const DENSITY_KEY = 'sivayaanhms:density';
 const NAV_KEY = 'sivayaanhms:nav';
+/** Whether the report list under Reports is open. Per person and per machine,
+ *  like the two above: the pharmacist and the dentist want different menus out
+ *  of the same clinic. */
+const REPORTS_KEY = 'sivayaanhms:nav-reports';
 
 type Theme = 'light' | 'dark';
 type Density = 'dense' | 'comfortable';
@@ -46,6 +51,18 @@ export function AppShell() {
   // is saved — the rail, the palette and the shortcut sheet all read this
   // one value, so they cannot disagree about which modules exist.
   const general = useGeneralSettings();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+
+  // The same catalogue the Reports screen opens from, filtered to the modules
+  // this clinic has bought.
+  const reportGroups = useMemo(() => reportGroupsFor(general), [general]);
+
+  // Which report the menu should mark as the one being read. `ReportsPage`
+  // falls back to the day book when `?tab=` is missing, so the menu does too -
+  // otherwise arriving on /reports leaves nothing marked.
+  const currentReport =
+    location.pathname === '/reports' ? (searchParams.get('tab') ?? 'daybook') : null;
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -56,6 +73,12 @@ export function AppShell() {
     () => (localStorage.getItem(DENSITY_KEY) as Density | null) ?? 'dense',
   );
   const [navOpen, setNavOpen] = useState(initialNavOpen);
+  // Shut to begin with: a menu that opens on a list of two dozen reports the
+  // first time someone signs in buries Masters and Settings before they have
+  // found them.
+  const [reportsOpen, setReportsOpen] = useState(
+    () => localStorage.getItem(REPORTS_KEY) === 'open',
+  );
   const [theme, setTheme] = useState<Theme | null>(
     () => localStorage.getItem(THEME_KEY) as Theme | null,
   );
@@ -88,6 +111,13 @@ export function AppShell() {
   const toggleNav = useCallback(() => {
     setNavOpen((open) => {
       localStorage.setItem(NAV_KEY, open ? 'closed' : 'open');
+      return !open;
+    });
+  }, []);
+
+  const toggleReports = useCallback(() => {
+    setReportsOpen((open) => {
+      localStorage.setItem(REPORTS_KEY, open ? 'closed' : 'open');
       return !open;
     });
   }, []);
@@ -187,6 +217,52 @@ export function AppShell() {
             if (!item.show) return null;
             if ('sep' in item) return <div className="nav-sep" key={`sep-${i}`} />;
             const Icon = item.icon;
+
+            // Reports is the one entry with something under it. The link still
+            // opens the screen; the + beside it opens the list. In the icon
+            // rail there is no room for a list, so it stays a plain icon and
+            // the list belongs to the screen.
+            if (item.to === '/reports' && navOpen) {
+              return (
+                <div className="nav-branch" key={item.to}>
+                  <div className="nav-row">
+                    <NavLink to={item.to} end={item.end} aria-label={item.label}>
+                      <Icon />
+                      <span className="nav-label">{item.label}</span>
+                    </NavLink>
+                    <button
+                      type="button"
+                      className="nav-twisty"
+                      onClick={toggleReports}
+                      aria-expanded={reportsOpen}
+                      aria-label={reportsOpen ? 'Hide the report list' : 'Show the report list'}
+                      title={reportsOpen ? 'Hide the report list' : 'Show the report list'}
+                    >
+                      {reportsOpen ? '−' : '+'}
+                    </button>
+                  </div>
+
+                  {reportsOpen && reportGroups.map((group) => (
+                    <div key={group.key}>
+                      {/* A heading, not a button: Reports is the only thing in
+                          the menu that opens and shuts. */}
+                      <div className="nav-group">{group.label}</div>
+                      {group.reports.map((report) => (
+                        <Link
+                          to={`/reports?tab=${report.id}`}
+                          key={report.id}
+                          className={currentReport === report.id ? 'nav-report active' : 'nav-report'}
+                          aria-current={currentReport === report.id ? 'page' : undefined}
+                        >
+                          <span className="nav-label">{report.label}</span>
+                        </Link>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
             return (
               <NavLink to={item.to} end={item.end} key={item.to} aria-label={item.label}>
                 <Icon />

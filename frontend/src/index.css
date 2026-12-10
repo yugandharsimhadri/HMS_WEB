@@ -644,6 +644,64 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 }
 .shell.nav-open .nav-sep { width: auto; margin: 5px 11px; }
 .shell.nav-open .shell-user { align-items: stretch; }
+/* Reports: the one menu entry with a list under it. The link still opens the
+   screen - the + beside it opens the list. Group names under it are headings,
+   not buttons, so there is nothing else in the menu that opens and shuts.
+   Only drawn while the menu shows names; the icon rail has no room for a tree,
+   and the Reports screen carries the list there. */
+.shell.nav-open .nav-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+.shell.nav-open .nav-row { display: flex; align-items: center; gap: 2px; }
+.shell.nav-open .nav-row > a { flex: 1; min-width: 0; }
+
+.nav-twisty {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  color: var(--c-text-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color var(--speed) var(--ease), color var(--speed) var(--ease);
+}
+.nav-twisty:hover { border-color: var(--c-accent); color: var(--c-accent); }
+
+/* The module that owns the reports beneath it. Indented past the icon column
+   so a report can never be mistaken for a screen. */
+.nav-group {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--c-text-3);
+  padding: 9px 11px 2px 38px;
+}
+
+.shell.nav-open .shell-nav nav a.nav-report {
+  height: 27px;
+  padding: 0 11px 0 38px;
+  color: var(--c-text-2);
+}
+.shell.nav-open .shell-nav nav a.nav-report.active {
+  background: var(--c-accent-weak);
+  color: var(--c-accent);
+}
+.shell.nav-open .shell-nav nav a.nav-report.active .nav-label { font-weight: 600; }
+/* No accent bar on a report: it belongs to the screen above, which has one. */
+.shell.nav-open .shell-nav nav a.nav-report.active::before { display: none; }
+
 .nav-toggle { margin-top: 4px; }
 
 .shell-content {

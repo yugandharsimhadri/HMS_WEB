@@ -12,6 +12,33 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### The report list moved into the main menu, under Reports
+
+**No migration.** Frontend only.
+
+- **Reports** in the left menu is now the one entry with something under it: a `+` beside it
+  opens the clinic's reports, grouped by the module that owns them (Money, Clinic, Pharmacy,
+  Diagnostics, Dentist, In-patients). Group names are headings, not buttons - Reports is the
+  only thing in the menu that opens and shuts. The link itself still opens the screen.
+- Open or shut is remembered per person per machine (`sivayaanhms:nav-reports`), like the menu
+  width and the theme, because the pharmacist and the dentist want different menus out of one
+  clinic. It starts shut, so nobody's first sign-in buries Masters and Settings.
+- Only drawn while the menu shows names. In the icon rail there is no room for a list, and
+  Reports stays a plain icon.
+- **Module rule**: a module that is off takes its whole group away - heading and reports
+  together - from the same settings the screen links already read. A group with no reports is
+  never shown, so Pathology Lab, Pediatrics and Gynecology have no heading until they have
+  reports of their own.
+- **The Reports screen now reads its tab from the URL** instead of copying `?tab=` into state
+  once. Picking a report in the menu changes the screen while it is already open, which the old
+  seeded state ignored; the screen's own tabs now write `?tab=` back (replacing, not pushing),
+  so the menu's highlight and the screen can never disagree.
+- Files: `reports/catalogue.ts` (new - the groups, and which setting gates each),
+  `layout/AppShell.tsx`, `pages/ReportsPage.tsx`, `index.css` (`.nav-branch`, `.nav-twisty`,
+  `.nav-group`, `.nav-report`).
+- The ids in `reports/catalogue.ts` must match the tab ids in `ReportsPage` until that screen
+  reads the catalogue too - that is the next step, with the screen's own twenty-four-tab strip.
+
 ### Skipping a vaccine reminder asks why, and is audited
 
 **No migration** — the reason goes to the existing `AuditLog` table.

@@ -158,15 +158,30 @@ const TONE_CLASS: Record<ReportTone, string | undefined> = {
 export function ReportsPage() {
   const general = useGeneralSettings();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
 
   const tabs = useMemo(() => [
     ...TABS,
     ...(general?.inpatientEnabled ? IP_TABS : []),
     ...(general?.dentistEnabled ? DENTAL_TABS : []),
   ], [general?.inpatientEnabled, general?.dentistEnabled]);
-  // ?tab=ip-register opens straight onto a report - the dashboard's tiles link here.
-  const [tab, setTab] = useState<Tab>(() => [...TABS, ...IP_TABS, ...DENTAL_TABS].find((t) => t.id === params.get('tab')) ?? TABS[0]);
+
+  // ?tab=ip-register opens straight onto a report - the dashboard's tiles and
+  // the report list in the menu both link here. The URL is the selected tab
+  // rather than a starting value copied into state: the menu can change it
+  // while this screen is already open, and state seeded once would ignore that
+  // and leave the menu pointing at a report the screen is not showing.
+  const tab = useMemo(
+    () => [...TABS, ...IP_TABS, ...DENTAL_TABS].find((t) => t.id === params.get('tab')) ?? TABS[0],
+    [params],
+  );
+  // Replace, not push: twenty tabs would otherwise be twenty presses of Back
+  // between the queue and wherever the user came from.
+  const setTab = useCallback((next: Tab) => {
+    const q = new URLSearchParams(params);
+    q.set('tab', next.id);
+    setParams(q, { replace: true });
+  }, [params, setParams]);
 
   const [range, setRange] = useState<Range>(() => ({ from: todayInput(), to: todayInput() }));
   const { from, to } = range;
