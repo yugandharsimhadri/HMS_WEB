@@ -24,6 +24,7 @@ Read next, only as needed:
 | Commit + push, with secret scan | `.\dev\Commit-Push.ps1 -Paths backend,frontend/src,docs -MessageFile msg.txt` |
 | Release packages (API zip, frontend zip, migration SQL) | `.\dev\Build-Package.ps1` (or `-FrontendOnly`) |
 | Rebuild `docs/USER_GUIDE.pdf` after editing the guide | `.\dev\Build-UserGuide.ps1` |
+| Load test: 50 clinics, many users at once (fails on errors / p95 > 800 ms) | `.\dev\Run-LoadTest.ps1` (or `-Quick`, ~2 min) |
 | Add a migration | `cd backend; dotnet ef migrations add <Name> --project src/SivayaanHMS.Data` |
 
 - The local PostgreSQL login comes from `backend/src/SivayaanHMS.Api/appsettings.Local.json`
@@ -36,7 +37,9 @@ Read next, only as needed:
 
 ## Definition of done for any change
 
-1. `.\dev\Run-Tests.ps1` all pass (≈360 tests, ~4 min) — add tests for new rules.
+1. `.\dev\Run-Tests.ps1` all pass (≈380 tests, ~4 min) — add tests for new rules.
+   A change to queries, indexes, search, reports or the dashboard also passes
+   `.\dev\Run-LoadTest.ps1 -Quick` (the full run before a release) — `docs/PERFORMANCE.md`.
 2. `.\dev\Check-Frontend.ps1` passes (tsc clean, oxlint **0** warnings).
 3. Checked in the browser against the dev API + `npm run dev`.
 4. **Docs updated in the same commit** — see "Keep the docs current".
@@ -91,6 +94,22 @@ Read next, only as needed:
 - Print = server-side PDF returned inline; the frontend fetches it as a blob (`openPdf`).
 - Reports: add a `ReportKind` + title/file stem/range flag in `ReportTable.cs`, a builder in
   `ReportsController`, the kind in `frontend/src/api/types.ts`, a tab in `ReportsPage.tsx`.
+  A report's range is at most a year (`[ReportRangeLimit]`, 366 days).
+
+### Many clinics on one server — performance rules (`docs/PERFORMANCE.md`)
+
+- **Every index on a clinic table starts with `TenantId`** (dates, names, statuses):
+  `e.HasIndex(x => new { x.TenantId, x.BillDate })`. `ScaleTests` fails otherwise (only a
+  link-led — `PatientId`... — or unique index may start differently).
+- `LIKE '%term%'` search needs a `pg_trgm` GIN index led by the clinic
+  (`("TenantId", lower(col) gin_trgm_ops)`, raw SQL in a migration like `ScaleIndexes`);
+  patients and medicines have them. Phone search uses `PhoneDigitsReversed` (an index prefix).
+- Never load a table into the API to filter it in C#; never `Include` lines you don't read
+  (`GetSalesAsync(..., withItems: false)` for totals).
+- Parallel queries hold one pooled connection each — cap them (dashboard: 3 at a time).
+- Settings are cached 30 s per clinic (`SettingsCache`), dropped on any save through
+  `AppDbContext`; never write `Settings` with raw SQL.
+- The API's pool is capped (`Database:MaxPoolSize`, 50) even with a full connection string.
 
 ### Cancellations — reason + audit log (mandatory for anything new)
 
@@ -143,3 +162,8 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
   literal eats the backslash — use a plain editor/Edit for those lines.
 - After `dotnet ef migrations add`, build before `dotnet run --no-build`, or the API dies with
   `PendingModelChangesWarning`.
+- PowerShell 5.1 `Set-Content -Encoding utf8` writes a BOM: a C# file edited that way gains one.
+  Edit with the Edit tool (or strip it). `docs/` already has files — read before writing one.
+- Test databases are built from the model (`EnsureCreated`), so SQL written by hand in a
+  migration (trigram indexes, data) is not in them; a test of it applies the real migrations
+  (`IMigrator.MigrateAsync()`, see `ScaleTests`).

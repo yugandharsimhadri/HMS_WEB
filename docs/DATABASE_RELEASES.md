@@ -148,6 +148,19 @@ Every identifier in that predicate, and in any SQL written by hand, is
 double-quoted: EF Core keeps the model's PascalCase names, and PostgreSQL
 folds anything unquoted to lower case.
 
+### Search indexes and pg_trgm (ScaleIndexes, December 2026)
+
+The `ScaleIndexes` migration runs `CREATE EXTENSION IF NOT EXISTS` for `pg_trgm` and
+`btree_gin` and makes trigram (GIN) indexes for patient and medicine search, led by the
+clinic — raw SQL, since EF Core cannot model them. Both are trusted extensions (PostgreSQL
+13+), so the database owner the migration runs as may create them. If the server refuses
+one, the migration **still succeeds** and prints a notice (`pg_trgm could not be created` /
+`btree_gin could not be created`): search works, only slower, until a superuser creates the
+extension and the indexes (docs/PERFORMANCE.md § pg_trgm). The same migration adds
+`Patients.PhoneDigitsReversed`, a stored generated column, and makes 38 indexes start with the clinic —
+PostgreSQL fills the column for every existing patient while migrating, so allow a little
+longer on a large clinic.
+
 ---
 
 ## 4 · Day to day, on your own machine

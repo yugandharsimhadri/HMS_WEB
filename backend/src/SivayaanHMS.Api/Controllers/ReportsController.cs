@@ -35,6 +35,7 @@ public record CollectionsSummary(
 [ApiController]
 [Authorize]
 [Route("api/reports")]
+[ReportRangeLimit]
 public class ReportsController(
     PharmacyService pharmacy,
     OpdService opd,
@@ -69,7 +70,7 @@ public class ReportsController(
     {
         var (start, end) = Ordered(from ?? date ?? DateTime.Today, to ?? date ?? DateTime.Today);
 
-        var sales = (await pharmacy.GetSalesAsync(start, end))
+        var sales = (await pharmacy.GetSalesAsync(start, end, withItems: false))
             .Where(s => s.Status == SaleStatus.Completed)
             .ToList();
         // A bill put on an IP bill took no money at the counter.
@@ -97,7 +98,7 @@ public class ReportsController(
     public async Task<ActionResult<CollectionsSummary>> CollectionsSummaryFor([FromQuery] DateTime? date, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {
         var (start, end) = Ordered(from ?? date ?? DateTime.Today, to ?? date ?? DateTime.Today);
-        var taken = await GatherCollectionsAsync(start, end);
+        var taken = await GatherCollectionsAsync(start, end, withNames: false);
         decimal By(PaymentMode? m) => taken.Where(t => t.Mode == m).Sum(t => t.Amount);
         return Ok(new CollectionsSummary(
             taken.Count, taken.Sum(t => t.Amount),
@@ -197,7 +198,8 @@ public class ReportsController(
 
         return kind switch
         {
-            ReportKind.DayBook => DayBook(await pharmacy.GetSalesAsync(start, end), title, label, multiDay),
+            ReportKind.DayBook => DayBook(await pharmacy.GetSalesAsync(start, end, withItems: false), title, label, multiDay,
+                await pharmacy.GetSaleLineCountsAsync(start, end)),
             ReportKind.GstSummary => GstSummary(await pharmacy.GetGstTotalsAsync(start, end), title, label),
             ReportKind.OpdRegister => OpdRegister(
                 multiDay ? await opd.GetRegisterVisitsAsync(start, end) : await opd.GetVisitsAsync(start),
@@ -681,18 +683,20 @@ public class ReportsController(
 
     /// <summary>Every receipt in [from, to] from every module that takes money - the rows of
     /// the Collections report and the figures on its cards, gathered once so the two agree.</summary>
-    private async Task<List<Collection>> GatherCollectionsAsync(DateTime from, DateTime to)
+    /// <param name="withNames">False for totals alone: consultation fees are then read without
+    /// their patients (the name comes out blank).</param>
+    private async Task<List<Collection>> GatherCollectionsAsync(DateTime from, DateTime to, bool withNames = true)
     {
         var taken = new List<Collection>();
 
-        foreach (var v in await opd.GetFeeCollectionsAsync(from, to))
+        foreach (var v in await opd.GetFeeCollectionsAsync(from, to, withNames))
             taken.Add(new Collection(
                 v.FeePaidOn!.Value, v.FeePaymentMode ?? PaymentMode.Cash, "Consultation",
                 v.FeeReceiptNo ?? "", v.Patient?.Name ?? "", v.FeeNet, v.FeeTransactionNo, v.Id));
 
         // Cancelled and returned bills took no money, so they are not takings - and nor
         // did a bill put on an IP bill: its money arrives later as an IP payment, below.
-        foreach (var s in (await pharmacy.GetSalesAsync(from, to)).Where(s => s.Status == SaleStatus.Completed && s.AdmissionId is null))
+        foreach (var s in (await pharmacy.GetSalesAsync(from, to, withItems: false)).Where(s => s.Status == SaleStatus.Completed && s.AdmissionId is null))
             taken.Add(new Collection(
                 s.BillDate, s.PaymentMode, "Pharmacy", s.BillNo,
                 s.CustomerName, s.NetAmount, s.TransactionNo, s.Id));

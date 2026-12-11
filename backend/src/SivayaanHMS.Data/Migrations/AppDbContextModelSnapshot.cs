@@ -105,22 +105,22 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AdmittedOn");
-
                     b.HasIndex("BedId");
-
-                    b.HasIndex("DischargedOn");
 
                     b.HasIndex("DoctorId");
 
                     b.HasIndex("PatientId");
 
-                    b.HasIndex("Status");
-
                     b.HasIndex("VisitId");
+
+                    b.HasIndex("TenantId", "AdmittedOn");
+
+                    b.HasIndex("TenantId", "DischargedOn");
 
                     b.HasIndex("TenantId", "IpNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "Status");
 
                     b.ToTable("Admissions");
                 });
@@ -167,7 +167,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("AnesthesiaTypeMasters");
                 });
@@ -247,7 +247,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("PregnancyId");
 
-                    b.HasIndex("VisitedOn");
+                    b.HasIndex("TenantId", "VisitedOn");
 
                     b.ToTable("AntenatalVisits");
                 });
@@ -338,10 +338,10 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("RescheduledFromId");
 
-                    b.HasIndex("ScheduledOn");
-
                     b.HasIndex("TenantId", "AppointmentNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "ScheduledOn");
 
                     b.ToTable("Appointments");
                 });
@@ -414,9 +414,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("At");
-
                     b.HasIndex("PatientId");
+
+                    b.HasIndex("TenantId", "At");
 
                     b.ToTable("AuditLog", (string)null);
                 });
@@ -980,7 +980,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("PatientId");
 
-                    b.HasIndex("Status");
+                    b.HasIndex("TenantId", "Status");
 
                     b.ToTable("DentalLabWorks");
                 });
@@ -1081,7 +1081,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("DentalPackageMasters");
                 });
@@ -1139,7 +1139,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("DentalCaseId");
 
-                    b.HasIndex("PaidOn");
+                    b.HasIndex("TenantId", "PaidOn");
 
                     b.HasIndex("TenantId", "ReceiptNo")
                         .IsUnique();
@@ -1193,7 +1193,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("DentalReplacementMasters");
                 });
@@ -1673,11 +1673,11 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("AdmissionId");
 
-                    b.HasIndex("BillDate");
-
                     b.HasIndex("VisitId");
 
                     b.HasIndex("PatientId", "PackageId");
+
+                    b.HasIndex("TenantId", "BillDate");
 
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
@@ -1793,7 +1793,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("DiagnosticTests");
                 });
@@ -2287,7 +2287,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("ConsultationDoctorId");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("HealthPackages");
                 });
@@ -2490,10 +2490,10 @@ namespace SivayaanHMS.Data.Migrations
                         .HasDatabaseName("IX_IpBills_OneFinalPerAdmission")
                         .HasFilter("\"Status\" = 1 AND \"IsDeleted\" = false");
 
-                    b.HasIndex("BilledOn");
-
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "BilledOn");
 
                     b.ToTable("IpBills");
                 });
@@ -2629,11 +2629,11 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("AdmissionId");
 
-                    b.HasIndex("ChargeDate");
-
                     b.HasIndex("DoctorId");
 
                     b.HasIndex("IpServiceId");
+
+                    b.HasIndex("TenantId", "ChargeDate");
 
                     b.ToTable("IpCharges");
                 });
@@ -2763,7 +2763,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("AdmissionId");
 
-                    b.HasIndex("PaidOn");
+                    b.HasIndex("TenantId", "PaidOn");
 
                     b.HasIndex("TenantId", "ReceiptNo")
                         .IsUnique();
@@ -2816,7 +2816,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("IpServices");
                 });
@@ -2876,7 +2876,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("LabAnalytes");
                 });
@@ -3081,8 +3081,6 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("DentalCaseId");
 
-                    b.HasIndex("OrderDate");
-
                     b.HasIndex("PackageId");
 
                     b.HasIndex("PatientId");
@@ -3090,6 +3088,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("RequestedByDoctorId");
 
                     b.HasIndex("VisitId");
+
+                    b.HasIndex("TenantId", "OrderDate");
 
                     b.HasIndex("TenantId", "OrderNo")
                         .IsUnique();
@@ -3207,7 +3207,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("LabPackageMasters");
                 });
@@ -3305,7 +3305,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("LabReports");
                 });
@@ -3617,6 +3617,12 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("PhoneDigitsReversed")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("reverse(regexp_replace(\"Phone\", '[^0-9]', '', 'g'))", true);
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -3633,12 +3639,18 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "CreatedAt");
 
-                    b.HasIndex("Phone");
+                    b.HasIndex("TenantId", "Name");
 
                     b.HasIndex("TenantId", "PatientNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "Phone");
+
+                    b.HasIndex("TenantId", "PhoneDigitsReversed");
+
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("TenantId", "PhoneDigitsReversed"), new[] { null, "text_pattern_ops" });
 
                     b.ToTable("Patients");
                 });
@@ -3943,7 +3955,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Department", "Name");
+                    b.HasIndex("TenantId", "Department", "Name");
 
                     b.ToTable("Procedures");
                 });
@@ -4035,11 +4047,11 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("AdmissionId");
 
-                    b.HasIndex("BillDate");
-
                     b.HasIndex("PatientId");
 
                     b.HasIndex("VisitId");
+
+                    b.HasIndex("TenantId", "BillDate");
 
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
@@ -4200,7 +4212,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.HasIndex("TenantId", "NearKey");
 
@@ -4269,9 +4281,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DueOn");
-
                     b.HasIndex("PatientId");
+
+                    b.HasIndex("TenantId", "DueOn");
 
                     b.ToTable("ReminderLogs");
                 });
@@ -4326,7 +4338,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("RoomTypes");
                 });
@@ -4433,11 +4445,11 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("AdmissionId");
 
-                    b.HasIndex("BillDate");
-
                     b.HasIndex("PatientId");
 
                     b.HasIndex("VisitId");
+
+                    b.HasIndex("TenantId", "BillDate");
 
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
@@ -4646,11 +4658,11 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AdjustedOn");
-
                     b.HasIndex("BatchId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("TenantId", "AdjustedOn");
 
                     b.ToTable("StockAdjustments");
                 });
@@ -4726,10 +4738,10 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SupplierInvoiceNo");
-
                     b.HasIndex("TenantId", "EntryNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "SupplierInvoiceNo");
 
                     b.ToTable("StockEntries");
                 });
@@ -5044,7 +5056,7 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name");
+                    b.HasIndex("TenantId", "Name");
 
                     b.ToTable("VaccineMasters");
                 });
@@ -5237,17 +5249,17 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("DoctorId");
 
-                    b.HasIndex("FeePaidOn");
-
                     b.HasIndex("FeeWaivedAgainstVisitId");
-
-                    b.HasIndex("FollowUpOn");
 
                     b.HasIndex("PackageBillId");
 
                     b.HasIndex("PackageLabOrderId");
 
-                    b.HasIndex("ScheduledOn");
+                    b.HasIndex("TenantId", "FeePaidOn");
+
+                    b.HasIndex("TenantId", "FollowUpOn");
+
+                    b.HasIndex("TenantId", "ScheduledOn");
 
                     b.HasIndex("TenantId", "VisitNo")
                         .IsUnique();

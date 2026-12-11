@@ -447,7 +447,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public async Task<ClinicProfile> GetClinicAsync()
     {
         await using var db = await factory.CreateDbContextAsync();
-        var map = await db.Settings.ToDictionaryAsync(s => s.Key, s => s.Value);
+        var map = await SettingsCache.MapAsync(db);
 
         var fallback = new ClinicProfile();
         return new ClinicProfile
@@ -498,7 +498,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public async Task<PharmacyProfile> GetPharmacyAsync()
     {
         await using var db = await factory.CreateDbContextAsync();
-        var map = await db.Settings.ToDictionaryAsync(s => s.Key, s => s.Value);
+        var map = await SettingsCache.MapAsync(db);
 
         var fallback = new PharmacyProfile();
         return new PharmacyProfile
@@ -535,7 +535,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public async Task<DocumentTheme> GetDocumentThemeAsync()
     {
         await using var db = await factory.CreateDbContextAsync();
-        var map = await db.Settings.ToDictionaryAsync(s => s.Key, s => s.Value);
+        var map = await SettingsCache.MapAsync(db);
 
         var fallback = new DocumentTheme();
         return new DocumentTheme
@@ -593,7 +593,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     public async Task<GeneralSettings> GetGeneralAsync()
     {
         await using var db = await factory.CreateDbContextAsync();
-        var map = await db.Settings.ToDictionaryAsync(s => s.Key, s => s.Value);
+        var map = await SettingsCache.MapAsync(db);
 
         var fallback = new GeneralSettings();
         return new GeneralSettings

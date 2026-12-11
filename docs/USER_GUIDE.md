@@ -703,7 +703,7 @@ work differently for a gynecologist or a pediatrician.
 
 | Control | What it does |
 |---|---|
-| **The list** | Starts with General Physician, Pediatrics, Gynecology & Obstetrics, Dentistry, Orthopedics, Dermatology, ENT, Ophthalmology, Cardiology, General Surgery, Neurology and Physiotherapy — **Built in** |
+| **The list** | Starts with General Physician, Pediatrics, Gynecology & Obstetrics, Dentistry, Orthopedics, Dermatology, ENT, Ophthalmology, Cardiology, General Surgery, Neurology and Physiotherapy, then, A–Z: Anesthesiology, Audiology & Speech Therapy, Ayurveda, Cardiothoracic & Vascular Surgery, Clinical Psychology, Critical Care Medicine, Diabetology, Dietetics & Nutrition, Emergency Medicine, Endocrinology, Endodontics, Family Medicine, Gastroenterology, Geriatrics, Hematology, Hepatology, Homeopathy, Infectious Diseases, Internal Medicine, Medical Oncology, Neonatology, Nephrology, Neurosurgery, Nuclear Medicine, Optometry, Oral & Maxillofacial Surgery, Orthodontics, Pain Medicine, Pathology, Pediatric Dentistry, Pediatric Surgery, Periodontics, Physical Medicine & Rehabilitation, Plastic & Reconstructive Surgery, Prosthodontics, Psychiatry, Pulmonology, Radiation Oncology, Radiology, Reproductive Medicine & IVF, Rheumatology, Sports Medicine, Surgical Gastroenterology, Surgical Oncology and Urology — 57 in all, every one **Built in**. Switch off the ones the clinic does not have; type in the doctor's speciality box to find one quickly. A speciality the clinic had already added itself under the same name is kept as it is, not listed twice |
 | **+ Add speciality** | Adds one the clinic needs that is not listed — **Added by the clinic** |
 | **Rename** | Changes the name, and every doctor who has it shows the new name. A built-in speciality is still recognised as what it is, whatever it is called |
 | **Switch off / Switch on** | A switched-off speciality is no longer offered for a doctor; doctors who already have it keep it. **General Physician** is the default and cannot be switched off |
@@ -1776,7 +1776,8 @@ Collections report has its own cards for cash, UPI and card.
 | **Dental dues**, **Sittings due**, **Dental takings**, **Lab work pending**, **Lab tests by doctor** | Dentist — shown once that module is on. *Lab tests by doctor* lists the pathology tests each dentist ordered, with a total per doctor |
 
 Every report has **From** and **To** dates where a range makes sense, and
-exports to **Excel** (**F7**) or **PDF** (**F8**).
+exports to **Excel** (**F7**) or **PDF** (**F8**). A range can be at most a year
+(366 days, so a whole financial year fits); for a longer period, run it a year at a time.
 
 ## Stock to reconcile
 

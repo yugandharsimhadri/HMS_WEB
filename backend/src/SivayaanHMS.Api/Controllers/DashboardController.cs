@@ -69,6 +69,9 @@ public class DashboardController(
     /// <summary>A year and a bit - the trend is one point a day.</summary>
     private const int MaxRangeDays = 400;
 
+    /// <summary>How many of the dashboard's queries run at once (each holds a pooled connection).</summary>
+    private const int DashboardParallelism = 3;
+
     [HttpGet]
     public async Task<ActionResult<DashboardResponse>> Get([FromQuery] DateTime? from, [FromQuery] DateTime? to)
     {
@@ -97,36 +100,48 @@ public class DashboardController(
         // keys off the visit date and excludes cancellations; and a bill put
         // on an IP bill counts when the IP money arrives, not twice.
         //
-        // Issued together, not one after another: each takes its own
-        // short-lived context from the factory and none depends on another.
-        var pharmacyByDayTask = pharmacy.GetDailyNetAsync(readFrom, end);
-        var opdTotalsTask = opd.GetDailyOpdTotalsAsync(readFrom, end);
+        // Issued together, not one after another - each takes its own
+        // short-lived context from the factory and none depends on another -
+        // but at most DashboardParallelism at a time. Each running query holds
+        // a pooled connection: all thirteen at once meant a handful of people
+        // opening the dashboard together took every connection the server had,
+        // and other clinics' requests failed (seen in a load test, 2026-12-11).
+        using var gate = new SemaphoreSlim(DashboardParallelism);
+        async Task<T> Gated<T>(Func<Task<T>> query)
+        {
+            await gate.WaitAsync();
+            try { return await query(); }
+            finally { gate.Release(); }
+        }
+
+        var pharmacyByDayTask = Gated(() => pharmacy.GetDailyNetAsync(readFrom, end));
+        var opdTotalsTask = Gated(() => opd.GetDailyOpdTotalsAsync(readFrom, end));
         var diagByDayTask = general.DiagnosticsEnabled
-            ? diagnostics.GetDailyRevenueAsync(readFrom, end)
+            ? Gated(() => diagnostics.GetDailyRevenueAsync(readFrom, end))
             : Task.FromResult(new Dictionary<DateTime, decimal>());
         var ipByDayTask = general.InpatientEnabled
-            ? inpatient.GetDailyCollectionsAsync(readFrom, end)
+            ? Gated(() => inpatient.GetDailyCollectionsAsync(readFrom, end))
             : Task.FromResult(new Dictionary<DateTime, decimal>());
         var ipCountsTask = general.InpatientEnabled
-            ? inpatient.GetDashboardCountsAsync(start, end)
+            ? Gated(() => inpatient.GetDashboardCountsAsync(start, end))
             : Task.FromResult((0, 0, 0, 0));
 
         // The queue is about now; the activity feed shows the last day of the range.
-        var todaysVisitsTask = opd.GetVisitsAsync(DateTime.Today);
-        var activityVisitsTask = end == DateTime.Today ? todaysVisitsTask : opd.GetVisitsAsync(end);
-        var lowStockTask = pharmacy.GetLowStockAsync();
-        var salesTask = pharmacy.GetSalesAsync(end);
+        var todaysVisitsTask = Gated(() => opd.GetVisitsAsync(DateTime.Today));
+        var activityVisitsTask = end == DateTime.Today ? todaysVisitsTask : Gated(() => opd.GetVisitsAsync(end));
+        var lowStockTask = Gated(() => pharmacy.GetLowStockAsync());
+        var salesTask = Gated(() => pharmacy.GetSalesAsync(end, withItems: false));
         var diagBillsTask = general.DiagnosticsEnabled
-            ? diagnostics.SearchBillsAsync(end, end)
+            ? Gated(() => diagnostics.SearchBillsAsync(end, end))
             : Task.FromResult(new List<DiagnosticBill>());
         var procedureBillsTask = general.PediatricsEnabled || general.DentistEnabled
-            ? procedureBills.SearchBillsAsync(end, end)
+            ? Gated(() => procedureBills.SearchBillsAsync(end, end))
             : Task.FromResult(new List<ProcedureBill>());
         var dentalPaymentsTask = general.DentistEnabled
-            ? dentist.SearchPaymentsAsync(end, end)
+            ? Gated(() => dentist.SearchPaymentsAsync(end, end))
             : Task.FromResult(new List<DentalPayment>());
         var labOrdersTask = general.PathologyLabEnabled
-            ? pathologyLab.SearchOrdersAsync(end, end)
+            ? Gated(() => pathologyLab.SearchOrdersAsync(end, end))
             : Task.FromResult(new List<LabOrder>());
 
         await Task.WhenAll(

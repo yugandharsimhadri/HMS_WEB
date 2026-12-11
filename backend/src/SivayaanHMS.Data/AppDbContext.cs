@@ -12,7 +12,7 @@ public class AppDbContext : DbContext
 
     // All three collaborators are optional so every design-time factory and
     // every test that doesn't care about identity/tenancy/time keeps working
-    // unchanged — a context built without one gets the null/system default,
+    // unchanged â€” a context built without one gets the null/system default,
     // the same shape as the desktop app's login-optional AppDbContext.
     public AppDbContext(
         DbContextOptions<AppDbContext> options,
@@ -121,7 +121,7 @@ public class AppDbContext : DbContext
     public DbSet<IpNote> IpNotes => Set<IpNote>();
     public DbSet<DischargeSummary> DischargeSummaries => Set<DischargeSummary>();
 
-    /// <summary>The tenant registry itself — not tenant-scoped, since it is
+    /// <summary>The tenant registry itself â€” not tenant-scoped, since it is
     /// what tenant-scoping is scoped against. See Tenant's own class doc.</summary>
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
@@ -133,13 +133,13 @@ public class AppDbContext : DbContext
         // "2026-09-19T08:58:00" and expects the same string back.
         //
         // Npgsql's default maps DateTime to `timestamp with time zone` and
-        // refuses to write a value whose Kind is not Utc — which is every
+        // refuses to write a value whose Kind is not Utc â€” which is every
         // value this application produces. `timestamp without time zone` is
         // the column type that means what the data means: a wall-clock time,
         // stored and returned unchanged, Kind=Unspecified on the way back out
         // exactly as datetime2 was. Set once here for every DateTime and
         // DateTime? property, rather than per column where one could be
-        // missed. The real fix — a per-tenant timezone and UTC storage — is
+        // missed. The real fix â€” a per-tenant timezone and UTC storage â€” is
         // SAAS_MIGRATION.md finding 4, and the provider move does not change it.
         configurationBuilder.Properties<DateTime>().HaveColumnType("timestamp without time zone");
         configurationBuilder.Properties<DateTime?>().HaveColumnType("timestamp without time zone");
@@ -149,7 +149,7 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        // Money: numeric(12,2) — plenty for a clinic, and a real decimal that
+        // Money: numeric(12,2) â€” plenty for a clinic, and a real decimal that
         // adds up exactly, which is the whole reason nothing here is a float.
         foreach (var property in b.Model.GetEntityTypes()
                      .SelectMany(t => t.GetProperties())
@@ -162,8 +162,18 @@ public class AppDbContext : DbContext
         b.Entity<Patient>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.PatientNo }).IsUnique();
-            e.HasIndex(x => x.Phone);
-            e.HasIndex(x => x.Name);
+            e.HasIndex(x => new { x.TenantId, x.Phone });
+            e.HasIndex(x => new { x.TenantId, x.Name });
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            // Digits only, backwards, kept by the database; searched by
+            // OpdService.GetPatientsByPhoneAsync as "starts with" and "equals", which this
+            // index answers within the clinic (text_pattern_ops: LIKE 'x%' whatever the collation).
+            // The "anywhere in the text" (trigram) indexes on the name, phone and patient
+            // number are made in the ScaleIndexes migration (EF cannot model them).
+            e.Property(x => x.PhoneDigitsReversed)
+                .HasComputedColumnSql("""reverse(regexp_replace("Phone", '[^0-9]', '', 'g'))""", stored: true);
+            e.HasIndex(x => new { x.TenantId, x.PhoneDigitsReversed })
+                .HasOperators(null, "text_pattern_ops");
             e.Ignore(x => x.Display);
         });
 
@@ -194,16 +204,16 @@ public class AppDbContext : DbContext
         {
             e.Ignore(x => x.FeeNet);
             e.HasIndex(x => new { x.TenantId, x.VisitNo }).IsUnique();
-            e.HasIndex(x => x.ScheduledOn);
+            e.HasIndex(x => new { x.TenantId, x.ScheduledOn });
 
             // Revenue is counted on the day a fee was *paid*, which is a
-            // different date from the one above and needs its own index —
+            // different date from the one above and needs its own index â€”
             // without it the dashboard's daily takings scanned every visit
             // the clinic has ever recorded.
-            e.HasIndex(x => x.FeePaidOn);
+            e.HasIndex(x => new { x.TenantId, x.FeePaidOn });
 
             // The reminder call sheet reads follow-ups by their due date.
-            e.HasIndex(x => x.FollowUpOn);
+            e.HasIndex(x => new { x.TenantId, x.FollowUpOn });
 
             e.HasOne(x => x.Patient).WithMany(p => p.Visits)
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
@@ -215,7 +225,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(r => r.VisitId).OnDelete(DeleteBehavior.Cascade);
 
             // Advisory back-reference to the Appointment that produced this
-            // visit, if any — no navigation property either side, same shape
+            // visit, if any â€” no navigation property either side, same shape
             // as DiagnosticBillItem.TestId below. Deleting the appointment
             // later must never cascade into deleting the visit it produced.
             e.HasOne<Appointment>().WithMany()
@@ -259,17 +269,17 @@ public class AppDbContext : DbContext
 
         b.Entity<Product>(e =>
         {
-            e.HasIndex(x => x.Name);
+            e.HasIndex(x => new { x.TenantId, x.Name });
 
             // The same medicine twice splits its stock and shows up twice at the
             // counter. A partial unique index so a removed record does not block
             // the name being used again. Scoped to tenant like every other
-            // uniqueness constraint below — two clinics can each have their own
+            // uniqueness constraint below â€” two clinics can each have their own
             // "Paracetamol 500mg".
             //
             // The predicate is raw SQL, so it is written in PostgreSQL's own
             // dialect: double-quoted identifier, boolean literal. On SQL
-            // Server this exact line was the one that bit — a differently
+            // Server this exact line was the one that bit â€” a differently
             // quoted filter succeeded under `dotnet ef` and silently failed
             // under sqlcmd, leaving a database that looked migrated without
             // this guarantee. PostgreSQL has one quoting rule everywhere, so
@@ -308,7 +318,7 @@ public class AppDbContext : DbContext
 
         b.Entity<StockAdjustment>(e =>
         {
-            e.HasIndex(x => x.AdjustedOn);
+            e.HasIndex(x => new { x.TenantId, x.AdjustedOn });
             e.HasOne(x => x.Batch).WithMany()
                 .HasForeignKey(x => x.BatchId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Product).WithMany()
@@ -327,7 +337,7 @@ public class AppDbContext : DbContext
         b.Entity<StockEntry>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.EntryNo }).IsUnique();
-            e.HasIndex(x => x.SupplierInvoiceNo);
+            e.HasIndex(x => new { x.TenantId, x.SupplierInvoiceNo });
             e.Ignore(x => x.WasImported);
             e.HasMany(x => x.Items).WithOne(i => i.StockEntry)
                 .HasForeignKey(i => i.StockEntryId).OnDelete(DeleteBehavior.Cascade);
@@ -344,7 +354,7 @@ public class AppDbContext : DbContext
         b.Entity<Sale>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.BillNo }).IsUnique();
-            e.HasIndex(x => x.BillDate);
+            e.HasIndex(x => new { x.TenantId, x.BillDate });
             e.HasIndex(x => x.AdmissionId);
             e.HasOne<Admission>().WithMany()
                 .HasForeignKey(x => x.AdmissionId).OnDelete(DeleteBehavior.Restrict);
@@ -354,12 +364,12 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        b.Entity<DiagnosticTest>(e => e.HasIndex(x => x.Name));
+        b.Entity<DiagnosticTest>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<DiagnosticBill>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.BillNo }).IsUnique();
-            e.HasIndex(x => x.BillDate);
+            e.HasIndex(x => new { x.TenantId, x.BillDate });
             e.HasIndex(x => x.AdmissionId);
             e.HasIndex(x => new { x.PatientId, x.PackageId });
             e.HasOne<Admission>().WithMany()
@@ -374,7 +384,7 @@ public class AppDbContext : DbContext
 
         b.Entity<HealthPackage>(e =>
         {
-            e.HasIndex(x => x.Name);
+            e.HasIndex(x => new { x.TenantId, x.Name });
             e.HasMany(x => x.Tests).WithOne(t => t.Package)
                 .HasForeignKey(t => t.PackageId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Doctor>().WithMany()
@@ -402,18 +412,18 @@ public class AppDbContext : DbContext
         b.Entity<Appointment>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.AppointmentNo }).IsUnique();
-            e.HasIndex(x => x.ScheduledOn);
+            e.HasIndex(x => new { x.TenantId, x.ScheduledOn });
             e.HasOne(x => x.Patient).WithMany()
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Doctor).WithMany()
                 .HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Restrict);
 
-            // Self-referencing — the chain of reschedules a slot went
+            // Self-referencing â€” the chain of reschedules a slot went
             // through. No navigation property; RescheduledFromId is only
             // ever read back, never joined against.
             //
             // NoAction, not SetNull. SQL Server refused ON DELETE SET NULL
-            // (and CASCADE) on a self-referencing foreign key outright — it
+            // (and CASCADE) on a self-referencing foreign key outright â€” it
             // could not prove the chain terminates, so it rejected the whole
             // constraint as a possible cycle. PostgreSQL would accept SET
             // NULL here, but there is no reason to change it: rows are
@@ -428,13 +438,13 @@ public class AppDbContext : DbContext
 
         b.Entity<ReminderLog>(e =>
         {
-            e.HasIndex(x => x.DueOn);
+            e.HasIndex(x => new { x.TenantId, x.DueOn });
             e.HasOne(x => x.Patient).WithMany()
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
             e.Ignore(x => x.IsActioned);
         });
 
-        b.Entity<VaccineMaster>(e => e.HasIndex(x => x.Name));
+        b.Entity<VaccineMaster>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<VaccinationRecord>(e =>
         {
@@ -465,7 +475,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── Gynecology (doctors and admin only, at the API) ───────────────────────
+        // â”€â”€ Gynecology (doctors and admin only, at the API) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         b.Entity<GynecProfile>(e =>
         {
             e.HasIndex(x => x.PatientId).IsUnique();
@@ -487,14 +497,14 @@ public class AppDbContext : DbContext
 
         b.Entity<AntenatalVisit>(e =>
         {
-            e.HasIndex(x => x.VisitedOn);
+            e.HasIndex(x => new { x.TenantId, x.VisitedOn });
             e.Property(x => x.WeightKg).HasPrecision(6, 2);
             e.Property(x => x.FundalHeightCm).HasPrecision(5, 1);
             e.Property(x => x.HbGdl).HasPrecision(4, 1);
         });
 
-        // ── In-patient ──────────────────────────────────────────────────
-        b.Entity<RoomType>(e => e.HasIndex(x => x.Name));
+        // â”€â”€ In-patient â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        b.Entity<RoomType>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<Bed>(e =>
         {
@@ -503,14 +513,14 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.RoomTypeId).OnDelete(DeleteBehavior.Restrict);
         });
 
-        b.Entity<IpService>(e => e.HasIndex(x => x.Name));
+        b.Entity<IpService>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<Admission>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.IpNo }).IsUnique();
-            e.HasIndex(x => x.AdmittedOn);
-            e.HasIndex(x => x.DischargedOn);
-            e.HasIndex(x => x.Status);
+            e.HasIndex(x => new { x.TenantId, x.AdmittedOn });
+            e.HasIndex(x => new { x.TenantId, x.DischargedOn });
+            e.HasIndex(x => new { x.TenantId, x.Status });
             e.HasOne(x => x.Patient).WithMany()
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Doctor).WithMany()
@@ -535,7 +545,7 @@ public class AppDbContext : DbContext
 
         b.Entity<IpCharge>(e =>
         {
-            e.HasIndex(x => x.ChargeDate);
+            e.HasIndex(x => new { x.TenantId, x.ChargeDate });
             e.HasOne<IpService>().WithMany()
                 .HasForeignKey(x => x.IpServiceId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Doctor>().WithMany()
@@ -546,13 +556,13 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(x => new { x.TenantId, x.ReceiptNo }).IsUnique();
             // The Collections report reads money by the day it arrived.
-            e.HasIndex(x => x.PaidOn);
+            e.HasIndex(x => new { x.TenantId, x.PaidOn });
         });
 
         b.Entity<IpBill>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.BillNo }).IsUnique();
-            e.HasIndex(x => x.BilledOn);
+            e.HasIndex(x => new { x.TenantId, x.BilledOn });
             e.HasOne(x => x.Admission).WithMany()
                 .HasForeignKey(x => x.AdmissionId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne()
@@ -570,12 +580,12 @@ public class AppDbContext : DbContext
 
         b.Entity<DischargeSummary>(e => e.HasIndex(x => x.AdmissionId).IsUnique().HasFilter("\"IsDeleted\" = false"));
 
-        b.Entity<Procedure>(e => e.HasIndex(x => new { x.Department, x.Name }));
+        b.Entity<Procedure>(e => e.HasIndex(x => new { x.TenantId, x.Department, x.Name }));
 
         b.Entity<ProcedureBill>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.BillNo }).IsUnique();
-            e.HasIndex(x => x.BillDate);
+            e.HasIndex(x => new { x.TenantId, x.BillDate });
             e.HasIndex(x => x.AdmissionId);
             e.HasOne<Admission>().WithMany()
                 .HasForeignKey(x => x.AdmissionId).OnDelete(DeleteBehavior.Restrict);
@@ -626,7 +636,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.AnesthesiaTypeId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        b.Entity<DentalReplacementMaster>(e => e.HasIndex(x => x.Name));
+        b.Entity<DentalReplacementMaster>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<DentalCaseProcedure>(e =>
         {
@@ -640,9 +650,9 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.ReplacementId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        b.Entity<AnesthesiaTypeMaster>(e => e.HasIndex(x => x.Name));
+        b.Entity<AnesthesiaTypeMaster>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
-        b.Entity<DentalPackageMaster>(e => e.HasIndex(x => x.Name));
+        b.Entity<DentalPackageMaster>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<DentalPackageItem>(e =>
         {
@@ -655,7 +665,7 @@ public class AppDbContext : DbContext
         b.Entity<DentalPayment>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.ReceiptNo }).IsUnique();
-            e.HasIndex(x => x.PaidOn);
+            e.HasIndex(x => new { x.TenantId, x.PaidOn });
         });
 
         b.Entity<DentalToothRecord>(e =>
@@ -689,7 +699,7 @@ public class AppDbContext : DbContext
         b.Entity<DentalLabWork>(e =>
         {
             e.HasIndex(x => x.PatientId);
-            e.HasIndex(x => x.Status);
+            e.HasIndex(x => new { x.TenantId, x.Status });
             e.HasOne<Patient>().WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<DentalCase>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.SetNull);
         });
@@ -708,7 +718,7 @@ public class AppDbContext : DbContext
             e.HasOne<DentalXray>().WithMany().HasForeignKey(x => x.XrayId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        b.Entity<LabAnalyte>(e => e.HasIndex(x => x.Name));
+        b.Entity<LabAnalyte>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<LabAnalyteReferenceRange>(e =>
         {
@@ -716,7 +726,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.AnalyteId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        b.Entity<LabReport>(e => e.HasIndex(x => x.Name));
+        b.Entity<LabReport>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<LabReportAnalyte>(e =>
         {
@@ -726,7 +736,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.AnalyteId).OnDelete(DeleteBehavior.Restrict);
         });
 
-        b.Entity<LabPackageMaster>(e => e.HasIndex(x => x.Name));
+        b.Entity<LabPackageMaster>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
 
         b.Entity<LabPackageReport>(e =>
         {
@@ -739,14 +749,14 @@ public class AppDbContext : DbContext
         b.Entity<AuditEntry>(e =>
         {
             e.ToTable("AuditLog");
-            e.HasIndex(x => x.At);
+            e.HasIndex(x => new { x.TenantId, x.At });
             e.HasIndex(x => x.PatientId);
         });
 
         b.Entity<LabOrder>(e =>
         {
             e.HasIndex(x => new { x.TenantId, x.OrderNo }).IsUnique();
-            e.HasIndex(x => x.OrderDate);
+            e.HasIndex(x => new { x.TenantId, x.OrderDate });
             e.HasIndex(x => x.AdmissionId);
             e.HasOne<Admission>().WithMany()
                 .HasForeignKey(x => x.AdmissionId).OnDelete(DeleteBehavior.Restrict);
@@ -810,7 +820,7 @@ public class AppDbContext : DbContext
         b.Entity<User>(e =>
         {
             // Globally unique, not per-tenant: a username carries its own
-            // clinic ("reception@twinkle" — see UserName), which is what lets
+            // clinic ("reception@twinkle" â€” see UserName), which is what lets
             // sign-in take a username and a password and nothing else. The
             // index is what makes that a guarantee rather than a convention,
             // and it is deliberately outside the tenant filter so two clinics
@@ -828,8 +838,8 @@ public class AppDbContext : DbContext
 
         b.Entity<Tenant>(e => e.HasIndex(x => x.Slug).IsUnique());
 
-        // Every entity gets the same two-part read filter — soft delete and
-        // tenant isolation — applied here once via reflection rather than
+        // Every entity gets the same two-part read filter â€” soft delete and
+        // tenant isolation â€” applied here once via reflection rather than
         // per query. This is the plan's own recommendation (SAAS_MIGRATION.md
         // decision 1): a single missing filter on the desktop's per-call-site
         // "!IsDeleted" pattern was low-risk; the same gap here would leak one
@@ -869,14 +879,24 @@ public class AppDbContext : DbContext
     public override int SaveChanges()
     {
         Stamp();
-        return base.SaveChanges();
+        var settingsChanged = SettingsChanged();
+        var saved = base.SaveChanges();
+        if (settingsChanged) SettingsCache.Forget(this);
+        return saved;
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         Stamp();
-        return base.SaveChangesAsync(ct);
+        var settingsChanged = SettingsChanged();
+        var saved = await base.SaveChangesAsync(ct);
+        // After the save, not before: a read in between would cache the old value again.
+        if (settingsChanged) SettingsCache.Forget(this);
+        return saved;
     }
+
+    private bool SettingsChanged() => ChangeTracker.Entries<Setting>()
+        .Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
 
     private void Stamp()
     {
@@ -888,7 +908,7 @@ public class AppDbContext : DbContext
             if (entry.State == EntityState.Added)
             {
                 // Always the context's current tenant, never whatever the
-                // caller happened to set — see ICurrentTenantContext.
+                // caller happened to set â€” see ICurrentTenantContext.
                 entry.Entity.TenantId = _currentTenant.TenantId;
                 entry.Entity.CreatedAt = now;
                 entry.Entity.CreatedByUserId = userId;

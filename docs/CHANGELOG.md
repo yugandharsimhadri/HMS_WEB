@@ -12,6 +12,80 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Ready for 50+ clinics on one server: indexes, pool cap, faster search, load test
+
+**DATABASE CHANGE — migration `ScaleIndexes`.** Run the package's
+`apply-pending-migrations.sql` (backup first) before starting the new API. It makes 38
+indexes start with the clinic, adds the generated column `Patients.PhoneDigitsReversed` (filled for every patient
+while migrating) and creates the `pg_trgm` and `btree_gin` extensions plus trigram search
+indexes. If the server will not allow an extension, the migration still succeeds and prints a
+notice; search then works, only slower (docs/PERFORMANCE.md § pg_trgm).
+
+What users see: nothing new on screen. The dashboard no longer fails when many people open
+it at once, and search stays quick as clinics grow. **Reports now cover at most a year**
+(366 days, so a leap financial year fits). A longer range says "Choose a range of a year or
+less (366 days at most) - run longer periods a year at a time."
+
+- **Connection pool capped even with a full connection string.** `Database:MaxPoolSize`
+  (50) was ignored when `Database:ConnectionString` was set, so the API could open 100
+  connections, all of a default PostgreSQL server's, and a burst made the server refuse
+  connections ("remaining connection slots are reserved"). Now applied unless the string
+  sets its own pool size; the same for command timeout and application name
+  (`DatabaseOptions`).
+- **The dashboard runs its 13 queries at most 3 at a time** (`DashboardParallelism`),
+  not all at once. Before: 40 dashboards opened together, 2 failed and the rest took up to 2.1 s.
+- **Every index on a clinic table now starts with the clinic**: 18 date indexes (visits,
+  bills, appointments, admissions, IP charges and payments, dental payments, lab orders, audit
+  log...) and 15 name / status / invoice-number indexes (medicines, every master, admissions,
+  dental lab work). A medicine search for "para" walked a name index across all clinics and
+  threw away 62,557 other clinics' rows to find 50. The test
+  `Clinic_table_indexes_start_with_the_clinic_or_a_link` fails on a new one.
+- **Patient and medicine "anywhere in the name" search uses trigram (GIN) indexes led by the
+  clinic** (`btree_gin`), not a scan of the table.
+- **Phone search is an index lookup.** It used to load every patient of the clinic and
+  compare digits in C#. The database now keeps each number's digits backwards
+  (`PhoneDigitsReversed`), so "ends with what was typed" is a "starts with" on an index; the
+  match rules are unchanged (the last digits either way, so a landline without its code still
+  matches).
+- **Settings are cached per clinic for 30 seconds** (`SettingsCache`) and forgotten the
+  moment any setting is saved through `AppDbContext`. They were read from the database
+  several times on every request.
+- **Reports read only what they show.** Collections and the dashboard no longer load bill
+  lines (`GetSalesAsync(..., withItems: false)`); the day book counts each bill's lines in the
+  database (`GetSaleLineCountsAsync`) instead of reading a month's thousands of lines; the
+  collections summary (totals only) no longer reads every patient for names it doesn't show.
+- **New `dev\Run-LoadTest.ps1`** (and `-Quick`): a throwaway `sivayaanhms_loadtest` database, a
+  Release API on :5131, 50 clinics filled with a year of data each, then 150 people on the busy
+  screens. It fails on any error or a screen's p95 over 800 ms. `dev\loadtest\seed.sql`,
+  `dev\loadtest\probe.mjs`. Full run (1M patients, 2.2M bill lines):
+  280 requests/s, 0 errors; p95 under 60 ms for the queue, searches and dashboard, 607 ms
+  for a month day book. Before: 97 requests/s, phone search p95 6.6 s (docs/PERFORMANCE.md).
+- `Start-DevApi.ps1` takes `-Database` (must end `_localdev` / `_loadtest` / `_test`), `-Port`
+  and `-Release`, and always runs with messaging (SivaCom) off. `Run-Tests.ps1` now prints
+  each failing test's message and line.
+- New rules: CLAUDE.md "Many clinics on one server"; full guide with PostgreSQL tuning per VM
+  size, the connection formula and the growth path in `docs/PERFORMANCE.md`.
+- Files: `Data/DatabaseOptions.cs`, `Data/AppDbContext.cs`, `Data/SettingsCache.cs`,
+  `Data/SettingsService.cs`, `Data/OpdService.cs`, `Data/PharmacyService.cs`,
+  `Api/Controllers/DashboardController.cs`, `Api/Controllers/ReportRangeLimitAttribute.cs`,
+  `Migrations/20261211161809_ScaleIndexes.cs`; tests `ScaleTests` (13).
+
+### Every doctor speciality in the master
+
+**DATABASE CHANGE — migration `MoreSpecialities` (data only).** Run the package's
+`apply-pending-migrations.sql` (backup first) before starting the new API.
+
+- The speciality master goes from 12 to 57 built-in specialities: the 12 as before,
+  then 45 more A–Z — Anesthesiology, Audiology & Speech Therapy, Ayurveda, Cardiothoracic & Vascular Surgery, Clinical Psychology, Critical Care Medicine, Diabetology, Dietetics & Nutrition, Emergency Medicine, Endocrinology, Endodontics, Family Medicine, Gastroenterology, Geriatrics, Hematology, Hepatology, Homeopathy, Infectious Diseases, Internal Medicine, Medical Oncology, Neonatology, Nephrology, Neurosurgery, Nuclear Medicine, Optometry, Oral & Maxillofacial Surgery, Orthodontics, Pain Medicine, Pathology, Pediatric Dentistry, Pediatric Surgery, Periodontics, Physical Medicine & Rehabilitation, Plastic & Reconstructive Surgery, Prosthodontics, Psychiatry, Pulmonology, Radiation Oncology, Radiology, Reproductive Medicine & IVF, Rheumatology, Sports Medicine, Surgical Gastroenterology, Surgical Oncology and Urology.
+- Existing clinics get them from the migration; new clinics from `SpecialitySeeder` at signup.
+  Both skip a code the clinic already has **and a name it already has** (case-insensitive —
+  e.g. its own "Psychiatry"), and put the new ones **after** everything the clinic has, so its
+  own order is kept. A clinic switches off the ones it does not need.
+- Files: `Core/Specialities.cs` (`SpecialityCodes.BuiltIn`), `Data/SpecialitySeeder.cs`,
+  `Migrations/20261211155600_MoreSpecialities.cs`; tests `MoreSpecialitiesTests`.
+- Test fixtures must not use a built-in name as a clinic's own speciality (the custom-code
+  test now uses "Sleep Medicine").
+
 ### OPD queue tiles: smaller, buttons in two rows, Rx as a button, WhatsApp as an icon
 
 **No migration.** Frontend only.

@@ -65,6 +65,15 @@ public sealed class DatabaseOptions
 
     public int MinPoolSize { get; set; } = 0;
 
+    /// <summary>
+    /// Most connections this API process holds open. Applied to a verbatim
+    /// <see cref="ConnectionString"/> too, unless that string sets its own: without
+    /// it Npgsql allows 100, which is all of a default PostgreSQL server's
+    /// max_connections, and a burst of requests then has the server refuse
+    /// connections ("remaining connection slots are reserved") instead of
+    /// queueing them here. Keep (this x API processes) + about 20 under the
+    /// server's max_connections; see docs/PERFORMANCE.md.
+    /// </summary>
     public int MaxPoolSize { get; set; } = 50;
 
     /// <summary>Seconds a single statement may run before Npgsql gives up on
@@ -93,7 +102,8 @@ public sealed class DatabaseOptions
     public bool? MigrateOnStartup { get; set; }
 
     /// <summary>A complete Npgsql connection string. When set, wins over every
-    /// individual field above.</summary>
+    /// individual field above - except that the pool size, command timeout and
+    /// application name above are applied when the string does not set them.</summary>
     public string? ConnectionString { get; set; }
 
     /// <summary>
@@ -106,7 +116,14 @@ public sealed class DatabaseOptions
     public string BuildConnectionString()
     {
         if (!string.IsNullOrWhiteSpace(ConnectionString))
-            return ConnectionString.Trim();
+        {
+            var given = new NpgsqlConnectionStringBuilder(ConnectionString.Trim());
+            bool Sets(params string[] keys) => keys.Any(k => ConnectionString.Contains(k, StringComparison.OrdinalIgnoreCase));
+            if (!Sets("Maximum Pool Size", "Max Pool Size", "MaxPoolSize")) given.MaxPoolSize = MaxPoolSize;
+            if (!Sets("Command Timeout", "CommandTimeout")) given.CommandTimeout = CommandTimeoutSeconds;
+            if (!Sets("Application Name", "ApplicationName")) given.ApplicationName = ApplicationName;
+            return given.ConnectionString;
+        }
 
         if (string.IsNullOrWhiteSpace(Host)) throw new InvalidOperationException("Database:Host is not configured.");
         if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("Database:Name is not configured.");

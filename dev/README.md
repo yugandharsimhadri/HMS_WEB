@@ -5,8 +5,9 @@ All are PowerShell, run from the repo root, and find the repo from their own loc
 
 | Script | What it does |
 |---|---|
-| `Start-DevApi.ps1` | Creates `sivayaanhms_localdev` if missing, runs the API on http://localhost:5130 in Development, migrating on startup. Keeps a JWT key in `dev\devapi.jwtkey` so restarts don't sign you out. CORS allows http://localhost:5173. |
-| `Run-Tests.ps1 [-Filter ...] [-SamplePdfs dir]` | `dotnet test` in **Release** (no clash with the running Debug API), printing only the summary and failures. `-SamplePdfs` makes document tests save their PDFs for a visual check. Exit code = test result. |
+| `Start-DevApi.ps1 [-Database x_loadtest] [-Port 5131] [-Release]` | Creates `sivayaanhms_localdev` if missing, runs the API on http://localhost:5130 in Development, migrating on startup. Keeps a JWT key in `dev\devapi.jwtkey` so restarts don't sign you out. CORS allows http://localhost:5173. Messaging (SivaCom) is forced off. The options run it on another local database (name must end `_localdev`, `_loadtest` or `_test`), another port, or a Release build. |
+| `Run-Tests.ps1 [-Filter ...] [-SamplePdfs dir]` | `dotnet test` in **Release** (no clash with the running Debug API), printing only the summary and failures — each failing test with its message and line. `-SamplePdfs` makes document tests save their PDFs for a visual check. Exit code = test result. |
+| `Run-LoadTest.ps1 [-Quick] [-Clinics 50] [-Users 150] [-Seconds 60] [-P95LimitMs 800] [-Keep]` | Many clinics, many people at once: a throwaway `sivayaanhms_loadtest` database, a Release API on :5131, clinics registered through the API and filled with a year of data (`loadtest\seed.sql`), then `loadtest\probe.mjs` drives the busy screens and prints p50/p95/max per screen. **Fails on any error or a p95 over the limit.** `-Quick` ≈ 2 min. Run before a release that touches queries, indexes, search, reports or the dashboard. See `docs\PERFORMANCE.md`. |
 | `Check-Frontend.ps1` | `tsc -b` then `oxlint` at 0 warnings. Stops on the first failure. |
 | `Commit-Push.ps1 -Paths ... -MessageFile f` | Stages only the named paths (or `-All`), refuses secret files and secret patterns, commits, pushes (`-NoPush` to skip). |
 | `Build-UserGuide.ps1` | Rebuilds `docs\USER_GUIDE.pdf` from `docs\USER_GUIDE.md` (Node + Microsoft Edge headless, A4). Commit the PDF with the guide. |

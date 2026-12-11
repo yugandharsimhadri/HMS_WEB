@@ -131,10 +131,10 @@ public sealed class DoctorSpecialityTests : IAsyncLifetime
     [Fact]
     public async Task A_clinic_adds_its_own_with_a_custom_code_and_no_duplicates()
     {
-        var own = Ok(await _doctors.SaveSpeciality(new SaveSpecialityRequest(null, "Sports Medicine")));
-        Assert.Equal("custom-sports-medicine", own.Code);
+        var own = Ok(await _doctors.SaveSpeciality(new SaveSpecialityRequest(null, "Sleep Medicine")));
+        Assert.Equal("custom-sleep-medicine", own.Code);
         Assert.False(own.IsSystem);
-        Assert.IsType<BadRequestObjectResult>((await _doctors.SaveSpeciality(new SaveSpecialityRequest(null, "sports medicine"))).Result);
+        Assert.IsType<BadRequestObjectResult>((await _doctors.SaveSpeciality(new SaveSpecialityRequest(null, "sleep medicine"))).Result);
         Assert.IsType<BadRequestObjectResult>((await _doctors.SaveSpeciality(new SaveSpecialityRequest(null, "  "))).Result);
     }
 }
@@ -171,5 +171,78 @@ public sealed class DoctorSpecialityMigrationTests : IDisposable
         var link = await check.DoctorSpecialityAssignments.SingleAsync(a => a.DoctorId == doctorId);
         Assert.Equal(general.Id, link.SpecialityId);
         Assert.Equal(SpecialityCodes.BuiltIn.Count, await check.DoctorSpecialities.CountAsync());
+    }
+}
+
+/// <summary>
+/// The MoreSpecialities migration and the seeder: a clinic gets the full list, keeps its own
+/// specialities and their order, and never gets a second one of a name it already has.
+/// </summary>
+public sealed class MoreSpecialitiesTests : IDisposable
+{
+    private readonly TestDb _db = new();
+
+    public void Dispose() => _db.Dispose();
+
+    [Fact]
+    public async Task An_existing_clinic_gets_the_rest_after_its_own_and_keeps_its_own_psychiatry()
+    {
+        var tenant = Guid.NewGuid();
+        await using (var db = _db.CreateContext(tenant))
+        {
+            var migrator = db.GetInfrastructure().GetRequiredService<IMigrator>();
+            await migrator.MigrateAsync("20261209101752_CancellationAudit");
+            await SpecialitySeederAsOf12(db);
+            // The clinic's own, added on the master screen before the full list arrived.
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO "DoctorSpecialities" ("Id", "TenantId", "Code", "Name", "IsSystem", "Active", "SortOrder", "RowVersion", "CreatedAt", "IsDeleted")
+                VALUES (gen_random_uuid(), {0}, 'custom-psychiatry', 'psychiatry', FALSE, TRUE, 130, '\x01'::bytea, now(), FALSE)
+                """, tenant);
+            await migrator.MigrateAsync();
+        }
+
+        await using var check = _db.CreateContext(tenant);
+        var all = await check.DoctorSpecialities.OrderBy(s => s.SortOrder).ToListAsync();
+        // Everything built in, less the one the clinic already had by name, plus its own.
+        Assert.Equal(SpecialityCodes.BuiltIn.Count, all.Count);
+        Assert.Single(all, s => s.Name.Equals("psychiatry", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(all, s => s.Code == "psychiatry");
+        // The twelve and the clinic's own first, as they were; the new ones after, A-Z.
+        Assert.Equal("custom-psychiatry", all[12].Code);
+        var added = all.Skip(13).Select(s => s.Name).ToList();
+        Assert.Equal(added.OrderBy(n => n, StringComparer.Ordinal), added);
+        Assert.Contains("Urology", added);
+        Assert.All(all.Skip(13), s => Assert.True(s.IsSystem && s.Active));
+
+        // Running the seeder afterwards adds nothing.
+        await SpecialitySeeder.SeedAsync(check);
+        Assert.Equal(all.Count, await check.DoctorSpecialities.CountAsync());
+    }
+
+    [Fact]
+    public async Task The_seeder_appends_what_is_missing_after_the_clinics_own()
+    {
+        var tenant = Guid.NewGuid();
+        await _db.MigrateAsync();
+        await using var db = _db.CreateContext(tenant);
+        db.DoctorSpecialities.Add(new DoctorSpeciality { Code = "custom-urology", Name = "UROLOGY", SortOrder = 500 });
+        await db.SaveChangesAsync();
+
+        await SpecialitySeeder.SeedAsync(db);
+
+        var all = await db.DoctorSpecialities.OrderBy(s => s.SortOrder).ToListAsync();
+        Assert.Equal(SpecialityCodes.BuiltIn.Count, all.Count); // Urology not added a second time
+        Assert.Equal("custom-urology", all[0].Code);
+        Assert.Equal(SpecialityCodes.BuiltIn[0].Name, all[1].Name);
+        Assert.All(all.Skip(1), s => Assert.True(s.SortOrder > 500));
+    }
+
+    /// <summary>The twelve a clinic had before the full list (what the DoctorSpecialities migration gave).</summary>
+    private static async Task SpecialitySeederAsOf12(AppDbContext db)
+    {
+        var order = 0;
+        foreach (var (code, name) in SpecialityCodes.BuiltIn.Take(12))
+            db.DoctorSpecialities.Add(new DoctorSpeciality { Code = code, Name = name, IsSystem = true, SortOrder = order += 10 });
+        await db.SaveChangesAsync();
     }
 }

@@ -45,6 +45,14 @@ public class Patient : BaseEntity
     public string PatientNo { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
+
+    /// <summary>The phone's digits only - spaces, dashes and the + gone - <b>written backwards</b>,
+    /// kept by the database (a generated column). Backwards because a search by number matches
+    /// the end of the number ("ends with 9876543210", whatever the +91 or 0 in front), and the
+    /// end of a number is the start of this, which an ordinary index finds directly.
+    /// Read-only: never set it, and it is not sent to the screens.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PhoneDigitsReversed { get; private set; } = string.Empty;
     public Gender Gender { get; set; } = Gender.Male;
 
     /// <summary>In years. Kept as a stored value even when a DOB is on file —

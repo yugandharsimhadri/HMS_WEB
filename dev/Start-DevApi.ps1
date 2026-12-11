@@ -10,11 +10,26 @@
     A stable JWT key is kept in dev\devapi.jwtkey (git-ignored) so a restart does
     not sign everyone out.
 
+.PARAMETER Database
+    Another local database instead of sivayaanhms_localdev (dev\Run-LoadTest.ps1 uses
+    sivayaanhms_loadtest). Must end in _localdev, _loadtest or _test: never a clinic's.
+
+.PARAMETER Port
+    Listen on this port instead of 5130 (no launch profile).
+
+.PARAMETER Release
+    Build and run Release - how the server runs it, so timings mean something.
+
 .EXAMPLE
     .\dev\Start-DevApi.ps1
+    .\dev\Start-DevApi.ps1 -Database sivayaanhms_loadtest -Port 5131 -Release
 #>
+param([string] $Database, [int] $Port = 0, [switch] $Release)
 . "$PSScriptRoot\_common.ps1"
 $ErrorActionPreference = 'Continue'
+if (-not $Database) { $Database = $DevDbName }
+if ($Database -notmatch '_(localdev|loadtest|test)$') { throw "Refusing database '$Database': local databases end in _localdev, _loadtest or _test." }
+$DevDbName = $Database
 
 $server = Get-DevPgServer
 $psql = Find-Psql
@@ -42,4 +57,9 @@ $env:Database__MigrateOnStartup = 'true'
 $env:Jwt__Key = (Get-Content $keyFile -Raw)
 $env:Cors__AllowedOrigins__0 = 'http://localhost:5173'
 Set-Location $Repo
-dotnet run --project backend\src\SivayaanHMS.Api --launch-profile http
+# Never send anything to anyone from a local API, whatever the config files say.
+$env:SivaCom__Enabled = 'false'
+$runArgs = @('run', '--project', 'backend\src\SivayaanHMS.Api')
+if ($Release) { $runArgs += @('-c', 'Release') }
+if ($Port) { $runArgs += @('--no-launch-profile', '--urls', "http://localhost:$Port") } else { $runArgs += @('--launch-profile', 'http') }
+dotnet @runArgs

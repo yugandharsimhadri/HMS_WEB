@@ -59,17 +59,22 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
 
         await using var db = await factory.CreateDbContextAsync();
 
-        // Numbers get stored with spaces, dashes or a +91, so compare on digits.
-        var candidates = await db.Patients
-            .AsNoTracking()
-            .Where(p => !p.IsDeleted && p.Phone != "")
-            .ToListAsync();
+        // Numbers get stored with spaces, dashes or a +91, so compare on digits. A patient
+        // matches when their number ends with what was typed, or what was typed ends with
+        // their number (a landline saved without its code). The database keeps the digits
+        // backwards (PhoneDigitsReversed), so both become index lookups within the clinic:
+        // "ends with" is "starts with" backwards, and "typed ends with theirs" means theirs
+        // is one of the typed number's endings - at most a dozen exact values.
+        // It used to read every patient of the clinic on each search by number.
+        var reversed = new string(digits.Reverse().ToArray());
+        var endings = Enumerable.Range(1, reversed.Length).Select(n => reversed[..n]).ToList();
 
-        return candidates
-            .Where(p => Digits(p.Phone).EndsWith(digits, StringComparison.Ordinal)
-                     || digits.EndsWith(Digits(p.Phone), StringComparison.Ordinal))
+        return await db.Patients
+            .AsNoTracking()
+            .Where(p => !p.IsDeleted && p.PhoneDigitsReversed != "")
+            .Where(p => p.PhoneDigitsReversed.StartsWith(reversed) || endings.Contains(p.PhoneDigitsReversed))
             .OrderBy(p => p.Name)
-            .ToList();
+            .ToListAsync();
     }
 
     private static string Digits(string value) => new(value.Where(char.IsDigit).ToArray());
@@ -226,18 +231,19 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
     /// would leave a till that never reconciles.
     ///
     /// Patient and Doctor are included, unlike the trend query — a
-    /// collections line has to say who paid and to whom.
+    /// collections line has to say who paid and to whom. <paramref name="withNames"/>
+    /// false leaves them out for the totals alone (the collections summary): a
+    /// month is thousands of patient rows read for names nobody sees.
     /// </summary>
-    public async Task<List<Visit>> GetFeeCollectionsAsync(DateTime from, DateTime to)
+    public async Task<List<Visit>> GetFeeCollectionsAsync(DateTime from, DateTime to, bool withNames = true)
     {
         await using var db = await factory.CreateDbContextAsync();
         var start = from.Date;
         var end = to.Date.AddDays(1);
 
-        return await db.Visits
-            .AsNoTracking()
-            .Include(v => v.Patient)
-            .Include(v => v.Doctor)
+        var visits = db.Visits.AsNoTracking();
+        if (withNames) visits = visits.Include(v => v.Patient).Include(v => v.Doctor);
+        return await visits
             .Where(v => !v.IsDeleted && v.FeePaid && v.Fee > 0
                         && v.FeePaidOn != null && v.FeePaidOn >= start && v.FeePaidOn < end)
             .OrderBy(v => v.FeePaidOn)

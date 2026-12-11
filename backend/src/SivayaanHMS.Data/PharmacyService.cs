@@ -1045,19 +1045,37 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         return await q.OrderByDescending(s => s.BillDate).Take(take).ToListAsync();
     }
 
-    public Task<List<Sale>> GetSalesAsync(DateTime date) => GetSalesAsync(date, date);
+    public Task<List<Sale>> GetSalesAsync(DateTime date, bool withItems = true) => GetSalesAsync(date, date, withItems);
 
     /// <summary>Sales whose bill date falls within [from, to], both dates inclusive.</summary>
-    public async Task<List<Sale>> GetSalesAsync(DateTime from, DateTime to)
+    /// <param name="withItems">False when only the bills' totals are wanted (collections,
+    /// the day book's cards, the dashboard): a month's bills with their lines is several
+    /// times the rows, read for nothing.</param>
+    public async Task<List<Sale>> GetSalesAsync(DateTime from, DateTime to, bool withItems = true)
     {
         await using var db = await factory.CreateDbContextAsync();
         var start = from.Date;
         var end = to.Date.AddDays(1);
 
-        return await db.Sales.AsNoTracking().Include(s => s.Items)
+        var sales = db.Sales.AsNoTracking().Where(s => s.BillDate >= start && s.BillDate < end);
+        if (withItems) sales = sales.Include(s => s.Items);
+        return await sales.OrderByDescending(s => s.BillDate).ToListAsync();
+    }
+
+    /// <summary>How many lines each bill of a date range has, counted by the database - for the
+    /// day book, which shows the count but nothing else of the lines (a month is thousands).</summary>
+    public async Task<Dictionary<Guid, int>> GetSaleLineCountsAsync(DateTime from, DateTime to)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var start = from.Date;
+        var end = to.Date.AddDays(1);
+
+        // From the bills (clinic + date index), each counted through the lines' SaleId index -
+        // never the other way round, which can scan every clinic's lines.
+        return await db.Sales.AsNoTracking()
             .Where(s => s.BillDate >= start && s.BillDate < end)
-            .OrderByDescending(s => s.BillDate)
-            .ToListAsync();
+            .Select(s => new { s.Id, Lines = s.Items.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.Lines);
     }
 
     /// <summary>One product with its batches. The counter needs a single

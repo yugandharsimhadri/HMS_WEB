@@ -60,8 +60,10 @@ public static class ReportBuilders
 
     /// <summary><paramref name="withDate"/> when the book spans more than one day, so the time alone
     /// does not say which day a bill belongs to.</summary>
-    public static ReportRow DayBookRow(Sale s, bool withDate) => new(
-        [s.BillNo, s.BillDate.ToString(withDate ? "dd MMM HH:mm" : "HH:mm"), s.CustomerName, s.DoctorName ?? "", s.Items.Count.ToString(),
+    /// <param name="lines">The bill's line count when the lines were not loaded (a long day
+    /// book counts them in the database rather than reading thousands of lines).</param>
+    public static ReportRow DayBookRow(Sale s, bool withDate, int? lines = null) => new(
+        [s.BillNo, s.BillDate.ToString(withDate ? "dd MMM HH:mm" : "HH:mm"), s.CustomerName, s.DoctorName ?? "", (lines ?? s.Items.Count).ToString(),
          N2(s.TaxableAmount), N2(s.CgstAmount), N2(s.SgstAmount), N2(s.NetAmount), ModeOf(s)],
         Id: s.Id);
 
@@ -75,8 +77,13 @@ public static class ReportBuilders
     /// sale is not revenue, and leaving it in would double count against the
     /// summary cards, which already exclude it.
     /// </summary>
-    public static ReportTable DayBook(IEnumerable<Sale> sales, string title, string label, bool multiDay = false)
+    /// <param name="lineCounts">Lines per bill, counted by the database, when the sales were
+    /// read without their lines; without it each sale's own Items are counted.</param>
+    public static ReportTable DayBook(IEnumerable<Sale> sales, string title, string label, bool multiDay = false,
+        IReadOnlyDictionary<Guid, int>? lineCounts = null)
     {
+        int Lines(Sale s) => lineCounts is null ? s.Items.Count : lineCounts.GetValueOrDefault(s.Id);
+
         var completed = sales
             .Where(s => s.Status == SaleStatus.Completed)
             .OrderByDescending(s => s.BillDate)
@@ -92,7 +99,7 @@ public static class ReportBuilders
         var card = paidHere.Where(s => s.PaymentMode == PaymentMode.Card).Sum(s => s.NetAmount);
         var onIp = completed.Where(s => s.AdmissionId is not null).Sum(s => s.NetAmount);
 
-        var rows = completed.Select(s => DayBookRow(s, multiDay)).ToList();
+        var rows = completed.Select(s => DayBookRow(s, multiDay, Lines(s))).ToList();
 
         // Only when there is any, so a clinic without card sales or in-patients sees the book it
         // always did - and one that takes cards sees them, rather than a Cash + UPI that falls
@@ -115,7 +122,7 @@ public static class ReportBuilders
                 Typed("Mode", ReportFormat.Text),
             ],
             completed.Select(s => new ReportRow(
-                [s.BillNo, s.BillDate, s.CustomerName, s.DoctorName ?? "", s.Items.Count,
+                [s.BillNo, s.BillDate, s.CustomerName, s.DoctorName ?? "", Lines(s),
                  s.TaxableAmount, s.CgstAmount, s.SgstAmount, s.NetAmount, ModeOf(s)])).ToList(),
             [new("Cash total", cash), new("UPI total", upi), ..CardTotal("Card total"), ..IpTotal("On IP bills total")]);
 
