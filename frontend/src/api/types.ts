@@ -1916,3 +1916,16 @@ export interface ClinicalHistory {
   visits: HistoryVisit[];
   otherLabReports: HistoryLabReport[];
 }
+
+/** A supplier import format, a shared master kept once for every clinic and edited in the
+ * platform console (PlatformMastersController). */
+export interface SharedImportProfile {
+  id: string;
+  name: string;
+  description: string | null;
+  columnMap: string;
+  dateFormats: string;
+  expiryFormats: string;
+  defaultGstRate: number;
+  isActive: boolean;
+}

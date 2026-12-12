@@ -12,6 +12,28 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Shared masters, phase 1: supplier import formats kept once for every clinic
+
+**DATABASE CHANGE — migration `SharedImportProfiles` (data only).** Run the package's
+`apply-pending-migrations.sql` (backup first) before starting the new API. Each clinic's copy
+of the two supplier formats becomes one shared set; the copies are removed (nothing refers to
+them by id).
+
+- New: **shared masters** — lists kept once, not copied into each clinic
+  (docs/SHARED_MASTERS.md). A shared row belongs to no clinic (`SharedMasters.Owner`); every
+  clinic reads it beside its own rows; only the platform's maintenance context
+  (`PlatformTenantContext`) may add, change or delete one — a clinic, or a request with no
+  clinic, gets "This is part of the shared master list kept by Sivayaan..." on save.
+- **Supplier import formats** are the first: maintained in the platform console, new tab
+  **Shared masters** (`PlatformMastersPanel.tsx`) — add a format for a new supplier, correct
+  one, switch one off. Clinics' Import a bill lists only formats switched on.
+- New endpoints (PlatformAdmin only): `GET/POST api/platform/masters/import-profiles`.
+- A new clinic no longer gets its own copy; `ImportProfileSeeder` makes the shared set exist.
+- Files: `Core/SharedMasters.cs`, `Data/SharedMasterService.cs`, `Data/AppDbContext.cs`
+  (filter + guard), `Data/ICurrentTenantContext.cs`, `Api/Controllers/PlatformMastersController.cs`,
+  `Migrations/20261211173924_SharedImportProfiles.cs`; tests `SharedMasterTests` (6).
+- Next phases: vaccine schedule, medicine master, lab/diagnostic/dental masters.
+
 ### Ready for 50+ clinics on one server: indexes, pool cap, faster search, load test
 
 **DATABASE CHANGE — migration `ScaleIndexes`.** Run the package's

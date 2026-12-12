@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
     private readonly ICurrentUserContext _currentUser;
     private readonly ICurrentTenantContext _currentTenant;
     private readonly IClock _clock;
+    private readonly DbContextOptions<AppDbContext> _options;
 
     // All three collaborators are optional so every design-time factory and
     // every test that doesn't care about identity/tenancy/time keeps working
@@ -24,7 +25,16 @@ public class AppDbContext : DbContext
         _currentUser = currentUser ?? new NullCurrentUserContext();
         _currentTenant = currentTenant ?? new NullCurrentTenantContext();
         _clock = clock ?? new SystemClock();
+        _options = options;
     }
+
+    /// <summary>A context on the same database for the platform's maintenance of the shared
+    /// masters (<see cref="PlatformTenantContext"/>): the one that may add or change a shared
+    /// row. For seeders that make the shared rows exist; never handed to a clinic's code.</summary>
+    internal AppDbContext ForSharedMasters() => new(_options, _currentUser, new PlatformTenantContext(), _clock);
+
+    /// <summary>True when this context maintains the shared masters rather than serving a clinic.</summary>
+    public bool MaintainsSharedMasters => _currentTenant is PlatformTenantContext;
 
     // Read by the global query filter below through a DbContext-instance
     // property rather than a captured local, so EF Core re-evaluates it on
@@ -873,7 +883,12 @@ public class AppDbContext : DbContext
 
     private void SetTenantAndSoftDeleteFilter<TEntity>(ModelBuilder b) where TEntity : BaseEntity
     {
-        b.Entity<TEntity>().HasQueryFilter(e => !e.IsDeleted && e.TenantId == TenantId);
+        // A shared master (ISharedMaster) shows the clinic its own rows and the shared ones
+        // (no clinic's); Stamp() below keeps the shared ones out of any clinic's hands.
+        if (typeof(ISharedMaster).IsAssignableFrom(typeof(TEntity)))
+            b.Entity<TEntity>().HasQueryFilter(e => !e.IsDeleted && (e.TenantId == TenantId || e.TenantId == SharedMasters.Owner));
+        else
+            b.Entity<TEntity>().HasQueryFilter(e => !e.IsDeleted && e.TenantId == TenantId);
     }
 
     public override int SaveChanges()
@@ -905,6 +920,18 @@ public class AppDbContext : DbContext
 
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
+            // Shared master rows (no clinic's) are the platform's alone. A clinic's code - or
+            // a request with no clinic at all, which also runs as "no clinic" - may read them
+            // but never add, change or delete one; it adds its own rows instead.
+            if (entry.Entity is ISharedMaster && !MaintainsSharedMasters)
+            {
+                var shared = entry.State == EntityState.Added
+                    ? _currentTenant.TenantId == SharedMasters.Owner
+                    : entry.Property(e => e.TenantId).OriginalValue == SharedMasters.Owner;
+                if (shared && entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+                    throw new InvalidOperationException(SharedMasters.ReadOnlyMessage);
+            }
+
             if (entry.State == EntityState.Added)
             {
                 // Always the context's current tenant, never whatever the

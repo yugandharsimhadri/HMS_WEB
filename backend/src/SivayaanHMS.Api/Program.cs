@@ -102,6 +102,7 @@ builder.Services.AddScoped<SivayaanHMS.Data.Messaging.WhatsAppReminders>();
 builder.Services.AddScoped<SivayaanHMS.Api.Documents.ClinicDocuments>();
 builder.Services.AddScoped<SivayaanHMS.Api.Documents.WhatsAppMessages>();
 builder.Services.AddScoped<PediatricsService>();
+builder.Services.AddScoped<SharedMasterService>();
 builder.Services.AddScoped<GynecologyService>();
 builder.Services.AddScoped<ClinicalHistoryService>();
 builder.Services.AddScoped<DentistService>();

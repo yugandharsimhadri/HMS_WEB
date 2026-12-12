@@ -28,3 +28,15 @@ public class StaticTenantContext(Guid tenantId) : ICurrentTenantContext
 {
     public Guid TenantId { get; } = tenantId;
 }
+
+/// <summary>
+/// The platform's own maintenance of the shared masters (supplier formats, vaccine schedule...)
+/// - the only context that may add, change or delete a shared row (<see cref="Core.ISharedMaster"/>
+/// with no clinic). Used by the platform console's master screens and by the seeders that
+/// create the shared rows; never resolved from a request. Its <see cref="TenantId"/> is no
+/// clinic, so it reads the shared rows and nothing of any clinic's.
+/// </summary>
+public sealed class PlatformTenantContext : ICurrentTenantContext
+{
+    public Guid TenantId => Core.SharedMasters.Owner;
+}

@@ -41,8 +41,21 @@ public static class ImportProfileSeeder
     public const string ProfileA = "Profile A — slash dates, numeric expiry";
     public const string ProfileB = "Profile B — dash dates, month-name expiry";
 
-    public static async Task SeedAsync(AppDbContext db, CancellationToken ct = default)
+    /// <summary>
+    /// Makes the shared profiles exist - once, for every clinic (they are a shared master).
+    /// Called when a clinic is provisioned; whatever context it is handed, it writes through
+    /// the platform's maintenance context, the only one that may add a shared row.
+    /// </summary>
+    public static async Task SeedAsync(AppDbContext context, CancellationToken ct = default)
     {
+        if (!context.MaintainsSharedMasters)
+        {
+            await using var shared = context.ForSharedMasters();
+            await SeedAsync(shared, ct);
+            return;
+        }
+
+        var db = context;
         await EnsureAsync(db, new ImportProfile
         {
             Name = ProfileA,
@@ -63,7 +76,16 @@ public static class ImportProfileSeeder
             DefaultGstRate = 5m
         }, ct);
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Two clinics registering at the same moment both found the shared profiles
+            // missing; the other one made them (the unique name index refused ours).
+            if (await db.ImportProfiles.AsNoTracking().CountAsync(ct) < 2) throw;
+        }
     }
 
     /// <summary>

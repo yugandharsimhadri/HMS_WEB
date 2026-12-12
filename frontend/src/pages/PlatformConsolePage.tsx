@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { PlatformAdminAccount, PlatformClinic, PlatformMessaging, ResetPasswordResponse } from '../api/types';
 import { PlatformUsagePanel } from './PlatformUsagePanel';
+import { PlatformMastersPanel } from './PlatformMastersPanel';
 import { useLoad } from '../shell/useLoad';
 
 /** Empty string is what a cleared date input gives back, and it means "no
@@ -31,7 +32,7 @@ export function PlatformConsolePage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'usage' | 'clinics'>('usage');
+  const [view, setView] = useState<'usage' | 'clinics' | 'masters'>('usage');
   const [messaging, setMessaging] = useState<PlatformMessaging | null>(null);
 
   const load = useCallback(async () => {
@@ -154,9 +155,13 @@ export function PlatformConsolePage() {
         <button type="button" className={view === 'clinics' ? 'tab active' : 'tab'} onClick={() => setView('clinics')}>
           Clinics &amp; licences
         </button>
+        <button type="button" className={view === 'masters' ? 'tab active' : 'tab'} onClick={() => setView('masters')}>
+          Shared masters
+        </button>
       </div>
 
       {view === 'usage' && <PlatformUsagePanel />}
+      {view === 'masters' && <PlatformMastersPanel />}
 
       {view === 'clinics' && (<>
       {error && <p className="auth-error">{error}</p>}

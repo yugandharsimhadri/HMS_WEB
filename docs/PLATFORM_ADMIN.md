@@ -156,6 +156,18 @@ messages are sent (SivaCom, WhatsApp directly, or the log only) above the
 table, and each change is written to the main log
 (`Platform support turned WhatsApp messaging ON for <clinic>`).
 
+### Shared masters
+
+The **Shared masters** tab maintains the lists kept once for every clinic instead of a
+copy in each (docs/SHARED_MASTERS.md). A change here reaches every clinic at once; clinics
+see these rows but cannot change them. Today: **supplier import formats** — how each
+supplier's bill file is read on Inventory → Import a bill. Add a format for a new
+supplier, correct one, or switch one off (it leaves the clinics' list; stock already
+imported with it is untouched). The vaccine schedule, medicines and tests follow.
+
+Behind it: `PlatformMastersController` (`api/platform/masters/...`) over
+`SharedMasterService` in the Data layer, so a separate admin portal can reuse it.
+
 ---
 
 ## Deliberately absent

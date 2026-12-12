@@ -9,6 +9,8 @@ Read next, only as needed:
 - `docs/CHANGELOG.md` — what changed, commit by commit, with the rules each change introduced.
 - `docs/PARITY_<MODULE>.md` — per-module behaviour checklists.
 - `docs/DATABASE_RELEASES.md` — how a release migrates the clinic's real database.
+- `docs/PERFORMANCE.md` — many clinics on one server: rules, load test, tuning.
+- `docs/SHARED_MASTERS.md` — lists kept once for every clinic, and how to add one.
 - `dev/README.md` — the scripts below in detail.
 
 ---
@@ -72,6 +74,8 @@ Read next, only as needed:
   done by the clinic's admin with a backup first. SQL scripts must be BOM-free.
 - Never bind an EF entity from a request body — DTO of the editable fields only.
 - Never filter by TenantId yourself — the global query filter does it (TenancyIsolationTests).
+- Never write a shared master row (`ISharedMaster`, TenantId = no clinic) from clinic code —
+  only `SharedMasterService` / `PlatformTenantContext` may (docs/SHARED_MASTERS.md).
 - Never `.toISOString()` a booking/date sent to the API — dates are naive clinic-local.
 - Never hard-code a colour in CSS/TSX — use the `--c-*` tokens in `frontend/src/index.css`
   (`--c-ok/-weak`, `--c-warn/-weak`, `--c-crit/-weak`, `--c-info/-weak`, `--c-accent*`,

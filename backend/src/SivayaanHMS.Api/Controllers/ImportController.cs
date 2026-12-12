@@ -53,14 +53,15 @@ public class ImportController(
     IDbContextFactory<AppDbContext> factory,
     IClock clock) : ControllerBase
 {
-    /// <summary>The supplier formats this clinic knows how to read. Seeded at
-    /// provisioning; a clinic whose supplier is not here needs a new profile,
-    /// which is a code change rather than a setting.</summary>
+    /// <summary>The supplier formats a clinic can read: a shared master, kept once for every
+    /// clinic and maintained in the platform console (Shared masters), so a new supplier's
+    /// format is added there - for everyone - rather than in code.</summary>
     [HttpGet("profiles")]
     public async Task<ActionResult<List<ImportProfileDto>>> Profiles()
     {
         await using var db = await factory.CreateDbContextAsync();
         return Ok(await db.ImportProfiles.AsNoTracking()
+            .Where(p => p.IsActive)
             .OrderBy(p => p.Name)
             .Select(p => new ImportProfileDto(p.Id, p.Name))
             .ToListAsync());

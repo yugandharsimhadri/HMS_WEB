@@ -57,8 +57,10 @@ public record ImportIssue(ImportSeverity Severity, int Line, string Field, strin
                     : $"{Severity} {Field}: {Message}";
 }
 
-/// <summary>A named source configuration, chosen alongside the file at import time.</summary>
-public class ImportProfile : BaseEntity
+/// <summary>A named source configuration, chosen alongside the file at import time.
+/// A shared master: a supplier's file format is the same for every clinic, so the
+/// profiles are kept once (no clinic's) and maintained from the platform console.</summary>
+public class ImportProfile : BaseEntity, ISharedMaster
 {
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
