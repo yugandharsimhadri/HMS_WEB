@@ -227,4 +227,16 @@ public class ClinicalDocumentTests
         var bytes = FeeReceiptDocument.Generate(SampleVisit(), SampleClinic(), new DocumentTheme(), isReprint: true);
         Assert.True(bytes.Length > 1500);
     }
+
+    /// <summary>A patient with no phone on record still gets a receipt; the
+    /// Phone cell reads "—" like a doctor with no registration number.</summary>
+    [Fact]
+    public void Fee_receipt_prints_for_a_patient_with_no_phone()
+    {
+        var visit = SampleVisit();
+        visit.Patient.Phone = "";
+
+        var bytes = FeeReceiptDocument.Generate(visit, SampleClinic(), new DocumentTheme());
+        Assert.True(bytes.Length > 1500);
+    }
 }

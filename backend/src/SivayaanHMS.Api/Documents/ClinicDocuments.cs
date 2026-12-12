@@ -104,7 +104,7 @@ public sealed class ClinicDocuments(
 
             case ClinicDocumentKind.PharmacyBill:
             {
-                var sale = await pharmacy.GetSaleAsync(id);
+                var sale = await pharmacy.GetSaleAsync(id, withPatient: true);
                 if (sale is null) return null;
                 return new(PharmacyInvoiceDocument.Generate(sale, await settings.GetPharmacyAsync(), theme, reprint),
                     $"bill-{sale.BillNo}.pdf", sale.PatientId)

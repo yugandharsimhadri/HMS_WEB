@@ -29,18 +29,21 @@ public static class PharmacyInvoiceDocument
         AddPharmacyHeader(doc, pharmacy, theme, isReprint ? $"{kind} (DUPLICATE)" : kind, showGstin: sale.IsTaxInvoice);
         doc.Add(Rule());
 
-        // Date and time sit side by side rather than one under the other — and the
+        // Date and time are one cell, as on the OPD receipt — one fact — and the
         // drug licence number gets its own labelled cell here, exactly like Patient,
-        // rather than being buried in the header text.
+        // rather than being buried in the header text. The patient's phone sits
+        // beside their name. It comes from the patient's record, so a walk-in (a
+        // name and nothing else) leaves it blank, as a bill with no doctor does.
+        // The caller loads the sale with its patient (GetSaleAsync withPatient).
         var head = NewTable(1, 1, 1);
         head.Rows.Add(IdentityRow(
             ("Bill No", sale.BillNo),
-            ("Date", $"{sale.BillDate:dd/MM/yyyy}"),
-            ("Time", $"{sale.BillDate:HH:mm}")));
+            ("Date & time", $"{sale.BillDate:dd/MM/yyyy}  {sale.BillDate:HH:mm}"),
+            ("D.L. No", pharmacy.DrugLicenceNo ?? "")));
         head.Rows.Add(IdentityRow(
             ("Patient", sale.CustomerName),
-            ("Doctor", sale.DoctorName ?? ""),
-            ("D.L. No", pharmacy.DrugLicenceNo ?? "")));
+            ("Phone", PhoneText.Format(sale.Patient?.Phone) ?? ""),
+            ("Doctor", sale.DoctorName ?? "")));
         doc.Add(head);
         doc.Add(Rule());
 

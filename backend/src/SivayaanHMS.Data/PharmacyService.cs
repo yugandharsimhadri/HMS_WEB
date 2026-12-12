@@ -1007,10 +1007,14 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
         return sale;
     }
 
-    public async Task<Sale?> GetSaleAsync(Guid id)
+    /// <param name="withPatient">Loads the patient record too — the printed bill
+    /// shows their phone. Off for the API, which returns the sale as it is.</param>
+    public async Task<Sale?> GetSaleAsync(Guid id, bool withPatient = false)
     {
         await using var db = await factory.CreateDbContextAsync();
-        return await db.Sales.Include(s => s.Items).FirstOrDefaultAsync(s => s.Id == id);
+        var sales = db.Sales.Include(s => s.Items).AsQueryable();
+        if (withPatient) sales = sales.Include(s => s.Patient);
+        return await sales.FirstOrDefaultAsync(s => s.Id == id);
     }
 
     /// <summary>Every medicine bill for a patient, newest first, regardless of date.</summary>

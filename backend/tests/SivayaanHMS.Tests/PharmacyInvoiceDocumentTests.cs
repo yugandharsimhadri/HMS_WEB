@@ -103,9 +103,36 @@ public class PharmacyInvoiceDocumentTests
     [Fact]
     public void Writes_a_sample_invoice_for_visual_review()
     {
-        var bytes = PharmacyInvoiceDocument.Generate(SampleSale(), SamplePharmacy(), new DocumentTheme(), isReprint: true);
+        var sale = SampleSale();
+        sale.Patient = new Patient { Name = "Aarav Rao", Phone = "9848012345" };
+
+        var bytes = PharmacyInvoiceDocument.Generate(sale, SamplePharmacy(), new DocumentTheme(), isReprint: true);
 
         var path = Path.Combine(Path.GetTempPath(), "sivayaanhms-sample-invoice.pdf");
         File.WriteAllBytes(path, bytes);
     }
+
+    /// <summary>The phone prints from the patient's record; a walk-in has none
+    /// and the bill still prints, with the cell left blank.</summary>
+    [Fact]
+    public void Prints_with_and_without_a_patient_phone()
+    {
+        var registered = SampleSale();
+        registered.Patient = new Patient { Name = "Aarav Rao", Phone = "9848012345" };
+        var walkIn = SampleSale();
+
+        Assert.True(PharmacyInvoiceDocument.Generate(registered, SamplePharmacy(), new DocumentTheme()).Length > 2000);
+        Assert.True(PharmacyInvoiceDocument.Generate(walkIn, SamplePharmacy(), new DocumentTheme()).Length > 2000);
+    }
+
+    [Theory]
+    [InlineData("9848012345", "98480 12345")]
+    [InlineData(" 9848012345 ", "98480 12345")]
+    [InlineData("+91 98480 12345", "+91 98480 12345")]
+    [InlineData("0866-2456789", "0866-2456789")]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData(null, null)]
+    public void A_mobile_number_prints_five_and_five_and_anything_else_as_typed(string? stored, string? printed)
+        => Assert.Equal(printed, PhoneText.Format(stored));
 }

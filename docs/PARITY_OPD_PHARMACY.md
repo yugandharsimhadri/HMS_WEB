@@ -166,6 +166,7 @@ surfaced are listed at the end.
 | 9.1 | **Pharmacy bill** — GST summary by slab, amount in words, multi-batch grouping, duplicate watermark | ☑ |
 | 9.2 | **Prescription** — clinic header, doctor credentials, 3-row identity grid, vitals, Rx table, instructions, investigations, advice, follow-up, signature | ☑ |
 | 9.3 | **Fee receipt** — identity grid, particulars, received amount, in words, duplicate | ☑ |
+| 9.4 | **Patient phone on both bills** (web addition, Dec 2026) — receipt grid: Receipt No · Date & time · Visit / Token No (`New – A-14`, one cell; the desktop had Visit and Token No apart) · Doctor / Patient · Age / Sex · Phone · Reg. No. Pharmacy bill: Bill No · Date & time (one cell; the desktop had Date and Time apart) · D.L. No / Patient · Phone · Doctor. Phone from the patient record (`PhoneText.Format`: 10 digits → `98480 12345`, else as typed); receipt shows `—` when none, pharmacy walk-in leaves it blank. Diverges from the desktop | ☑ |
 
 ## 10 · OPD validity window and the review receipt (HMS_WPF `33e2eba`…`ff0c99d`, 9 Sep 2026)
 

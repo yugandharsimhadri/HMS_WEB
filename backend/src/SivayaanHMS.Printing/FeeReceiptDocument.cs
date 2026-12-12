@@ -39,16 +39,21 @@ public static class FeeReceiptDocument
 
         AddClinicHeader(doc, clinic, theme, "CASH RECEIPT");
 
-        // Two rows of four: what this receipt is, then who it is about.
+        // Two rows of four: what this receipt is, then who it is about, with the
+        // doctor's column on the right (name above, registration below).
         //
-        // Date and time are one field because they are one fact. The speciality is
+        // Date and time are one field because they are one fact, and so are the
+        // visit type and the token ("New – A-14"): together they free the cell the
+        // patient's phone takes, so the receipt is no longer than it was. The phone
+        // is the number the clinic calls or messages about the visit, printed so
+        // the parent can see it is right. The speciality is
         // not repeated here; it names the consultation on the particulars line.
         // Neither the visit number nor the patient number is printed — both are
         // internal references the parent cannot act on; the receipt number is
         // what they are asked to quote.
         var when = visit.FeePaidOn ?? visit.ScheduledOn;
 
-        var grid = NewTable(1.0, 1.1, 1.4, 0.9);
+        var grid = NewTable(1.15, 1.1, 0.95, 1.4);
 
         // A review is never given a receipt number of its own. No money is
         // taken, and burning a number on a nil amount would put a hole in the
@@ -63,19 +68,21 @@ public static class FeeReceiptDocument
                 ? packageBill?.BillNo ?? "—"
                 : visit.FeeReceiptNo ?? "(not issued)";
 
-        grid.Rows.Add(IdentityRow(SizeDelta,
-            ("Receipt No", receiptNo),
-            ("Date & time", $"{when:dd/MM/yyyy}  {when:hh\\:mm tt}"),
-            ("Visit", visit.VisitKind),
-            ("Token No", string.IsNullOrEmpty(visit.TokenCode) ? visit.TokenNo.ToString() : visit.TokenCode)));
+        var token = string.IsNullOrEmpty(visit.TokenCode) ? visit.TokenNo.ToString() : visit.TokenCode;
 
         // Degrees beside the name and the registration under its own label — a
         // receipt is a medico-legal document, and who gave the consultation is
         // what it is expected to state plainly.
         grid.Rows.Add(IdentityRow(SizeDelta,
+            ("Receipt No", receiptNo),
+            ("Date & time", $"{when:dd/MM/yyyy}  {when:hh\\:mm tt}"),
+            ("Visit / Token No", $"{visit.VisitKind} – {token}"),
+            ("Doctor", visit.Doctor.NameWithQualification)));
+
+        grid.Rows.Add(IdentityRow(SizeDelta,
             ("Patient", visit.Patient.Name),
             ("Age / Sex", $"{visit.Patient.AgeText} / {visit.Patient.Gender}"),
-            ("Doctor", visit.Doctor.NameWithQualification),
+            ("Phone", PhoneText.Format(visit.Patient.Phone) ?? "—"),
             ("Reg. No", visit.Doctor.RegistrationNo ?? "—")));
 
         doc.Add(grid);

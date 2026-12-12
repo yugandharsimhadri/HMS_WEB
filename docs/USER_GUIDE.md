@@ -1027,6 +1027,13 @@ under the doctor tabs gives the receipt number. Pressing **Fee** again does
 nothing; use **Receipt** on the completed tile, or the patient's own record, to
 print it a second time.
 
+The receipt's top block reads, across: **Receipt No**, **Date & time**,
+**Visit / Token No** (for example `New – A-14`) and **Doctor**; below them
+**Patient**, **Age / Sex**, **Phone** and the doctor's **Reg. No**. The phone is
+the one on the patient's record, a ten-digit mobile printed as `98480 12345`. If
+it is wrong, correct it on the patient's record and print the receipt again. A
+patient with no phone shows `—`.
+
 > **Why it asks at all.** A receipt is numbered and dated the moment it is
 > written. There is no way to un-write one — a fee taken wrongly has to be
 > reversed on paper. Pressing Fee used to take the money immediately, at whatever
@@ -1400,6 +1407,12 @@ Every control, ringed and explained:
 | 6 | **Bill items** | Only QTY can be changed. The price comes from the batch |
 | 7 | **Net payable** | What the customer pays. GST is already inside the MRP |
 | 8 | **Save & print bill** | Saves, deducts the stock, opens the preview |
+
+The printed bill's top block shows **Bill No**, **Date & time** and **D.L. No**,
+then **Patient**, **Phone** and **Doctor**. The phone comes from the patient's
+record, so a bill for a registered patient, an OPD visit or an admitted patient
+carries it. A walk-in billed by name only has no record, so the Phone cell is
+blank.
 
 ## Add medicine to the bill
 

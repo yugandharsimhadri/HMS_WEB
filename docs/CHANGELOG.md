@@ -12,6 +12,25 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Patient phone printed on the OPD fee receipt and the pharmacy bill
+
+No database change.
+
+- **OPD fee receipt:** still two rows of four. Visit and Token No are now one cell,
+  **Visit / Token No** (`New – A-14`), which frees a cell for **Phone**. Across: Receipt No ·
+  Date & time · Visit / Token No · Doctor; then Patient · Age / Sex · Phone · Reg. No (the
+  doctor's name and registration share the right-hand column). No phone on record → `—`.
+- **Pharmacy bill:** Date and Time are one cell, **Date & time**, beside Bill No and D.L. No;
+  the second row is Patient · **Phone** · Doctor. The phone comes from the linked patient
+  record, so walk-ins (name only) leave it blank. The bill is no longer than before.
+- Rule: a ten-digit number prints 5 + 5 (`98480 12345`); anything else prints as typed
+  (`PhoneText.Format`, `Printing/PhoneText.cs`).
+- `PharmacyService.GetSaleAsync(id, withPatient)` loads the patient for printing only; the
+  `GET api/pharmacy/sales/{id}` response is unchanged.
+- Files: `Printing/FeeReceiptDocument.cs`, `Printing/PharmacyInvoiceDocument.cs`,
+  `Printing/PhoneText.cs`, `Api/Documents/ClinicDocuments.cs`; tests in
+  `PharmacyInvoiceDocumentTests` and `ClinicalDocumentTests`.
+
 ### Shared masters, phase 1: supplier import formats kept once for every clinic
 
 **DATABASE CHANGE — migration `SharedImportProfiles` (data only).** Run the package's
