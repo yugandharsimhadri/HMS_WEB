@@ -65,6 +65,9 @@ public class ReminderItem
     /// <summary>"6 weeks", "1Y 6M", "32Y" - today's age; for a child, why a vaccine is due.</summary>
     public string? PatientAge { get; set; }
 
+    /// <summary>The patient's second number, to try when the first does not answer.</summary>
+    public string? PatientAlternatePhone { get; set; }
+
     /// <summary>The last time this patient was reminded of anything — on
     /// WhatsApp or marked by hand — and how; null if never.</summary>
     public DateTime? LastRemindedOn { get; set; }
@@ -352,6 +355,7 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
                     Parts = ordered,
                     LastVisitOn = ordered.Max(p => p.LastVisitOn),
                     PatientAge = lead.PatientAge,
+                    PatientAlternatePhone = lead.PatientAlternatePhone,
                     LastRemindedOn = ordered.Max(p => p.LastRemindedOn),
                     LastRemindedVia = ordered.MaxBy(p => p.LastRemindedOn)?.LastRemindedVia,
                 };
@@ -654,13 +658,18 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
             var lastReminded = reminded.GroupBy(r => r.PatientId).ToDictionary(g => g.Key, g => g.MaxBy(r => r.On)!);
 
             // How old each patient is today - for a child, the reason a vaccine is due.
-            var ages = await db.Patients.AsNoTracking().Where(p => patientIds.Contains(p.Id))
-                .Select(p => new { p.Id, p.Age, p.AgeMonths, p.DateOfBirth })
-                .ToDictionaryAsync(p => p.Id, p => AgeToday(p.DateOfBirth, p.Age, p.AgeMonths, today));
+            // And their second number, if they gave one.
+            var people = await db.Patients.AsNoTracking().Where(p => patientIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.Age, p.AgeMonths, p.DateOfBirth, p.AlternatePhone })
+                .ToListAsync();
+            var ages = people.ToDictionary(p => p.Id, p => AgeToday(p.DateOfBirth, p.Age, p.AgeMonths, today));
+            var alternates = people.Where(p => !string.IsNullOrWhiteSpace(p.AlternatePhone))
+                .ToDictionary(p => p.Id, p => p.AlternatePhone);
 
             foreach (var item in items)
             {
                 item.PatientAge = ages.GetValueOrDefault(item.PatientId);
+                item.PatientAlternatePhone = alternates.GetValueOrDefault(item.PatientId);
                 item.LastVisitOn = lastSeen.TryGetValue(item.PatientId, out var last) ? last : null;
                 if (lastReminded.TryGetValue(item.PatientId, out var r))
                 {

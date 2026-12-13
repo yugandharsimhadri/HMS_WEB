@@ -100,6 +100,9 @@ public record CounterVisit(
     Guid PatientId, string PatientNo, string PatientName, string Phone, string AgeText, Gender Gender,
     string DoctorName, int PrescriptionItems, string? BilledNo);
 
+/// <summary>A medicine bill raised against one of a day's OPD visits - for the queue's reprint button.</summary>
+public record VisitPharmacyBill(Guid VisitId, Guid SaleId, string BillNo, decimal NetAmount);
+
 public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clock, ILogger<PharmacyService> logger)
 {
     // ── The counter's patient list ─────────────────────────────────────────
@@ -138,6 +141,25 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
             v.Id, v.TokenNo, v.TokenCode, v.ScheduledOn, v.Status,
             v.Patient.Id, v.Patient.PatientNo, v.Patient.Name, v.Patient.Phone, v.Patient.AgeText, v.Patient.Gender,
             v.DoctorName, v.Items, billed.GetValueOrDefault(v.Id))).ToList();
+    }
+
+    /// <summary>
+    /// The completed medicine bills raised against the visits booked on a day, oldest
+    /// first - so the OPD queue can reprint the pharmacy receipt from a completed token.
+    /// Only the bill's number and total: the PDF is fetched on its own when asked for.
+    /// </summary>
+    public async Task<List<VisitPharmacyBill>> GetVisitBillsAsync(DateTime day)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var from = day.Date;
+        var to = from.AddDays(1);
+
+        return await db.Sales.AsNoTracking()
+            .Where(s => s.VisitId != null && !s.IsDeleted && s.Status == SaleStatus.Completed
+                     && s.Visit!.ScheduledOn >= from && s.Visit.ScheduledOn < to)
+            .OrderBy(s => s.BillDate)
+            .Select(s => new VisitPharmacyBill(s.VisitId!.Value, s.Id, s.BillNo, s.NetAmount))
+            .ToListAsync();
     }
 
     // ── Products ───────────────────────────────────────────────────────────

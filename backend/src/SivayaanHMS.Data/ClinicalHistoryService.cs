@@ -4,7 +4,7 @@ using SivayaanHMS.Core;
 namespace SivayaanHMS.Data;
 
 public sealed record HistoryRxLine(
-    Guid? ProductId, string MedicineName, string? Dosage, string? Frequency, int Days, int Quantity, string? Instructions);
+    Guid? ProductId, string MedicineName, string? Dosage, string? Frequency, int Days, int Quantity, string? Instructions, RxForm? Form = null);
 
 public sealed record HistoryLabResult(string Analyte, string Value, string Units, string Range, LabResultFlag Flag);
 
@@ -59,7 +59,7 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
                 v.Complaint, v.Diagnosis, v.Notes,
                 v.WeightKg, v.BloodPressure, v.TemperatureF, v.HeightCm, v.HeartRateBpm, v.Spo2Percent, v.FollowUpOn,
                 Prescription = v.Prescription.Where(p => !p.IsDeleted)
-                    .Select(p => new HistoryRxLine(p.ProductId, p.MedicineName, p.Dosage, p.Frequency, p.Days, p.Quantity, p.Instructions))
+                    .Select(p => new HistoryRxLine(p.ProductId, p.MedicineName, p.Dosage, p.Frequency, p.Days, p.Quantity, p.Instructions, p.Form))
                     .ToList(),
                 Tests = v.DiagnosticRequests.Where(r => !r.IsDeleted).Select(r => r.TestName).ToList(),
             })

@@ -14,6 +14,18 @@ function looksLikePhone(term: string): boolean {
   return (trimmed.match(/\d/g) ?? []).length >= 6;
 }
 
+/** Siblings share a phone number, so say how many came back — the operator
+ * has to pick, and auto-picking sends the wrong child in to the doctor. */
+function describeFound(found: Patient[], term: string): string {
+  return found.length === 0
+    ? ''
+    : found.length === 1
+      ? `${found[0].name} found. Select and book.`
+      : looksLikePhone(term)
+        ? `${found.length} people are registered on this number. Select which one is here.`
+        : `${found.length} matches. Select which one is here.`;
+}
+
 interface Props {
   doctors: Doctor[];
   preferredDoctorId: string | null;
@@ -31,6 +43,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
   const [addingPatient, setAddingPatient] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  const [newAltPhone, setNewAltPhone] = useState('');
   const [typedNewAge, setTypedNewAge] = useState('');
   const [typedNewMonths, setTypedNewMonths] = useState('');
   const [newDob, setNewDob] = useState('');
@@ -144,6 +157,33 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
           : '') + '. No fee.'
       : '';
 
+  // Matches appear as the name or number is typed - no Enter needed. Enter (or
+  // Find) still searches at once, and is what offers to add somebody nobody
+  // matches; typing alone never switches to the new-patient form.
+  useEffect(() => {
+    const term = search.trim();
+    if (term.length < 2) return;
+    const controller = new AbortController();
+    const handle = setTimeout(() => {
+      void (async () => {
+        try {
+          const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(term)}&take=25`, controller.signal);
+          setMatches(found);
+          setSearched(true);
+          setStatus(found.length === 0
+            ? `No one matches '${term}' yet. Keep typing, or press Enter to add them as a new patient.`
+            : describeFound(found, term));
+        } catch {
+          // Aborted because more was typed, or a failed lookup: the list stays as it was.
+        }
+      })();
+    }, 250);
+    return () => {
+      clearTimeout(handle);
+      controller.abort();
+    };
+  }, [search]);
+
   const onFind = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -163,18 +203,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
     }
 
     setAddingPatient(false);
-
-    // Siblings share a phone number, so say how many came back — the operator
-    // has to pick, and auto-picking sends the wrong child in to the doctor.
-    setStatus(
-      found.length === 0
-        ? ''
-        : found.length === 1
-          ? `${found[0].name} found. Select and book.`
-          : looksLikePhone(search)
-            ? `${found.length} people are registered on this number. Select which one is here.`
-            : `${found.length} matches. Select which one is here.`,
-    );
+    setStatus(describeFound(found, search));
   };
 
   const onBook = async (e: FormEvent) => {
@@ -210,6 +239,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
         patient = await api.post<Patient>('/api/patients', {
           name: newName.trim(),
           phone: newPhone.trim(),
+          alternatePhone: newAltPhone.trim() || null,
           age: newFromDob ? newFromDob.years : Number(newAge) || 0,
           ageMonths: newFromDob ? newFromDob.months : parseMonths(newMonths),
           dateOfBirth: newDob || null,
@@ -256,6 +286,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
     setAddingPatient(false);
     setNewName('');
     setNewPhone('');
+    setNewAltPhone('');
     setTypedNewAge('');
     setTypedNewMonths('');
     setNewDob('');
@@ -281,11 +312,20 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
             <h3>1 · Who is here</h3>
             <div className="entry-row">
               <label className="field grow">
-              <span className="field-label">Patient <span className="field-note">name, phone or patient no. · Enter to find</span></span>
+              <span className="field-label">Patient <span className="field-note">name, phone or patient no. · matches show as you type</span></span>
               <input
                 placeholder="Name or phone number"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  // A different name is a different search: what was picked for the last one no longer stands.
+                  setSelectedPatient(null);
+                  if (e.target.value.trim().length < 2) {
+                    setMatches([]);
+                    setSearched(false);
+                    setStatus('');
+                  }
+                }}
                 // Enter here means "find this person", not "book the visit".
                 // The box sits inside the booking form, so without this the
                 // browser's implicit submit runs onBook against a patient
@@ -307,6 +347,11 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                 onClick={() => {
                   setAddingPatient(true);
                   setSelectedPatient(null);
+                  // Whatever was typed to look for them is the start of their record.
+                  if (search.trim() && !newName && !newPhone) {
+                    if (looksLikePhone(search)) setNewPhone(search.trim());
+                    else setNewName(search.trim());
+                  }
                 }}
               >
                 + New patient
@@ -352,6 +397,10 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
                   <label className="field grow">
                     <span className="field-label">Phone</span>
                     <input inputMode="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+                  </label>
+                  <label className="field grow">
+                    <span className="field-label">Alternate phone <span className="field-note">optional · for follow-ups</span></span>
+                    <input inputMode="tel" value={newAltPhone} onChange={(e) => setNewAltPhone(e.target.value)} />
                   </label>
                   <label className="field mode">
                     <span className="field-label">Gender</span>

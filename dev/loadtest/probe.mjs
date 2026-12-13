@@ -52,6 +52,8 @@ const phone = () => String(9000000000 + Math.floor(Math.random() * 999999999)).s
 // What a clinic does all day, weighted: the queue and searches most, reports least.
 const screens = [
   ['OPD queue', 30, () => `/api/visits?date=${local(today)}`],
+  // The queue's second call: the pharmacy bills raised against the day's tokens (Med bill).
+  ['OPD queue med bills', 15, () => `/api/pharmacy/visit-bills?date=${local(today)}`],
   ['patient search (name)', 20, () => `/api/patients?term=${encodeURIComponent(pick(words))}`],
   ['patient search (phone)', 10, () => `/api/patients?term=${phone()}`],
   ['medicine search', 15, () => `/api/pharmacy/products?term=${pick(medicines)}`],

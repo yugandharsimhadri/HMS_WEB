@@ -3593,6 +3593,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<string>("Allergies")
                         .HasColumnType("text");
 
+                    b.Property<string>("AlternatePhone")
+                        .HasColumnType("text");
+
                     b.Property<string>("BloodGroup")
                         .HasColumnType("text");
 
@@ -3869,6 +3872,9 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.Property<string>("Dosage")
                         .HasColumnType("text");
+
+                    b.Property<int?>("Form")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Frequency")
                         .HasColumnType("text");

@@ -39,6 +39,8 @@ surfaced are listed at the end.
 | 1.14 | Action: **Print receipt** (duplicate) | ☑ |
 | 1.15 | Action: **Print prescription** | ☑ |
 | 1.16 | Already-paid guard: "use the receipt button to reprint" | ☑ |
+| 1.17 | **Web extra:** **Edit Rx** on a completed token — opens the consultation to correct the prescription; the token stays Completed | A missed line was put right only by Reopen → Consult → Complete | ☑ |
+| 1.18 | **Web extra:** **Med bill** on a completed token once its medicines are billed — reprints the latest pharmacy bill raised against the visit (+ WhatsApp); `GET /api/pharmacy/visit-bills?date=` | The clinic asked for the pharmacy receipt from the queue | ☑ |
 
 ## 2 · Book a visit (`BookVisitViewModel`)
 
@@ -55,6 +57,8 @@ surfaced are listed at the end.
 | 2.9 | Complaint field | ☑ |
 | 2.10 | Clear form / Cancel | ☑ |
 | 2.11 | Outcome message: "Token N booked for X" | ☑ |
+| 2.12 | **Web extra:** matches appear **as you type** (250 ms after the last key); Enter / Find still search at once and are what open the new-patient form when nobody matches | The clinic asked not to have to press Enter | ☑ |
+| 2.13 | **Web extra:** **Alternate phone** on the quick new-patient form | Reminders | ☑ |
 
 ## 3 · Collect fee (`CollectFeeViewModel`)
 
@@ -81,14 +85,17 @@ surfaced are listed at the end.
 | 4.6 | **Medicine autocomplete** over the catalogue (name + manufacturer) | ☑ |
 | 4.7 | **Free-text medicines allowed** — never added to our catalogue | Parent buys it outside | ☑ |
 | 4.8 | Stock hint on picked medicine ("N in stock" / "out of stock") | ☑ |
-| 4.9 | **Dose pickers** M-A-N with `0, 1/4, 1/2, 1, 2` | Paediatric halves; picking rules out "1-0-l" | ☑ |
-| 4.10 | **Auto quantity** from frequency × days (`DoseMath`) | ☑ |
+| 4.9 | **Dose pickers** M-A-N — **web:** what they offer follows a **Type** (Tablet `0 … 2` in quarters, Syrup in ml `0.3 … 15`, Drops / Inhaler by count, Tube "Apply", Vaccine none); `clinical/rxForms.ts` | Paediatric halves; picking rules out "1-0-l"; a syrup is dosed in ml | ☑ |
+| 4.10 | **Auto quantity** from frequency × days — **web:** tablets for the course, syrup bottles from the pack's ml when known, one pack for drops / tube / inhaler, 1 for a vaccine | ☑ |
 | 4.11 | **Course hint** in packs ("6 units · 1 × 10 TAB minus 4") | Doctor writes units; pharmacy hands strips | ☑ |
 | 4.12 | Per-line instructions | ☑ |
-| 4.13 | Entry row **fully clears** after Add (dose and days included) | A leftover dose reads as chosen for the next medicine | ☑ |
+| 4.13 | Entry row clears after Add — **web diverges:** it goes back to **defaults for the patient** (type by age, its usual times of day, days = the last line's or 3, quantity worked out), and picking a medicine sets its own type and defaults. Nothing from the last medicine is kept except the days | The clinic asked for one-click lines with defaults by age | ☑ |
 | 4.14 | **Investigations** — test autocomplete + free text, dedup | ☑ |
 | 4.15 | Save (stay) / Complete (close) / Print | ☑ |
 | 4.16 | **Unsaved-changes guard** on close (snapshot comparison) | ☑ |
+| 4.17 | **Web extra:** **Type** per line (`PrescriptionItem.Form`, enum `RxForm`), from the medicine's name, its dispensing unit, else the age (syrup under 12). Starting doses by age: syrup 1 / 2 / 2.5 / 5 / 7.5 / 10 ml (under 6 m / 1 y / 3 / 6 / 12 / older), tablet ½ under 12 else 1, morning and night | The clinic's request (Dec 2026) | ☑ |
+| 4.18 | **Web extra:** **Edit** on each prescription line → back into the row; **Update** writes it in place | ☑ |
+| 4.19 | **Web extra:** a **Vaccine** line prints without Frequency / Days / Qty; a slip of vaccines only has Medicine and Dose columns (`PrescriptionDocument.GivenOnce`) | ☑ |
 
 ## 5 · Patients (`PatientsViewModel`, `PatientEditorViewModel`)
 
@@ -103,6 +110,8 @@ surfaced are listed at the end.
 | 5.7 | **Visit history** per patient | ☑ |
 | 5.8 | **Bill history** per patient | ☑ |
 | 5.9 | Reprint prescription / receipt / bill from history | ☑ |
+| 5.10 | **Web extra:** **Alternate phone** (`Patient.AlternatePhone`) — shown as *Alt* in the register and on Reminders; not searched | Follow-ups and reminders | ☑ |
+| 5.11 | **Web extra:** the register narrows **as you type** (300 ms); Search / Enter still work | ☑ |
 
 ## 6 · Pharmacy counter (`SaleViewModel`)
 
@@ -293,9 +302,10 @@ Not fixed, and not to be mistaken for done:
   `ITEMS`, `DOCTOR`, `MODE`, `STATUS` on medicine bills.
 - **Inventory → `Import supplier bill`** — that is the Bill Import module,
   not yet ported.
-- **`Enter` to submit** the search boxes on Patients, Medicines, Inventory,
-  the OPD book-visit dialog, the pharmacy counter and the edit-quantity
-  dialog. The desktop binds it on all six; only Reports has it on the web.
+- **`Enter` to submit** the search boxes on Medicines, Inventory, the
+  pharmacy counter and the edit-quantity dialog. The desktop binds it on all
+  six; Patients and the book-visit dialog now search as you type (Enter works
+  there too).
 
 ### Where the prescription print departs from the desktop, on purpose
 

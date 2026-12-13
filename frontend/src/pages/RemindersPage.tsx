@@ -423,7 +423,7 @@ export function RemindersPage() {
                 </td>
                 <td>
                   <strong>{r.patientName}</strong>
-                  <div className="hint">{[r.patientAge, r.patientPhone || 'No phone'].filter(Boolean).join(' · ')}</div>
+                  <div className="hint">{[r.patientAge, r.patientPhone || 'No phone', r.patientAlternatePhone && `alt ${r.patientAlternatePhone}`].filter(Boolean).join(' · ')}</div>
                 </td>
                 <td className="nowrap">{r.lastVisitOn ? shortDate(r.lastVisitOn) : <span className="hint">Not seen yet</span>}</td>
                 <td className="reminder-what">

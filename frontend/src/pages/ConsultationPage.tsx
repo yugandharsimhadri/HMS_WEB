@@ -2,10 +2,14 @@ import { useGeneralSettings } from '../settings/SettingsContext';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { CatalogueEntry, ClinicalHistory, HistoryVisit, Visit } from '../api/types';
+import type { CatalogueEntry, ClinicalHistory, HistoryVisit, RxForm, Visit } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { HistoryBanner, PatientHistoryPanel } from '../clinical/PatientHistoryPanel';
-import { DOSE_OPTIONS, describePacks, unitsForCourse } from '../clinical/doseMath';
+import { describePacks } from '../clinical/doseMath';
+import {
+  DAY_CHOICES, INSTRUCTION_CHOICES, RX_FORMS, RX_FORM_ORDER, ageInYears, amount, entryDefaults, formForAge,
+  formFromName, guessForm, optionLabel, optionsWith, quantityFor, readSlots, writeLine, type Slots,
+} from '../clinical/rxForms';
 import { medicineDisplayName } from '../pharmacy/packing';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
@@ -32,6 +36,8 @@ interface RxLine {
   instructions: string | null;
   unitsPerPack: number;
   packLabel: string | null;
+  /** Tablet, syrup, vaccine... null on a line saved before it was recorded. */
+  form: RxForm | null;
 }
 
 interface TestLine {
@@ -83,13 +89,21 @@ export function ConsultationPage() {
   // ── The medicine entry row ────────────────────────────────────────────
   const [medicineSearch, setMedicineSearch] = useState('');
   const [pickedMedicine, setPickedMedicine] = useState<CatalogueEntry | null>(null);
+  /** The medicine box was typed in since the last pick - only then does the list of matches open. */
+  const [searchTyped, setSearchTyped] = useState(false);
+  // What kind of medicine, and how much at each time of day. The kind decides
+  // what the three boxes offer; the dose, days and quantity follow from them,
+  // filled in for the patient's age so that most lines need only a medicine.
+  const [form, setForm] = useState<RxForm>('Tablet');
+  const [slots, setSlots] = useState<Slots>(['0', '0', '0']);
   const [dosage, setDosage] = useState('');
-  const [morning, setMorning] = useState('0');
-  const [afternoon, setAfternoon] = useState('0');
-  const [night, setNight] = useState('0');
   const [days, setDays] = useState(0);
   const [quantity, setQuantity] = useState(0);
   const [instructions, setInstructions] = useState('');
+  /** The line being changed through the row above the table, or null when adding. */
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  /** The days given on the last line added: the next medicine usually runs as long. */
+  const lastDays = useRef(0);
 
   const [testSearch, setTestSearch] = useState('');
   const [pickedTest, setPickedTest] = useState<DiagnosticTest | null>(null);
@@ -97,12 +111,13 @@ export function ConsultationPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** The visit and its saved prescription are both in the form - the moment the "unsaved" baseline is taken. */
+  const [loaded, setLoaded] = useState(false);
   /** The form as last read from or written to the server. A ref rather than
    *  state: nothing on screen shows it, it is only compared when leaving, and
    *  as state it re-rendered the whole screen each time it was set. */
   const savedSnapshot = useRef<string | null>(null);
 
-  const frequency = `${morning}-${afternoon}-${night}`;
 
   useEffect(() => {
     void (async () => {
@@ -145,15 +160,27 @@ export function ConsultationPage() {
               instructions: p.instructions,
               unitsPerPack: product?.unitsPerPack ?? 1,
               packLabel: product?.packSize ?? null,
+              form: p.form ?? null,
             };
         });
         const loadedTests = v.diagnosticRequests.map((r) => ({ testId: r.testId, testName: r.testName }));
         setLines(loadedLines);
         setRequestedTests(loadedTests);
+        setLoaded(true);
 
         // What was on the visit when it opened, for Clear to put back. The
         // rows carry generated keys, so they cannot simply be rebuilt.
         pristine.current = { lines: loadedLines, tests: loadedTests };
+
+        // The row opens ready for this patient: a syrup by age for a child, a tablet otherwise.
+        const years = ageInYears(v.patient);
+        const start = formForAge(years);
+        const d = entryDefaults(start, years, 0, null);
+        setForm(start);
+        setSlots(d.slots);
+        setDays(d.days);
+        setDosage(d.dosage);
+        setQuantity(d.quantity);
 
       } catch (err) {
         setError(err instanceof ApiError ? err.message : 'Could not load the consultation.');
@@ -207,6 +234,7 @@ export function ConsultationPage() {
           instructions: p.instructions,
           unitsPerPack: product?.unitsPerPack ?? 1,
           packLabel: product?.packSize ?? null,
+          form: p.form ?? null,
         };
       });
     setLines((current) => [...current, ...added]);
@@ -243,7 +271,7 @@ export function ConsultationPage() {
       JSON.stringify([
         complaint, diagnosis, notes, caseNotes, weight, bloodPressure, temperature,
         height, heartRate, spo2, fee, followUpOn,
-        lines.map((l) => [l.medicine, l.dosage, l.frequency, l.days, l.quantity, l.instructions]),
+        lines.map((l) => [l.medicine, l.dosage, l.frequency, l.days, l.quantity, l.instructions, l.form]),
         requestedTests.map((t) => t.testName),
       ]),
     [complaint, diagnosis, notes, caseNotes, weight, bloodPressure, temperature, height,
@@ -251,48 +279,62 @@ export function ConsultationPage() {
   );
 
   useEffect(() => {
-    // Only seeds the baseline once, right after load.
-    if (visit && savedSnapshot.current === null) savedSnapshot.current = snapshot;
-  }, [visit, snapshot]);
+    // Only seeds the baseline once, after the whole load. Seeded on the visit alone it was
+    // taken before the saved prescription arrived (that waits for the catalogue), so a visit
+    // with medicines read as edited the moment it opened and Close always asked.
+    if (loaded && savedSnapshot.current === null) savedSnapshot.current = snapshot;
+  }, [loaded, snapshot]);
 
-  // Works out how many individual units the course needs — "1-0-1" for 3 days
-  // is 6 tablets — and says what that is in strips, because the pharmacy
-  // dispenses from strips.
+  const years = visit ? ageInYears(visit.patient) : null;
+  const spec = RX_FORMS[form];
+
+  // What the course comes to, in the units the pharmacy hands over: tablets in
+  // strips, syrup in ml over the days.
   const courseHint = useMemo(() => {
-    const units = unitsForCourse(frequency, days);
-    if (units === null) {
-      const nothingChosen = morning === '0' && afternoon === '0' && night === '0';
-      return nothingChosen ? '' : `'${frequency}' for ${days} day(s) — enter the quantity yourself.`;
-    }
+    if (form === 'Vaccine') return 'Given once - prints without frequency, days or quantity.';
+    const perDay = slots.reduce((sum, s) => sum + amount(s), 0);
+    if (form === 'Syrup' && perDay > 0 && days > 0) return `${+(perDay * days).toFixed(1)} ml over ${days} day(s) · ${quantity} bottle(s)`;
     const perPack = pickedMedicine?.unitsPerPack ?? 1;
-    return perPack > 1
-      ? `${units} units · ${describePacks(units, perPack, pickedMedicine?.packSize)}`
-      : `${units} units`;
-  }, [frequency, days, morning, afternoon, night, pickedMedicine]);
+    if (RX_FORMS[form].measure === 'count' && quantity > 0) {
+      return perPack > 1 ? `${quantity} units · ${describePacks(quantity, perPack, pickedMedicine?.packSize)}` : `${quantity} units`;
+    }
+    return '';
+  }, [form, slots, days, quantity, pickedMedicine]);
 
   /**
-   * Auto-fills the quantity from the course, exactly as the desktop does.
-   *
-   * Called from the boxes that change the course rather than from an effect
-   * watching them, so Qty is never a render behind the dose it was worked out
-   * from — and Add therefore cannot take a quantity for the previous course.
+   * Fills the row for a kind of medicine: its usual times of day for this
+   * patient, the days, the dose and the quantity - all still editable.
    */
-  const followCourse = (freq: string, forDays: number) => {
-    const units = unitsForCourse(freq, forDays);
-    if (units !== null) setQuantity(units);
+  const startForm = (next: RxForm, product: CatalogueEntry | null) => {
+    const d = entryDefaults(next, years, lastDays.current, product);
+    setForm(next);
+    setSlots(d.slots);
+    setDays(d.days);
+    setDosage(d.dosage);
+    setQuantity(d.quantity);
   };
 
-  const setDose = (slot: 'm' | 'a' | 'n', value: string) => {
-    const next = { m: morning, a: afternoon, n: night, [slot]: value };
-    if (slot === 'm') setMorning(value);
-    else if (slot === 'a') setAfternoon(value);
-    else setNight(value);
-    followCourse(`${next.m}-${next.a}-${next.n}`, days);
+  /**
+   * The dose and quantity follow the times of day and the days. Called from the
+   * boxes that change them rather than from an effect watching them, so Qty is
+   * never a render behind - and Add cannot take a quantity for the last course.
+   */
+  const followCourse = (nextSlots: Slots, forDays: number) => {
+    setDosage(writeLine(form, nextSlots).dosage);
+    const q = quantityFor(form, nextSlots, forDays, pickedMedicine);
+    if (q !== null) setQuantity(q);
+  };
+
+  const setSlot = (i: number, value: string) => {
+    const next = [...slots] as Slots;
+    next[i] = value;
+    setSlots(next);
+    followCourse(next, days);
   };
 
   const matches = useMemo(() => {
     const term = medicineSearch.trim().toLowerCase();
-    if (term.length < 2 || pickedMedicine) return [];
+    if (term.length < 2 || pickedMedicine || !searchTyped) return [];
     return products
       .filter(
         (p) =>
@@ -303,7 +345,7 @@ export function ConsultationPage() {
           (p.manufacturer ?? '').toLowerCase().includes(term),
       )
       .slice(0, 8);
-  }, [medicineSearch, products, pickedMedicine]);
+  }, [medicineSearch, products, pickedMedicine, searchTyped]);
 
   const medicineHint = useMemo(() => {
     if (pickedMedicine) {
@@ -324,18 +366,36 @@ export function ConsultationPage() {
   }, [testSearch, tests, pickedTest]);
 
   const clearEntryRow = () => {
-    // Emptied in full, dose and days included — a dose left behind from the
-    // last medicine reads as chosen for this one, and a wrong dose nobody
-    // typed is worse than retyping a right one.
+    // Back to the defaults for this patient rather than to whatever the last
+    // medicine had: picking the next medicine sets its own kind and times of
+    // day, so nothing is carried from one line to the next except the days.
     setPickedMedicine(null);
     setMedicineSearch('');
-    setDosage('');
+    setSearchTyped(false);
     setInstructions('');
-    setMorning('0');
-    setAfternoon('0');
-    setNight('0');
-    setDays(0);
-    setQuantity(0);
+    setEditingKey(null);
+    startForm(formForAge(years), null);
+  };
+
+  /** Puts a line back into the row above the table to be changed; Update writes it back in place. */
+  const editLine = (l: RxLine) => {
+    const product = l.productId ? products.find((c) => c.id === l.productId) ?? null : null;
+    const kind = l.form ?? guessForm(product, l.medicine, years);
+    const read = kind === 'Vaccine' ? null : readSlots(l.dosage, l.frequency);
+    setEditingKey(l.key);
+    setPickedMedicine(product);
+    setMedicineSearch(product ? product.name : l.medicine);
+    setSearchTyped(false);
+    setForm(kind);
+    setSlots(read ?? entryDefaults(kind, years, l.days, product).slots);
+    setDosage(l.dosage);
+    setDays(l.days);
+    setQuantity(l.quantity);
+    setInstructions(l.instructions ?? '');
+    setStatus(read || kind === 'Vaccine' || !l.frequency
+      ? `Editing ${l.medicine} - change it above, then Update.`
+      : `Editing ${l.medicine} - it was written '${l.frequency}', which is not morning / noon / night: check the times above, then Update.`);
+    medicineRef.current?.scrollIntoView({ block: 'center' });
   };
 
   const addLine = () => {
@@ -360,26 +420,28 @@ export function ConsultationPage() {
       return;
     }
 
-    setLines((prev) => [
-      ...prev,
-      {
-        key: crypto.randomUUID(),
-        productId: pickedMedicine?.id ?? null,
-        medicine: name.trim(),
-        dosage,
-        frequency,
-        days,
-        quantity,
-        instructions: instructions.trim() || null,
-        unitsPerPack: pickedMedicine?.unitsPerPack ?? 1,
-        packLabel: pickedMedicine?.packSize ?? null,
-      },
-    ]);
+    const line: RxLine = {
+      key: editingKey ?? crypto.randomUUID(),
+      productId: pickedMedicine?.id ?? null,
+      medicine: name.trim(),
+      dosage: dosage.trim(),
+      frequency: spec.course ? writeLine(form, slots).frequency : '',
+      days: spec.course ? days : 0,
+      quantity,
+      instructions: instructions.trim() || null,
+      unitsPerPack: pickedMedicine?.unitsPerPack ?? 1,
+      packLabel: pickedMedicine?.packSize ?? null,
+      form,
+    };
+    setLines((prev) => (editingKey ? prev.map((l) => (l.key === editingKey ? line : l)) : [...prev, line]));
+    if (spec.course && days > 0) lastDays.current = days;
 
     setStatus(
-      pickedMedicine
-        ? `${name} added.`
-        : `${name} added — not stocked here, so the patient buys it outside.`,
+      editingKey
+        ? `${name} updated.`
+        : pickedMedicine
+          ? `${name} added.`
+          : `${name} added — not stocked here, so the patient buys it outside.`,
     );
     clearEntryRow();
   };
@@ -427,6 +489,7 @@ export function ConsultationPage() {
           days: l.days,
           quantity: l.quantity,
           instructions: l.instructions,
+          form: l.form,
         })),
         diagnosticRequests: requestedTests,
         complete,
@@ -479,6 +542,25 @@ export function ConsultationPage() {
       if (!window.confirm('This consultation has changes that have not been saved.\n\nLeave and lose them?')) return;
     }
     navigate('/');
+  };
+
+  // For a consultation opened on the wrong token: the patient goes back to Waiting and
+  // the doctor is free for the next one. Unsaved typing is not thrown away silently.
+  const backToWaiting = async () => {
+    if (!visit) return;
+    if (snapshot !== savedSnapshot.current) {
+      setStatus('This consultation has unsaved changes. Save them, or Clear them, before sending the patient back to waiting.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.post(`/api/visits/${visit.id}/status`, { status: 'Waiting' });
+      navigate('/');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not send the patient back to waiting.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!visit) {
@@ -542,6 +624,12 @@ export function ConsultationPage() {
                 written (the Clear beside the prescription row empties only that row), and Close
                 leaves - asking first when something is unsaved. A separate Cancel did the same
                 as Close without asking, so it is gone. */}
+            {visit.status === 'InConsultation' && (
+              <button type="button" className="ghost" disabled={saving} onClick={() => void backToWaiting()}
+                title="Opened on the wrong token? Send the patient back to Waiting and leave">
+                Back to waiting
+              </button>
+            )}
             <ClearAndCancel onClear={clearConsultation} onCancel={close} busy={saving} cancelLabel="Close" />
           </div>
         </div>
@@ -595,8 +683,13 @@ export function ConsultationPage() {
                 placeholder="Type to search"
                 value={medicineSearch}
                 onChange={(e) => {
-                  setMedicineSearch(e.target.value);
-                  if (pickedMedicine && e.target.value !== pickedMedicine.name) setPickedMedicine(null);
+                  const text = e.target.value;
+                  setMedicineSearch(text);
+                  setSearchTyped(true);
+                  if (pickedMedicine && text !== pickedMedicine.name) setPickedMedicine(null);
+                  // A medicine we do not stock still says what it is: "Syp ...", "... cream".
+                  const named = formFromName(text);
+                  if (named && named !== form) startForm(named, null);
                 }}
               />
               {matches.length > 0 && (
@@ -608,6 +701,8 @@ export function ConsultationPage() {
                         onClick={() => {
                           setPickedMedicine(p);
                           setMedicineSearch(p.name);
+                          setSearchTyped(false);
+                          startForm(guessForm(p, p.name, years), p);
                         }}
                       >
                         {/* Strength in bold, ahead of the pack. This is the
@@ -624,45 +719,59 @@ export function ConsultationPage() {
             </div>
           </div>
 
+          {/* The kind of medicine - set from the medicine picked, and what the
+              three boxes beside it offer follows from it. */}
           <label className="field">
-            <span className="field-label">Dose</span>
-            <input placeholder="1 tab" value={dosage} onChange={(e) => setDosage(e.target.value)} />
+            <span className="field-label">Type</span>
+            <select value={form} onChange={(e) => startForm(e.target.value as RxForm, pickedMedicine)}>
+              {RX_FORM_ORDER.map((f) => <option key={f} value={f}>{RX_FORMS[f].label}</option>)}
+            </select>
           </label>
 
-          {/* Morning, afternoon and night, chosen rather than typed — a
-              prescription is written this way, and picking from a list
-              rules out "1-0-l" and "1_0_1". */}
-          {([['Morning', morning, 'm'], ['Noon', afternoon, 'a'], ['Night', night, 'n']] as const).map(
-            ([label, value, slot]) => (
-              <label key={label} className="field">
-                <span className="field-label">{label}</span>
-                <select value={value} onChange={(e) => setDose(slot, e.target.value)}>
-                  {DOSE_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+          {/* Morning, afternoon and night, chosen rather than typed - in halves
+              for a tablet, ml for a syrup, "Apply" for a tube - and already
+              filled for the patient's age. */}
+          {spec.course ? (
+            <>
+              {(['Morning', 'Noon', 'Night'] as const).map((label, i) => (
+                <label key={label} className="field">
+                  <span className="field-label">{label}</span>
+                  <select value={slots[i]} onChange={(e) => setSlot(i, e.target.value)}>
+                    {optionsWith(spec.options, slots[i]).map((o) => <option key={o} value={o}>{optionLabel(form, o)}</option>)}
+                  </select>
+                </label>
+              ))}
+              <label className="field">
+                <span className="field-label">Days</span>
+                <input type="number" min="0" inputMode="numeric" list="rx-days" value={days || ''}
+                  onChange={(e) => { const d = Number(e.target.value) || 0; setDays(d); followCourse(slots, d); }} />
               </label>
-            ),
+            </>
+          ) : (
+            <p className="hint rx-once">Given once, here - no times of day or days.</p>
           )}
-
-          <label className="field">
-            <span className="field-label">Days</span>
-            <input type="number" min="0" inputMode="numeric" value={days || ''} onChange={(e) => { const d = Number(e.target.value) || 0; setDays(d); followCourse(frequency, d); }} />
-          </label>
           <label className="field">
             <span className="field-label">Qty</span>
             <input type="number" min="0" inputMode="numeric" value={quantity || ''} onChange={(e) => setQuantity(Number(e.target.value) || 0)} />
           </label>
           <div className="rx-add">
-            <button type="button" className="primary" onClick={addLine}>Add</button>
+            <button type="button" className="primary" onClick={addLine}>{editingKey ? 'Update' : 'Add'}</button>
           </div>
 
+          <label className="field">
+            <span className="field-label">Dose <span className="field-note">filled in</span></span>
+            <input value={dosage} onChange={(e) => setDosage(e.target.value)} />
+          </label>
           <label className="field rx-instructions">
             <span className="field-label">Instructions <span className="field-note">optional</span></span>
-            <input placeholder="e.g. after food" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+            <input placeholder="e.g. after food" list="rx-instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
           </label>
           <div className="rx-add">
-            <button type="button" className="ghost" onClick={clearEntryRow}>Clear</button>
+            <button type="button" className="ghost" onClick={clearEntryRow}>{editingKey ? 'Cancel edit' : 'Clear'}</button>
           </div>
         </div>
+        <datalist id="rx-days">{DAY_CHOICES.map((d) => <option key={d} value={d} />)}</datalist>
+        <datalist id="rx-instructions">{INSTRUCTION_CHOICES.map((t) => <option key={t} value={t} />)}</datalist>
 
         {(medicineHint || courseHint) && (
           <div className="rx-hints">
@@ -676,14 +785,14 @@ export function ConsultationPage() {
             <tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Days</th><th>Qty</th><th></th></tr>
           </thead>
           <tbody>
-            {lines.map((l, i) => (
-              <tr key={l.key}>
+            {lines.map((l) => (
+              <tr key={l.key} className={l.key === editingKey ? 'selected-row' : undefined}>
                 <td>
                   <strong>{l.medicine}</strong>
                   {l.instructions && <div className="hint">{l.instructions}</div>}
                 </td>
                 <td>{l.dosage}</td>
-                <td><span className="freq">{l.frequency}</span></td>
+                <td><span className="freq">{l.form === 'Vaccine' ? 'once' : l.frequency}</span></td>
                 <td>{l.days || ''}</td>
                 <td>
                   {l.quantity}
@@ -692,11 +801,17 @@ export function ConsultationPage() {
                   )}
                 </td>
                 <td className="row-actions">
+                  <button type="button" className="ghost" aria-label={`Edit ${l.medicine}`} onClick={() => editLine(l)}>
+                    Edit
+                  </button>
                   <button
                     type="button"
                     className="ghost"
                     aria-label={`Remove ${l.medicine}`}
-                    onClick={() => setLines((prev) => prev.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      if (l.key === editingKey) clearEntryRow();
+                      setLines((prev) => prev.filter((x) => x.key !== l.key));
+                    }}
                   >
                     Remove
                   </button>

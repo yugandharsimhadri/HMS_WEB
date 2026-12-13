@@ -93,20 +93,31 @@ public static class PrescriptionDocument
 
         if (visit.Prescription.Count > 0)
         {
-            var table = NewTable(3.4, 1.4, 1.2, 0.8, 0.8);
-            table.Rows.Add(Row(true, SizeDelta, "MEDICINE", "DOSE", "FREQUENCY", "DAYS", "QTY"));
+            // A vaccine is given once, in the clinic: frequency, days and quantity
+            // mean nothing for it, so its line leaves them blank - and a slip of
+            // vaccines only has no such columns at all (the clinic's request).
+            var onlyOnce = visit.Prescription.All(GivenOnce);
+            var table = onlyOnce ? NewTable(3.4, 2.4) : NewTable(3.4, 1.4, 1.2, 0.8, 0.8);
+            table.Rows.Add(onlyOnce
+                ? Row(true, SizeDelta, "MEDICINE", "DOSE")
+                : Row(true, SizeDelta, "MEDICINE", "DOSE", "FREQUENCY", "DAYS", "QTY"));
 
             foreach (var item in visit.Prescription)
             {
-                table.Rows.Add(Row(false, SizeDelta,
-                    item.MedicineName,
-                    item.Dosage ?? "",
-                    item.Frequency ?? "",
-                    item.Days > 0 ? item.Days.ToString() : "",
-                    item.Quantity > 0 ? item.Quantity.ToString() : ""));
+                var once = GivenOnce(item);
+                table.Rows.Add(onlyOnce
+                    ? Row(false, SizeDelta, item.MedicineName, item.Dosage ?? "")
+                    : Row(false, SizeDelta,
+                        item.MedicineName,
+                        item.Dosage ?? "",
+                        once ? "" : item.Frequency ?? "",
+                        !once && item.Days > 0 ? item.Days.ToString() : "",
+                        !once && item.Quantity > 0 ? item.Quantity.ToString() : ""));
 
                 if (!string.IsNullOrWhiteSpace(item.Instructions))
-                    table.Rows.Add(Row(false, SizeDelta, $"    {item.Instructions}", "", "", "", ""));
+                    table.Rows.Add(onlyOnce
+                        ? Row(false, SizeDelta, $"    {item.Instructions}", "")
+                        : Row(false, SizeDelta, $"    {item.Instructions}", "", "", "", ""));
             }
 
             doc.Add(table);
@@ -144,6 +155,9 @@ public static class PrescriptionDocument
 
         return doc.ToPdf(theme);
     }
+
+    /// <summary>A line given once, there and then - a vaccine - rather than a course to take home.</summary>
+    public static bool GivenOnce(PrescriptionItem item) => item.Form == RxForm.Vaccine;
 
     /// <summary>
     /// The clinic's own footer, set on the Clinic settings tab, takes over from

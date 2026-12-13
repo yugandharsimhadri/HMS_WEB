@@ -73,9 +73,15 @@ export function PatientsPage() {
     searchRef.current?.select();
   }, { whileTyping: true });
 
+  /** Which search is the latest: a slow answer to "ra" must not land over the answer to "ram". */
+  const searchSeq = useRef(0);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const find = useCallback(async (term: string, keepId?: string) => {
+    const mine = ++searchSeq.current;
     try {
       const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(term)}&take=200`);
+      if (mine !== searchSeq.current) return;
       setPatients(found);
       if (keepId) setSelected(found.find((p) => p.id === keepId) ?? null);
     } catch (err) {
@@ -115,7 +121,15 @@ export function PatientsPage() {
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
+    if (typingTimer.current) clearTimeout(typingTimer.current);
     void find(search, selected?.id);
+  };
+
+  /** The register narrows as a name or number is typed - Enter is no longer needed. */
+  const onType = (term: string) => {
+    setSearch(term);
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => void find(term, selected?.id), 300);
   };
 
   const print = async (path: string, unavailable: string) => {
@@ -140,7 +154,7 @@ export function PatientsPage() {
               ref={searchRef}
               placeholder="Name, phone or patient no."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => onType(e.target.value)}
             />
             <button type="submit" className="ghost">Search</button>
           </form>
@@ -172,7 +186,10 @@ export function PatientsPage() {
                     {p.allergies && <div className="hint">Allergies: {p.allergies}</div>}
                   </td>
                   <td>{p.ageText} {p.gender.charAt(0)}</td>
-                  <td>{p.phone}</td>
+                  <td>
+                    {p.phone}
+                    {p.alternatePhone && <div className="hint">Alt: {p.alternatePhone}</div>}
+                  </td>
                 </tr>
               ))}
               {patients.length === 0 && <tr><td colSpan={4}>Nobody matches.</td></tr>}

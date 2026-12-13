@@ -80,10 +80,13 @@ its own lab tests — see task J.
 ## B. Book a walk-in patient
 
 1. Click **OPD**, then **+ New visit**. The booking form opens over the screen.
-2. Type the patient's **name or phone number** and press Enter.
+2. Type the patient's **name or phone number**. Matches appear as you type — no
+   need to press Enter.
 3. If they are listed, **click the right person**. If a whole family shares the
    phone, everyone on it appears — pick the child who is actually here.
-4. If nobody matches, the new-patient form opens. Enter **name, phone, age, sex**.
+4. If nobody matches, press **Enter** (or **+ New patient**) and the new-patient
+   form opens. Enter **name, phone, age, sex** — and an **alternate phone** if the
+   family gives a second number for reminders.
 5. Choose the **doctor**, adjust **time** and **fee** if needed.
 6. Type the **complaint** if you want it on the tile and the prescription.
 7. Click **Book visit**. A token number is allocated.
@@ -119,19 +122,21 @@ The consultation is three tabs: **Vitals**, **Prescription**, **Diagnosis**.
 3. **Prescription tab** — for each medicine:
    - Type two letters or more into **Medicine**.
    - **Click a match** to use one you stock, or keep typing for one you do not.
-   - Enter the **dose**.
-   - Set **Morning · Afternoon · Night** from the three lists — `0`, `1/4`,
-     `1/2`, `1` or `2`. One in the morning and one at night is `1`, `0`, `1`.
-   - Enter **days**.
-   - **Qty is filled in for you** in individual tablets — change it if you want.
-   - Click **Add**. The whole row then empties, dose and days included, ready
-     for the next medicine.
+   - **Type, Morning · Noon · Night, Days, Qty and Dose fill themselves in** —
+     a syrup in ml by the child's age, a tablet (½ for a child, 1 for an adult),
+     3 days, and the quantity. Change any of them if you want.
+   - Click **Add**. To change a line already added, click **Edit** beside it,
+     change it in the row, and click **Update**.
 4. **Diagnosis tab** — complaint, diagnosis, advice, a review date if there is
    one, and, if the **Diagnostics** module is switched on, any lab tests the
    patient needs. Search or type a test and click **Add** to put it on the
    list — this does not bill anything; it is picked up later at the
    Diagnostics desk. See [section 11](#11-diagnostics).
 5. Click **Save & complete**. The tile moves to **Completed**.
+
+Opened the consultation on the wrong token? **Back to waiting**, beside **Close**,
+sends the patient back to Waiting and frees the doctor (save or clear anything typed
+first).
 
 The consultation covers the whole window while it is open, and the rest of the
 app waits behind it. Nothing else can be started until you leave, so a
@@ -844,10 +849,11 @@ A patient moves from one to the other and can be moved back.
 
 ## Buttons on a tile
 
-Tiles are kept small so more patients fit on the screen: the status sits on the
-same line as the complaint, and the buttons always sit in **two rows**, however
-many there are. A long name, doctor or complaint is cut short with *…* — point
-at it to read the whole line. When the clinic sends on WhatsApp, a small green
+Tiles are kept small so more patients fit on the screen. The patient's name is
+first, with the token on the right; age, time and doctor run across the tile
+beneath it; then one line with the status, the complaint and the fee. Every button shows its whole label; when they do not
+fit on one line they run onto the next. **Point at a button** to see what it does.
+A long complaint is cut short with *…* — point at it to read the whole line. When the clinic sends on WhatsApp, a small green
 WhatsApp mark sits beside **Receipt** and **Rx**; whether it went is written
 under the tile's buttons.
 
@@ -855,12 +861,13 @@ under the tile's buttons.
 |---|---|
 | **Arrived** | On an advance booking: the patient has come in. Moves them to Waiting (**F6**) |
 | **Consult** | Opens the consultation for this patient (**Enter**) |
-| **Back to waiting** | On a patient in consultation: sends them back to Waiting — for a consultation opened on the wrong token |
 | **Complete** | Moves the tile to Completed without a consultation (**F8**) |
 | **Fee** | Opens the fee form — see [section 5](#5-taking-the-consultation-fee) (**F4**) |
 | **Slip** / **Receipt** | Prints the token slip, or the fee receipt once paid (later copies marked DUPLICATE). The green **WhatsApp** mark beside it sends it to the patient (point at it to see what it sends) |
 | **Rx** | Prints the prescription slip. Before the consultation it prints a blank one to write on — the letterhead, the patient and the doctor, the vitals down the left (**Weight, Height, BP, Pulse, SpO₂, Temp** — filled in when already taken, empty when not) and blank space under **Rx**. No ruled lines. It does not wait for the fee. The green **WhatsApp** mark beside it sends it |
 | **Reopen** | On a completed tile: moves the patient back to Waiting |
+| **Edit Rx** | On a completed tile: opens the consultation to correct the prescription. The tile stays in Completed |
+| **Med bill** | On a completed tile, once the pharmacy has billed this token's medicines: prints the pharmacy bill again (marked DUPLICATE). The green **WhatsApp** mark beside it sends it |
 | **Cancel** | Cancels the visit — asks **why**, and the reason is required. Greyed out once the fee has been taken or the visit is finished — see below |
 
 ## One doctor, one patient at a time
@@ -922,18 +929,19 @@ Every control, ringed and explained:
 
 | Control | What it does |
 |---|---|
-| **Search box** | Type a name or a phone number. Enter also works |
-| **Find** | Runs the search |
+| **Search box** | Type a name or a phone number — matches appear as you type |
+| **Find** | Searches at once. **Enter** does the same, and opens the new-patient form when nobody matches |
 | **Results list** | Everyone matching. **Click the right one** |
 | **+ New patient** | Opens the form below to register someone new |
 
-If nobody matches, the new-patient form opens by itself with what you typed
-already filled in.
+If nobody matches, press **Enter** or **+ New patient**: the new-patient form
+opens with what you typed already filled in. Typing alone never opens it.
 
 | New patient field | Notes |
 |---|---|
 | **Name** | The only one that is required |
 | **Phone** | The parent's number. Shared across siblings is normal |
+| **Alternate phone** | Optional. A second number for follow-ups and reminders |
 | **Age** | In years |
 | **Sex** | Male, Female or Other |
 | **Back to search** | Returns to the list without adding anyone |
@@ -1080,45 +1088,45 @@ All six are optional. Record whatever this visit needs.
 
 ## Prescription
 
-Every control, ringed and explained:
-
-![The consultation, prescription tab, explained](images/consultation-prescription-annotated.png)
-
-Fill the form at the top and press **Add**. Each medicine then appears in the
-list below.
+Pick a medicine and press **Add** — for most lines that is all. Everything else
+is filled in for the medicine and the patient, and stays editable. Each medicine
+then appears in the list below.
 
 | Control | Notes |
 |---|---|
 | **Medicine** | Type two letters or more to search our pharmacy. Matches appear underneath — click one to use it |
-| **Dose** | e.g. `5 ml`, `1 tab` |
-| **Morning · Afternoon · Night** | Three lists: `0`, `1/4`, `1/2`, `1`, `2`. Pick how many at each time of day |
-| **Days** | Length of the course |
-| | *Nothing is filled in for you — a dose is the doctor's decision, not the software's* |
-| **Qty (units)** | **Individual tablets.** Worked out for you — change it if you want |
-| Grey line under the fields | What the course comes to, in tablets and in strips |
-| **Instructions** | e.g. "after food". Printed under the line |
-| **Add** | Adds the medicine to the list |
-| **✕** in the list | Removes that medicine |
+| **Type** | Tablet, Capsule, Syrup / oral drops (ml), Drops (eye / ear / nose), Tube / cream, Sachet, Injection, Vaccine, Inhaler, Other. Set from the medicine picked (or from a name like *Syp…*, *…cream*); before any medicine, a syrup for a child under 12 and a tablet otherwise |
+| **Morning · Noon · Night** | What they offer follows the type: a tablet in `1/4` to `2`; a syrup in ml from `0.3 ml` to `15 ml`; drops and inhaler puffs by count; a tube **Apply**. Filled in for the patient's age — see below |
+| **Days** | Length of the course. **3** to begin with, then whatever the last line used; a list offers 1 to 30. An injection starts at 1 |
+| **Qty** | **Worked out for you** — tablets for the whole course; a syrup in bottles when the pack says its size (`60 ML`), otherwise 1; one tube, inhaler or bottle of drops. Change it if you want |
+| Grey line under the fields | What the course comes to: tablets and strips, or ml over the days and bottles |
+| **Dose** | Filled in from the three boxes — `1 tab`, `5 ml`, `Apply`. Type over it if you want something else printed |
+| **Instructions** | e.g. "after food" — a list offers the usual ones. Printed under the line |
+| **Add** / **Update** | Adds the medicine to the list — or, after **Edit**, puts the changed line back in its place |
+| **Clear** / **Cancel edit** | Back to the starting values for this patient |
+| **Edit** in the list | Puts that line back in the row above to change it |
+| **Remove** in the list | Removes that medicine |
 
-The three lists replace the old typed frequency box. `1-0-1` was quick for
-anyone who already knew the notation and a guess for everyone else; picking from
-three lists cannot be mistyped, and the prescription still prints in the
-familiar `1-0-1` form.
+**Starting values by age.** A syrup: 1 ml under 6 months, 2 ml under a year,
+2.5 ml under 3, 5 ml under 6, 7.5 ml under 12, 10 ml from 12 — morning and night.
+A tablet: ½ morning and night for a child under 12, 1 for anyone older. Drops 2,
+inhaler 2 puffs, tube Apply — morning and night. They are a starting point for the
+doctor, never a rule: change any box.
 
-**Add empties the whole row — dose, frequency, days and quantity included —**
-not just the medicine name. A dose left behind from the last medicine would
-read as chosen for this one, and a wrong dose nobody typed is worse than
-retyping a right one.
+**A vaccine** has no times of day and no days — it is given once, here. Its line
+prints without Frequency, Days and Qty, and a prescription of vaccines only has
+just Medicine and Dose columns. Names like *Pentavalent*, *BCG*, *Typbar TCV* or
+*Rotavac* choose **Vaccine** by themselves.
 
-> ### Quantity is always in individual units
+**On the printed prescription** the same amount at every time of day reads as
+Dose `5 ml`, Frequency `1-0-1` (which times); different amounts read as Dose
+`ml`, Frequency `2.5-0-5` (the amounts).
+
+> ### A finished prescription can still be corrected
 >
-> You pick `1`, `0`, `1` for `3` days and it fills in **6** — six tablets, not
-> six strips. The line underneath shows what the pharmacy will hand over, e.g.
-> *"6 units · 1 × 10 TAB minus 4"*, so there is never any doubt about whether a
-> number means tablets or strips.
->
-> `SOS` and `PRN` have no fixed daily dose, so nothing is filled in and you type
-> the quantity yourself.
+> On the OPD screen, a completed token has **Edit Rx**. It opens the consultation;
+> click **Edit** on the line, change it, **Update**, then **Save**. The token stays
+> in Completed.
 
 > ### Prescribing something the clinic does not stock
 >
@@ -1646,8 +1654,8 @@ consultation for ₹1999*.
 
 ![Patients](images/patients.png)
 
-Search by **name, patient number or phone**. A phone number lists the whole
-family.
+Search by **name, patient number or phone** — the list narrows as you type; no
+need to press Enter. A phone number lists the whole family.
 
 ## The register
 
@@ -1665,17 +1673,12 @@ chosen), and **+ New patient**.
 **+ New patient** registers someone without booking a visit. **Edit** opens the
 selected patient — as does **double-clicking the row**.
 
-![The patient form](images/patient-editor.png)
-
-Every control, ringed and explained:
-
-![The patient form, explained](images/patient-editor-annotated.png)
-
 | Field | Notes |
 |---|---|
 | **Patient no** | Top right. Allocated on save, e.g. `P00012` |
 | **Name** | Required |
 | **Phone** | The parent's number. Shared across siblings is normal |
+| **Alternate phone** | Optional. A second number to try for follow-ups and reminders — shown as *Alt* in the register and on the Reminders screen. Searching still uses the main phone |
 | **Date of birth** | Optional — set it and **Age fills in and locks itself**, worked out from it |
 | **Age** | Required **unless a date of birth is set**. Typed directly otherwise |
 | **Sex** | |

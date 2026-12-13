@@ -158,6 +158,10 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
 - Forms: `settings-row` with a caption `<label>` then the control; `hint` for help text.
 - Only-export-components rule: a `.tsx` exports components only; helpers go in a `.ts`.
 - Settings flags: `useGeneralSettings()` (e.g. `pathologyLabEnabled` gates the dental Lab tests tab).
+- Prescription row: kinds (`RxForm`), their Morning/Noon/Night options, defaults by age, quantity
+  and the saved Dose/Frequency notation all live in `clinical/rxForms.ts` — change them there, not
+  in `ConsultationPage`. A `Vaccine` line prints without frequency/days/qty (`GivenOnce`).
+- Search boxes search as you type (debounced, latest answer wins); Enter still searches at once.
 
 ## Editing gotchas
 

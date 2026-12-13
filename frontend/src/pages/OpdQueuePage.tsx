@@ -1,8 +1,8 @@
 import { useGeneralSettings, useSettings } from '../settings/SettingsContext';
-import { Children, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { ClinicProfile, ClinicSession, Doctor, Visit, VisitStatus } from '../api/types';
+import type { ClinicProfile, ClinicSession, Doctor, Visit, VisitPharmacyBill, VisitStatus } from '../api/types';
 import { describeSession, isInSession, SESSIONS } from '../opd/session';
 import { BookVisitDialog } from '../opd/BookVisitDialog';
 import { CollectFeeDialog } from '../opd/CollectFeeDialog';
@@ -50,6 +50,8 @@ export function OpdQueuePage() {
 
   const [date, setDate] = useState(today);
   const [all, setAll] = useState<Visit[]>([]);
+  /** The latest medicine bill raised against each of the day's visits, by visit id. */
+  const [medBills, setMedBills] = useState<Map<string, VisitPharmacyBill>>(new Map());
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [clinic, setClinic] = useState<ClinicProfile | null>(null);
   // Tiles vs rows is a Settings choice. Derived rather than held in state:
@@ -78,7 +80,14 @@ export function OpdQueuePage() {
 
   const refresh = useCallback(async (forDate: string) => {
     try {
-      setAll(await api.get<Visit[]>(`/api/visits?date=${forDate}`));
+      const [visits, bills] = await Promise.all([
+        api.get<Visit[]>(`/api/visits?date=${forDate}`),
+        // Optional: without it the queue simply offers no Med bill button.
+        api.get<VisitPharmacyBill[]>(`/api/pharmacy/visit-bills?date=${forDate}`).catch(() => [] as VisitPharmacyBill[]),
+      ]);
+      setAll(visits);
+      // Oldest first from the server, so the last one kept for a visit is its latest bill.
+      setMedBills(new Map(bills.map((b) => [b.visitId, b])));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the queue.');
     }
@@ -270,30 +279,22 @@ export function OpdQueuePage() {
     const withWhatsApp = (print: ReactNode, send: ReactNode) =>
       inTile && send ? <span className="with-wa">{print}{send}</span> : <>{print}{send}</>;
     const waProps = inTile ? { iconOnly: true, onResult: (r: { ok: boolean; text: string }) => setWaNote({ id: visit.id, ...r }) } : {};
-    const buttons = Children.toArray((<>
+    return <div className="row-actions">
+      {/* Every button says in full what it does when pointed at - on a narrow tile it is the quickest check. */}
       {visit.status === 'Booked' && (
-        <button type="button" onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} marked arrived.`)}>
+        <button type="button" title="The patient has come in - move to Waiting (F6)" onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} marked arrived.`)}>
           Arrived
         </button>
       )}
       {isWaiting(visit) && (
-        <button type="button" onClick={() => consult(visit)}>Consult</button>
+        <button type="button" title="Open the consultation (Enter)" onClick={() => consult(visit)}>Consult</button>
       )}
-      {/* The way out of a consultation that was started by mistake, or on the
-          wrong token. Without it the doctor stayed "busy" on that patient and
-          the queue refused to start anyone else — the one thing the new
-          one-at-a-time rule could have made worse rather than better. */}
-      {visit.status === 'InConsultation' && (
-        <button
-          type="button"
-          onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} sent back to waiting.`)}
-        >
-          Back to waiting
-        </button>
-      )}
+      {/* "Back to waiting" lives inside the consultation (beside Close), where a
+          consultation opened on the wrong token is noticed - it took a whole row here. */}
       {isWaiting(visit) && (
         <button
           type="button"
+          title="Move to Completed (F8)"
           onClick={() => setStatusOf(visit, 'Completed', `Token ${visit.tokenCode} moved to completed.`)}
         >
           Complete
@@ -302,14 +303,22 @@ export function OpdQueuePage() {
       {visit.status === 'Completed' && (
         <button
           type="button"
+          title="Move the patient back to Waiting"
           onClick={() => setStatusOf(visit, 'Waiting', `Token ${visit.tokenCode} moved back to waiting.`)}
         >
           Reopen
         </button>
       )}
+      {/* A missed or wrong line on a finished prescription is put right without
+          sending the patient back to the waiting column. */}
+      {visit.status === 'Completed' && (
+        <button type="button" title="Open the consultation to correct the prescription" onClick={() => navigate(`/consultation/${visit.id}`)}>
+          Edit Rx
+        </button>
+      )}
       {/* A review inside the doctor's OPD validity window has no fee to take. */}
       {visit.canCollectFee && visit.status !== 'Cancelled' && (
-        <button type="button" onClick={() => collectFee(visit)}>Fee</button>
+        <button type="button" title="Take the consultation fee (F4)" onClick={() => collectFee(visit)}>Fee</button>
       )}
       {/* A review takes no money and gets no receipt number, but it still gets
           paper: a slip naming the doctor, the token and the receipt the fee was
@@ -317,6 +326,7 @@ export function OpdQueuePage() {
       {visit.feeSettled && visit.status !== 'Cancelled' && withWhatsApp(
         <button
           type="button"
+          title={visit.feePaid ? 'Print the fee receipt again' : 'Print the token slip'}
           onClick={() => print(`/api/print/receipt/${visit.id}?reprint=true`, 'No receipt to print.')}
         >
           {visit.feePaid ? 'Receipt' : 'Slip'}
@@ -339,14 +349,23 @@ export function OpdQueuePage() {
       visit.status !== 'Cancelled' && whatsApp?.prescriptions && (
         <WhatsAppSendButton kind="Prescription" id={visit.id} className="" label="WhatsApp Rx" {...waProps} />
       ))}
-      {canCancel(visit) && (
-        <button type="button" className="danger" onClick={() => cancel(visit)}>Cancel</button>
+      {/* The pharmacy's receipt for this token's medicines, once they are billed. */}
+      {visit.status === 'Completed' && medBills.get(visit.id) && withWhatsApp(
+        <button
+          type="button"
+          title={`Pharmacy bill ${medBills.get(visit.id)!.billNo} · ₹${medBills.get(visit.id)!.netAmount.toFixed(2)}`}
+          onClick={() => print(`/api/print/bill/${medBills.get(visit.id)!.saleId}?reprint=true`, 'No pharmacy bill to print.')}
+        >
+          Med bill
+        </button>,
+        whatsApp?.bills && (
+          <WhatsAppSendButton kind="PharmacyBill" id={medBills.get(visit.id)!.saleId} className="" label="WhatsApp med bill" {...waProps} />
+        ),
       )}
-    </>).props.children);
-    // On a tile the buttons sit in two even rows, however many there are, so the
-    // tile stays short and more patients fit on the screen.
-    const style = inTile ? ({ '--cols': Math.max(1, Math.ceil(buttons.length / 2)) } as CSSProperties) : undefined;
-    return <div className="row-actions" style={style}>{buttons}</div>;
+      {canCancel(visit) && (
+        <button type="button" className="danger" title="Cancel the visit - asks why" onClick={() => cancel(visit)}>Cancel</button>
+      )}
+    </div>;
   };
 
   const tile = (visit: Visit) => (
@@ -356,17 +375,21 @@ export function OpdQueuePage() {
       data-visit={visit.id}
       onClick={() => setChosenId(visit.id)}
     >
+      {/* Name first, token on the right; age · time · doctor end to end underneath. */}
       <div className="tile-head">
+        <strong className="tile-name" title={visit.patient.name}>{visit.patient.name}</strong>
         <span className="token">{visit.tokenCode}</span>
-        <div>
-          <strong>{visit.patient.name}</strong>
-          <div className="hint" title={`${visit.patient.ageText} ${visit.patient.gender} · ${visit.doctor.name}`}>
-            {`${visit.patient.ageText} `}
-            {visit.patient.gender.charAt(0)} ·{' '}
-            {new Date(visit.scheduledOn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ·{' '}
-            {visit.doctor.name}
-          </div>
+        <div className="hint tile-sub" title={`${visit.patient.ageText} ${visit.patient.gender} · ${visit.doctor.name}`}>
+          {`${visit.patient.ageText} `}
+          {visit.patient.gender.charAt(0)} ·{' '}
+          {new Date(visit.scheduledOn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ·{' '}
+          {visit.doctor.name}
         </div>
+      </div>
+      {/* Status, complaint and the fee share one line, to keep the tile short. */}
+      <div className="tile-meta">
+        <StatusChip status={visit.status} />
+        {visit.complaint && <span className="hint complaint" title={visit.complaint}>{visit.complaint}</span>}
         <span
           className={`badge ${visit.feeSettled ? 'paid' : 'unpaid'}`}
           title={visit.isReview ? "A review inside the doctor's OPD validity window — no fee is due."
@@ -377,11 +400,6 @@ export function OpdQueuePage() {
         >
           {visit.isReview || visit.isPackageConsultation ? visit.feeBadge : visit.feePaid ? `₹${visit.feeNet.toFixed(2)} paid${visit.feeConcession > 0 ? '*' : ''}` : `₹${visit.fee.toFixed(2)}`}
         </span>
-      </div>
-      {/* Status and complaint share one line, to keep the tile short. */}
-      <div className="tile-meta">
-        <StatusChip status={visit.status} />
-        {visit.complaint && <span className="hint complaint" title={visit.complaint}>{visit.complaint}</span>}
       </div>
       {actions(visit, true)}
       {waNote?.id === visit.id && (

@@ -97,6 +97,29 @@ public static class DispensingUnits
     }
 }
 
+/// <summary>
+/// What a prescribed medicine is, as the doctor picks it on the consultation
+/// screen: it decides what the Morning / Noon / Night boxes offer (a tablet in
+/// halves, a syrup in ml, a tube "Apply") and how the quantity is worked out.
+/// A <see cref="Vaccine"/> is given once: its line prints without frequency,
+/// days or quantity. Null on lines written before it existed.
+/// </summary>
+/// <remarks>Numbered explicitly and only ever appended to - the numbers are stored.</remarks>
+public enum RxForm
+{
+    Tablet = 1,
+    Capsule = 2,
+    Syrup = 3,
+    Drops = 4,
+    /// <summary>Ointment, cream, gel, lotion - applied, not swallowed.</summary>
+    Ointment = 5,
+    Sachet = 6,
+    Injection = 7,
+    Vaccine = 8,
+    Inhaler = 9,
+    Other = 10
+}
+
 /// <summary>Why a count on the shelf did not match the count in the system.</summary>
 public enum AdjustmentReason
 {

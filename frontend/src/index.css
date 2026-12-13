@@ -1273,37 +1273,35 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .tile:hover { border-color: var(--c-line-strong); box-shadow: var(--shadow-2); }
 .tile.selected-row { border-color: var(--c-accent); box-shadow: var(--ring); }
 
-.tile-head { display: flex; align-items: flex-start; gap: 8px; }
-.tile-head > div { flex: 1; min-width: 0; }
-.tile-head > .badge { flex: none; white-space: nowrap; }
-.tile-head strong { font-size: var(--fs-base); font-weight: 600; letter-spacing: -0.01em; }
-/* The tile's buttons in two even rows - columns = half the buttons, set by the
-   screen as --cols - so a tile is always the same short height and every row runs
-   edge to edge. Labels that do not fit are cut with an ellipsis; the full label is
-   the button's accessible name. */
+/* Name | token on the first line; age · time · doctor end to end under both. The fee
+   badge sits at the right end of the status line below. */
+.tile-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+.tile-meta > .badge { margin-left: auto; flex: none; white-space: nowrap; }
+.tile-head .tile-name { font-size: var(--fs-base); font-weight: 600; letter-spacing: -0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-head .tile-sub { grid-column: 1 / -1; }
+/* The tile's buttons flow at their own width and wrap onto another row when they
+   run out of room, each row stretched edge to edge. Every label is shown in full -
+   squeezing them into two fixed rows cut "Back to waiting" to "Back to ..." and
+   "Receipt" to "Rec...". Each button's tooltip says what it does. */
 .tile .row-actions {
   margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
-/* Print + WhatsApp mark share one cell: the print button takes the room, the mark a square. */
-.tile .row-actions > .with-wa { display: flex; gap: 2px; min-width: 0; }
-.tile .row-actions > .with-wa > button { flex: 1; }
+.tile .row-actions > button { flex: 1 1 auto; }
+/* Print + WhatsApp mark stay together: the print button takes the room, the mark a square. */
+.tile .row-actions > .with-wa { display: flex; gap: 2px; flex: 1 1 auto; }
+.tile .row-actions > .with-wa > button { flex: 1 1 auto; }
 .tile .row-actions > .with-wa > .whatsapp-send { display: flex; flex: none; }
 .tile .row-actions button {
-  width: 100%;
-  min-width: 0;
   height: 24px;
   line-height: 22px;
   display: block;
   text-align: center;
-  padding: 0 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0 8px;
   white-space: nowrap;
 }
-.tile-head .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The WhatsApp mark alone, in the "sent / ok" colour; its name is the tooltip. */
 .tile .row-actions button.wa-icon { width: 26px; padding: 0; color: var(--c-ok); background: var(--c-ok-weak); }
 .tile .row-actions button.wa-icon svg { width: 15px; height: 15px; vertical-align: -3px; }
@@ -2344,7 +2342,9 @@ tr.clickable:hover td { background: var(--c-surface-2); }
   gap: 12px 12px; align-items: end; margin-bottom: 12px;
 }
 .rx-grid .rx-medicine { grid-column: 1 / -1; }
-.rx-grid .rx-instructions { grid-column: 1 / -2; }
+/* Row 2: type, morning, noon, night, days, qty, add. Row 3: dose, instructions, clear. */
+.rx-grid .rx-instructions { grid-column: 2 / -2; }
+.rx-grid .rx-once { grid-column: span 4; align-self: center; margin: 0; }
 .rx-grid .rx-add { display: flex; align-items: end; }
 .rx-grid .rx-add button { min-width: 84px; }
 .rx-grid .patient-picker { position: relative; }
@@ -2352,6 +2352,7 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 @media (max-width: 760px) {
   .rx-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rx-grid .rx-instructions { grid-column: 1 / -1; }
+  .rx-grid .rx-once { grid-column: span 2; }
 }
 .rx-table td { vertical-align: top; }
 .rx-table .freq { font-family: var(--font-num); font-size: var(--fs-sm); letter-spacing: 0.04em; }

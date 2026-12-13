@@ -189,6 +189,12 @@ public class PharmacyController(
     public async Task<ActionResult<List<CounterVisit>>> CounterVisits([FromQuery] DateTime? date)
         => Ok(await pharmacy.GetCounterVisitsAsync(date ?? DateTime.Today));
 
+    /// <summary>Medicine bills raised against the day's OPD visits, for the queue's
+    /// "Med bill" reprint on a completed token.</summary>
+    [HttpGet("visit-bills")]
+    public async Task<ActionResult<List<VisitPharmacyBill>>> VisitBills([FromQuery] DateTime? date)
+        => Ok(await pharmacy.GetVisitBillsAsync(date ?? DateTime.Today));
+
     /// <summary>Works out which batches (nearest expiry first) fill a
     /// requested quantity, so the counter can show what will actually be
     /// taken off the shelf before the line is added to the bill.</summary>

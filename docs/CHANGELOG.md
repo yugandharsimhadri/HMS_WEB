@@ -12,6 +12,63 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### OPD: prescription types with defaults by age, Edit, vaccine print, Med bill, live search, alternate phone
+
+**DATABASE CHANGE** — migration `RxFormAndAlternatePhone`: two nullable columns
+(`PrescriptionItems.Form` int, `Patients.AlternatePhone` text). Old rows are untouched.
+
+What users see (a clinic's seven requests, Dec 2026):
+
+- **Prescription row (consultation):** the free-text Dose box is replaced by a **Type** list —
+  Tablet, Capsule, Syrup / oral drops (ml), Drops, Tube / cream, Sachet, Injection, Vaccine,
+  Inhaler, Other. The type comes from the medicine (its name — *Syp…*, *…cream*, vaccine names —
+  then its dispensing unit), else the age (syrup under 12, tablet otherwise). **Morning / Noon /
+  Night offer what the type needs** (tablet ¼…2, syrup 0.3…15 ml, drops / puffs by count, tube
+  Apply) and are **filled in by age**: syrup 1 / 2 / 2.5 / 5 / 7.5 / 10 ml (under 6 m / 1 y / 3 / 6 /
+  12 / older), tablet ½ under 12 else 1, morning and night. Days start at 3 (then the last line's),
+  with a 1–30 list; **Qty is worked out** (tablets for the course; syrup bottles from the pack's
+  ml when known, else 1; one tube / inhaler / drops; 1 vaccine) and stays editable. **Dose** is
+  filled in from the boxes (`1 tab`, `5 ml`, `Apply`), editable. Instructions offer the usual
+  phrases. Most lines: pick a medicine, press Add.
+- **Edit** beside every prescription line puts it back in the row; **Update** writes it in place.
+- **Vaccine lines print without Frequency, Days and Qty**; a slip of vaccines only has just
+  Medicine and Dose columns.
+- **OPD queue, completed tokens:** **Edit Rx** (opens the consultation; the token stays
+  Completed) and **Med bill** (reprints the latest pharmacy bill raised against the token, with
+  WhatsApp beside it) — the same small buttons as the others.
+- **OPD tiles:** buttons no longer squeezed into two fixed rows (which cut "Back to waiting" to
+  "Back to …" and "Receipt" to "Rec…"): each shows its full label and they wrap onto another row
+  as needed. Every tile button has a tooltip saying what it does. The patient's name comes first
+  with the token on the right; age · time · doctor runs end to end beneath; the fee badge sits at
+  the right of the status line. **Back to waiting** moved off the tile into the
+  consultation, beside Close (refused while there are unsaved changes).
+- **Fix:** a consultation that already had medicines counted as "changed" the moment it opened (the
+  baseline was taken before the saved prescription loaded), so Close asked "leave and lose them?"
+  with nothing typed. The baseline is now taken after the whole load.
+- **Search as you type** in Book visit (250 ms) and on Patients (300 ms). Enter still works; in
+  Book visit only Enter / + New patient opens the new-patient form.
+- **Alternate phone** on the patient form and the quick new-patient form; shown as *Alt* in the
+  register and on Reminders. It is not searched (the main phone stays the key).
+
+Rules:
+
+- Saved notation: the same amount at every time → Dose `5 ml`, Frequency `1-0-1` (which
+  times); different amounts → Dose `ml`, Frequency `2.5-0-5` (the amounts). A vaccine: Dose
+  `1 dose`, no frequency, days 0. Edit reads this back (`readSlots`); an older line written
+  `BD` / `SOS` opens with defaults and says so.
+- `PrescriptionDocument.GivenOnce(item)` = `Form == Vaccine`; lines with no Form print as before.
+
+Endpoints: `GET /api/pharmacy/visit-bills?date=` (completed bills against the day's visits:
+visitId, saleId, billNo, netAmount). Changed: `POST /api/visits/{id}/consultation` lines take
+`form`; `POST /api/patients` takes `alternatePhone`; reminder rows carry `patientAlternatePhone`.
+
+Files: `frontend/src/clinical/rxForms.ts` (types, options, defaults, quantity, notation),
+`pages/ConsultationPage.tsx`, `pages/OpdQueuePage.tsx`, `opd/BookVisitDialog.tsx`,
+`opd/PatientEditorDialog.tsx`, `pages/PatientsPage.tsx`, `pages/RemindersPage.tsx`;
+`Core/Enums.cs` (`RxForm`), `Printing/PrescriptionDocument.cs`, `Data/PharmacyService.cs`
+(`GetVisitBillsAsync`), `Data/AppointmentsService.cs`. Tests: `OpdPrescriptionAndPatientTests`.
+Load probe: the queue's med-bill lookup added (`dev/loadtest/probe.mjs`).
+
 ### An abnormal result prints its value in the Result column, like every other result
 
 No database change.

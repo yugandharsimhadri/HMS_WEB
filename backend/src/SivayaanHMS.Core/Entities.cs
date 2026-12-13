@@ -46,6 +46,11 @@ public class Patient : BaseEntity
     public string Name { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
 
+    /// <summary>A second number to try for follow-ups and reminders - a
+    /// parent's other phone, a neighbour's. Shown beside the main one; never
+    /// used to find the patient, which stays the main phone's job.</summary>
+    public string? AlternatePhone { get; set; }
+
     /// <summary>The phone's digits only - spaces, dashes and the + gone - <b>written backwards</b>,
     /// kept by the database (a generated column). Backwards because a search by number matches
     /// the end of the number ("ends with 9876543210", whatever the +91 or 0 in front), and the
@@ -368,6 +373,10 @@ public class PrescriptionItem : BaseEntity
     public int Days { get; set; }
     public int Quantity { get; set; }
     public string? Instructions { get; set; }
+
+    /// <summary>Tablet, syrup, vaccine... as picked on the consultation screen.
+    /// Null on lines written before it was recorded.</summary>
+    public RxForm? Form { get; set; }
 }
 
 /// <summary>One test requested during a consultation — the diagnostics

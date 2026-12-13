@@ -259,6 +259,8 @@ export interface Patient {
   patientNo: string;
   name: string;
   phone: string;
+  /** A second number for follow-ups and reminders; never searched. */
+  alternatePhone: string | null;
   gender: Gender;
   /** Whole years. */
   age: number;
@@ -605,6 +607,12 @@ export interface Sale {
   netAmount: number;
 }
 
+/** Exactly Core's RxForm: what a prescribed medicine is, as picked on the
+ * consultation screen. A Vaccine line prints without frequency, days or qty. */
+export type RxForm =
+  | 'Tablet' | 'Capsule' | 'Syrup' | 'Drops' | 'Ointment'
+  | 'Sachet' | 'Injection' | 'Vaccine' | 'Inhaler' | 'Other';
+
 export interface PrescriptionItem {
   id: string;
   productId: string | null;
@@ -614,6 +622,16 @@ export interface PrescriptionItem {
   days: number;
   quantity: number;
   instructions: string | null;
+  /** Null on lines written before the form was recorded. */
+  form: RxForm | null;
+}
+
+/** GET /api/pharmacy/visit-bills - a medicine bill raised against one of the day's visits. */
+export interface VisitPharmacyBill {
+  visitId: string;
+  saleId: string;
+  billNo: string;
+  netAmount: number;
 }
 
 export interface VisitDiagnosticRequest {
@@ -758,6 +776,8 @@ export interface ReminderItem {
   patientId: string;
   patientName: string;
   patientPhone: string | null;
+  /** The patient's second number, when they gave one. */
+  patientAlternatePhone: string | null;
   dueOn: string;
   description: string;
   isReminded: boolean;
@@ -1881,6 +1901,7 @@ export interface HistoryRxLine {
   days: number;
   quantity: number;
   instructions: string | null;
+  form: RxForm | null;
 }
 
 export interface HistoryLabReport {

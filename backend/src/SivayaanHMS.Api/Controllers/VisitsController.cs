@@ -24,7 +24,7 @@ public record PackageCoverResult(Guid BillId, string BillNo, string PackageName,
 
 public record PrescriptionLineRequest(
     Guid? ProductId, string MedicineName, string? Dosage, string? Frequency,
-    int Days, int Quantity, string? Instructions);
+    int Days, int Quantity, string? Instructions, RxForm? Form = null);
 
 public record DiagnosticRequestLine(Guid? TestId, string TestName);
 
@@ -186,6 +186,7 @@ public class VisitsController(OpdService opd) : ControllerBase
                 Days = l.Days,
                 Quantity = l.Quantity,
                 Instructions = Trim(l.Instructions),
+                Form = l.Form,
             })
             .ToList();
 

@@ -693,7 +693,8 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
                 Frequency = item.Frequency,
                 Days = item.Days,
                 Quantity = item.Quantity,
-                Instructions = item.Instructions
+                Instructions = item.Instructions,
+                Form = item.Form
             });
         }
 

@@ -19,7 +19,7 @@ namespace SivayaanHMS.Api.Controllers;
 public record SavePatientRequest(
     Guid? Id, string Name, string? Phone, int Age, DateTime? DateOfBirth,
     string? BloodGroup, string? GuardianName, Gender Gender,
-    string? Address, string? Allergies, int AgeMonths = 0);
+    string? Address, string? Allergies, int AgeMonths = 0, string? AlternatePhone = null);
 
 /// <summary>
 /// OPD patient register: search, the visit history behind each patient, and
@@ -79,6 +79,7 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
 
         patient.Name = request.Name.Trim();
         patient.Phone = request.Phone?.Trim() ?? "";
+        patient.AlternatePhone = NullIfBlank(request.AlternatePhone);
         patient.Age = age;
         patient.AgeMonths = months;
         patient.DateOfBirth = request.DateOfBirth;

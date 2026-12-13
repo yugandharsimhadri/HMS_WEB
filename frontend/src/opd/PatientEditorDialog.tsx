@@ -20,6 +20,7 @@ const BLOOD_GROUPS = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');
   const [phone, setPhone] = useState(existing?.phone ?? '');
+  const [alternatePhone, setAlternatePhone] = useState(existing?.alternatePhone ?? '');
   const [typedAge, setTypedAge] = useState(existing && (existing.age > 0 || existing.ageMonths > 0) ? String(existing.age) : '');
   const [typedMonths, setTypedMonths] = useState(existing && existing.ageMonths > 0 ? String(existing.ageMonths) : '');
   const [dateOfBirth, setDateOfBirth] = useState(existing?.dateOfBirth?.slice(0, 10) ?? '');
@@ -60,6 +61,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
   const clear = () => {
     setName(existing?.name ?? '');
     setPhone(existing?.phone ?? '');
+    setAlternatePhone(existing?.alternatePhone ?? '');
     setTypedAge(existing && (existing.age > 0 || existing.ageMonths > 0) ? String(existing.age) : '');
     setTypedMonths(existing && existing.ageMonths > 0 ? String(existing.ageMonths) : '');
     setDateOfBirth(existing?.dateOfBirth?.slice(0, 10) ?? '');
@@ -88,6 +90,7 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
         id: existing?.id,
         name: name.trim(),
         phone: phone.trim(),
+        alternatePhone: alternatePhone.trim() || null,
         age: years,
         ageMonths: parts.months,
         dateOfBirth: dateOfBirth || null,
@@ -136,7 +139,11 @@ export function PatientEditorDialog({ existing, onClose, onSaved }: Props) {
 
           <div className="settings-row">
             <label>Name<input value={name} onChange={(e) => setName(e.target.value)} required autoFocus /></label>
-            <label>Phone<input value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+            <label>Phone<input inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
+            <label>
+              Alternate phone
+              <input inputMode="tel" placeholder="optional · follow-ups, reminders" value={alternatePhone} onChange={(e) => setAlternatePhone(e.target.value)} />
+            </label>
             <label>
               Gender
               <select value={gender} onChange={(e) => setGender(e.target.value as Gender)}>
