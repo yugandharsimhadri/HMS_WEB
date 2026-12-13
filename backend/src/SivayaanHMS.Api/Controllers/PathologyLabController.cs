@@ -26,6 +26,10 @@ public record SaveLabOrderRequest(
 
 public record SetLabOrderStatusRequest(LabOrderStatus Status);
 
+/// <summary>Why the lab could not report this test. Required — a cancellation
+/// without a reason is what the audit log exists to prevent.</summary>
+public record CancelLabTestRequest(string? Reason);
+
 /// <summary>One analyte's entered value. A blank value is skipped rather
 /// than stored — a half-run panel is normal.</summary>
 public record LabResultRequest(
@@ -410,6 +414,25 @@ public class PathologyLabController(
     {
         await lab.UpdateOrderStatusAsync(id, request.Status);
         return NoContent();
+    }
+
+    /// <summary>
+    /// Marks one ordered test as not reported, with a reason, and takes its
+    /// charge off the order. The line stays on the order: the report prints it
+    /// under "Not reported" so a patient holding the receipt can account for
+    /// every test they paid for. Returns the amount that came off.
+    /// </summary>
+    [HttpPost("orders/{id:guid}/reports/{orderReportId:guid}/cancel")]
+    public async Task<ActionResult<decimal>> CancelTest(Guid id, Guid orderReportId, CancelLabTestRequest request)
+    {
+        try
+        {
+            return Ok(await lab.CancelOrderReportAsync(orderReportId, request.Reason, User.Identity?.Name));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     // ── Results ────────────────────────────────────────────────────────────

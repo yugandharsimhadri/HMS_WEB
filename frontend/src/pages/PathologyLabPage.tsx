@@ -22,6 +22,7 @@ import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { ReasonDialog } from '../shell/ReasonDialog';
 import { BillSavedDialog } from '../shell/BillSavedDialog';
 import { paidByLabel, type SavedBill } from '../shell/savedBill';
 
@@ -73,6 +74,8 @@ export function PathologyLabPage() {
   // ── Orders ─────────────────────────────────────────────────────────────
   const [orders, setOrders] = useState<LabOrder[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  /** The ordered test the counter is about to cancel, or null. */
+  const [cancelling, setCancelling] = useState<{ id: string; name: string } | null>(null);
 
   // ── New order builder ──────────────────────────────────────────────────
   const [lines, setLines] = useState<OrderLine[]>([]);
@@ -395,6 +398,16 @@ export function PathologyLabPage() {
     });
   };
 
+  // The line stays on the order and prints under "Not reported"; its charge
+  // comes off, and the server writes the audit entry.
+  const cancelTest = async (reason: string) => {
+    if (!selectedOrder || !cancelling) return;
+    const { id, name } = cancelling;
+    const off = await api.post<number>(`/api/lab/orders/${selectedOrder.id}/reports/${id}/cancel`, { reason });
+    setCancelling(null);
+    await run(async () => `${name} cancelled — ${money(off)} came off the order.`);
+  };
+
   const printReport = async () => {
     if (!selectedOrder) return;
     setError(null);
@@ -421,13 +434,15 @@ export function PathologyLabPage() {
   // Rows grouped by report, so the panel reads as panels rather than one
   // undifferentiated column of analytes.
   const groupedRows = useMemo(() => {
-    const groups = new Map<string, ResultRow[]>();
+    // Keyed on the ordered line, not its name: a line can be cancelled, and
+    // two lines could carry the same name.
+    const groups = new Map<string, { reportName: string; rows: ResultRow[] }>();
     for (const row of resultRows) {
-      const list = groups.get(row.reportName) ?? [];
-      list.push(row);
-      groups.set(row.reportName, list);
+      const group = groups.get(row.orderReportId) ?? { reportName: row.reportName, rows: [] };
+      group.rows.push(row);
+      groups.set(row.orderReportId, group);
     }
-    return [...groups.entries()];
+    return [...groups.entries()].map(([orderReportId, group]) => ({ orderReportId, ...group }));
   }, [resultRows]);
 
   // Registered after the actions they call, so no binding refers to a
@@ -654,9 +669,37 @@ export function PathologyLabPage() {
             <p className="hint">The report prints once the order is verified.</p>
           )}
 
-          {groupedRows.map(([reportName, rows]) => (
-            <div key={reportName} className="sub-card">
-              <h3 className="sub-heading">{reportName}</h3>
+          {groupedRows.map(({ orderReportId, reportName, rows }) => {
+            const line = selectedOrder.reports.find((r) => r.id === orderReportId);
+            const cancelled = Boolean(line?.cancelledOn);
+            const entered = rows.some((r) => r.value.trim() !== '');
+            return (
+            <div key={orderReportId} className="sub-card">
+              <div className="sub-head">
+                <h3 className="sub-heading">{reportName}</h3>
+                {cancelled
+                  ? <span className="badge">Not reported</span>
+                  : !canPrint && (
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={entered}
+                        title={entered
+                          ? 'Clear the results entered against this test before cancelling it.'
+                          : 'The test was not reported — a bad sample, a failed run. Its charge comes off the order.'}
+                        onClick={() => setCancelling({ id: orderReportId, name: reportName })}
+                      >
+                        Cancel test
+                      </button>
+                    )}
+              </div>
+              {cancelled && (
+                <p className="hint">
+                  Cancelled{line?.cancelReason ? `: ${line.cancelReason}` : ''}
+                  {line?.cancelledBy ? ` — ${line.cancelledBy}` : ''}. Its charge came off the order, and it
+                  prints under "Not reported".
+                </p>
+              )}
               <table>
                 <thead>
                   <tr><th>Analyte</th><th>Result</th><th>Units</th><th>Reference range</th><th>Flag</th></tr>
@@ -670,6 +713,7 @@ export function PathologyLabPage() {
                           value={row.value}
                           type={row.resultType === 'Numeric' ? 'number' : 'text'}
                           step="any"
+                          disabled={cancelled}
                           onChange={(e) =>
                             setResultRows((current) =>
                               current.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)))
@@ -692,7 +736,8 @@ export function PathologyLabPage() {
                 </tbody>
               </table>
             </div>
-          ))}
+            );
+          })}
 
           {groupedRows.length === 0 && <p className="hint">This order has no analytes to enter.</p>}
         </section>
@@ -722,6 +767,17 @@ export function PathologyLabPage() {
             setTimeout(() => document.querySelector<HTMLInputElement>('.page input[placeholder]')?.focus(), 0);
           }}
           onClose={() => setSavedBill(null)}
+        />
+      )}
+
+      {cancelling && (
+        <ReasonDialog
+          title="Cancel this test"
+          question={`${cancelling.name} will not be reported. Its charge comes off the order, and the report lists it under "Not reported" so the patient can account for it.`}
+          confirmLabel="Cancel the test"
+          placeholder="Sample haemolysed, insufficient sample, failed run..."
+          onConfirm={cancelTest}
+          onClose={() => setCancelling(null)}
         />
       )}
     </div>

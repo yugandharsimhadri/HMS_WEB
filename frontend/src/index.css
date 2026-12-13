@@ -1055,6 +1055,11 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .sub-heading { font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); margin: 16px 0 8px; }
 .sub-heading:first-of-type { margin-top: 0; }
 
+/* A sub-card heading with its own action beside it - the lab's per-test
+   Cancel, which has to sit with the panel it cancels. */
+.sub-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sub-head .sub-heading { margin: 0; }
+
 .tabs {
   display: flex;
   gap: 2px;

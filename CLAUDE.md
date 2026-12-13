@@ -125,7 +125,7 @@ AuditLog.Cancelled(db, clock.Now, by, "Dentist", "Case cancelled", id, reference
 ```
 `by` = `User.Identity?.Name`, passed from the controller. Covered today: appointments, OPD tokens,
 IP admissions, IP bills, dental cases, dental procedures taken off, dental lab tests, dental lab
-work, skipped vaccine reminders. Viewed in Reports → Cancellations (`AuditService.GetAsync`).
+work, skipped vaccine reminders, **lab tests the lab could not report**. Viewed in Reports → Cancellations (`AuditService.GetAsync`).
 It applies to anything irreversible, not only money: a skipped dose logs amount `0`. Log the
 amount that actually
 came off — when child items are cancelled first (e.g. a case's lab tests), log them separately and

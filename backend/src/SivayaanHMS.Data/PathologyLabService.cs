@@ -606,6 +606,58 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         return entity;
     }
 
+    // ── Cancelling a test ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// Marks one ordered test as not reported — a haemolysed or insufficient
+    /// sample, a failed run — with a reason, and takes its charge off the
+    /// order. The line is kept, not deleted: the receipt already lists the
+    /// test, so the printed report has to account for it rather than quietly
+    /// drop it. Writes the cancellation <see cref="AuditEntry"/> in the same
+    /// save, and returns the amount that actually came off.
+    /// </summary>
+    public async Task<decimal> CancelOrderReportAsync(Guid orderReportId, string? reason, string? by)
+    {
+        var why = AuditLog.RequireReason(reason, "this test is not being reported");
+
+        await using var db = await factory.CreateDbContextAsync();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var line = await db.LabOrderReports.Include(r => r.Order).Include(r => r.Results)
+            .FirstOrDefaultAsync(r => r.Id == orderReportId)
+            ?? throw new InvalidOperationException("That test is no longer on this order.");
+        var order = line.Order;
+
+        if (line.IsCancelled)
+            throw new InvalidOperationException($"{line.ReportName} is already cancelled on this order.");
+        if (order.DentalCaseId is not null)
+            throw new InvalidOperationException("This order was placed from the Dentist screen and is billed on the dental case. The dentist changes or cancels it there.");
+        if (order.Status is LabOrderStatus.Verified or LabOrderStatus.Completed)
+            throw new InvalidOperationException($"This order is {order.Status} and its report has been released, so a test can no longer be cancelled on it.");
+        if (line.Results.Any(r => !r.IsDeleted && !string.IsNullOrWhiteSpace(r.ResultValue)))
+            throw new InvalidOperationException($"Results have already been entered for {line.ReportName}. Clear them before cancelling the test.");
+
+        var now = clock.Now;
+        line.CancelledOn = now;
+        line.CancelledBy = by;
+        line.CancelReason = why;
+
+        // The charge comes off the same way a dentist's cancelled tests come off
+        // the case: a test the lab did not run is not billed for. Discount and
+        // concession are left as they were sold.
+        var wasPayable = order.FinalAmount;
+        order.TotalAmount = Math.Max(0, order.TotalAmount - line.Amount);
+        order.FinalAmount = Math.Max(0, order.TotalAmount - order.Discount - order.Concession);
+        var cameOff = wasPayable - order.FinalAmount;
+
+        AuditLog.Cancelled(db, now, by, "Pathology Lab", "Lab test cancelled", line.Id,
+            $"{order.OrderNo} · {line.ReportName}", order.PatientId, order.PatientName, cameOff, why);
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        return cameOff;
+    }
+
     /// <summary>
     /// Verifies every result on an order and moves it to
     /// <see cref="LabOrderStatus.Verified"/> — a report does not print
@@ -622,6 +674,15 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         var results = order.Reports.SelectMany(r => r.Results).ToList();
         if (results.Count == 0)
             throw new InvalidOperationException("Enter at least one result before verifying this order.");
+
+        // Nothing may be left unaccounted for on a released report: every test the
+        // patient was billed for either has results or says why it was not reported.
+        var silent = order.Reports
+            .Where(r => !r.IsCancelled && !r.Results.Any(x => !x.IsDeleted && !string.IsNullOrWhiteSpace(x.ResultValue)))
+            .Select(r => r.ReportName).Order().ToList();
+        if (silent.Count > 0)
+            throw new InvalidOperationException(
+                $"Enter results for {string.Join(", ", silent)}, or cancel {(silent.Count == 1 ? "it" : "them")} with a reason, before verifying this order.");
 
         var now = clock.Now;
         foreach (var result in results)

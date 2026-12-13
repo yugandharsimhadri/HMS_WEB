@@ -29,14 +29,13 @@ The three lab masters — **analyte, report (panel) and package** — live on
 their own destination, `PathologyLabMasterViewModel`, which is part of the
 **Masters** module.
 
-`PathologyLabSeeder` seeds analytes and reports, so a fresh tenant can order
-and enter results immediately. It does **not** seed reference ranges, and
-packages are not seeded either — so a freshly registered clinic gets results
-with no range and no flag against them until Masters ships the analyte
-editor. That is a sharper gap than it first looks: the Low/High flag is the
-most clinically useful thing this module computes, and it is inert until
-somebody configures ranges. The read endpoints are here; the editors are
-Masters' job.
+`PathologyLabSeeder` seeds analytes, their reference ranges and reports, so a
+fresh tenant can order, enter results and get Low/High flags immediately —
+164 analytes, 182 ranges and 88 reports today. Ranges are seeded per analyte
+and may be banded by sex (ESR, haemoglobin, the apolipoproteins) or expressed
+as a bound rather than an interval (`< 200`, `> 40`), which is what the report
+prints. **Packages are still not seeded** — a clinic builds its own in
+Masters. The read endpoints are here; the editors are Masters' job.
 
 The seeded analytes and reports are still enough to make the whole
 order → result → verify → print cycle usable out of the box, which is why
@@ -210,3 +209,20 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   (`DentalCaseId`) are read-only at the lab counter, are paid on the dental bill, and are excluded
   from Collections takings and dashboard activity. Receipt reads "CHARGED TO DENTAL CASE".
 - `GET /api/lab/orders/requested`.
+
+- **Cancelling a test the lab could not report** — no desktop equivalent; the WPF app had no way
+  to do this either, which is how the gap survived the port. Found by replaying a real 28-page
+  reference-lab report: 8 of its 30 tests were "Cancelled in Lab", and we had nowhere to put that,
+  so those tests simply vanished from our printed report while staying on the receipt.
+  - **Cancel test** per panel on the result-entry screen, while the order is not yet verified.
+    Reason required (`ReasonDialog`), audited as `Pathology Lab / Lab test cancelled`.
+  - The ordered line is kept, never soft-deleted: it prints in a **NOT REPORTED** block with the
+    reason, so a patient holding the receipt can account for every test they paid for.
+  - The charge comes off (`TotalAmount` less the line, `FinalAmount` recomputed); discount and
+    concession stay as sold. The audit entry logs what actually came off.
+  - Refused once results are entered (clear them first), once the order is Verified or Completed,
+    and on a dentist's order — that one is still cancelled on the dental case.
+  - An order no longer verifies while a test is neither reported nor cancelled. This is stricter
+    than the desktop, deliberately: a released report that silently omits a billed test is the
+    bug this whole section exists to close.
+  - `POST /api/lab/orders/{id}/reports/{orderReportId}/cancel`.

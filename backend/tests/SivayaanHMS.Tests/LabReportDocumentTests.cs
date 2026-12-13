@@ -107,6 +107,63 @@ public sealed class LabReportDocumentTests
     }
 
     [Fact]
+    public void A_test_that_was_not_reported_is_listed_with_its_reason_rather_than_dropped()
+    {
+        var (data, _) = Sample();
+        // The LFT's only abnormal analyte is cleared out, so the panel has nothing
+        // to print at all - the lab could not run it.
+        var lft = data.Order.Reports.First(r => r.ReportName == "Liver Function Test (LFT)");
+        foreach (var result in lft.Results) result.ResultValue = "";
+        lft.CancelledOn = Printed.AddHours(-1);
+        lft.CancelledBy = "Lakshmi (Lab)";
+        lft.CancelReason = "Sample haemolysed, could not be run";
+
+        // It is gone from the result sections ...
+        Assert.DoesNotContain(LabReportDocument.Sections(data), s => s.Title.StartsWith("Liver Function Test"));
+
+        // ... and accounted for here instead, which is the whole point: the
+        // receipt lists it, so the report may not simply be silent about it.
+        var omitted = LabReportDocument.NotReported(data);
+        var line = Assert.Single(omitted);
+        Assert.Equal("Liver Function Test (LFT)", line.Test);
+        Assert.Equal("Biochemistry", line.Category);
+        Assert.Equal("Sample haemolysed, could not be run", line.Reason);
+    }
+
+    [Fact]
+    public void A_test_left_silent_without_a_cancellation_is_still_accounted_for()
+    {
+        var (data, _) = Sample();
+        var cbc = data.Order.Reports.First(r => r.ReportName == "Complete Blood Picture (CBC)");
+        foreach (var result in cbc.Results) result.ResultValue = "";
+
+        var line = Assert.Single(LabReportDocument.NotReported(data));
+        Assert.Equal("Complete Blood Picture (CBC)", line.Test);
+        Assert.Equal("Not reported", line.Reason);
+    }
+
+    [Fact]
+    public void An_order_with_everything_reported_lists_nothing_as_not_reported()
+    {
+        var (data, _) = Sample();
+        Assert.Empty(LabReportDocument.NotReported(data));
+    }
+
+    [Fact]
+    public void The_report_renders_with_a_cancelled_test_on_it()
+    {
+        var (data, clinic) = Sample();
+        var lft = data.Order.Reports.First(r => r.ReportName == "Liver Function Test (LFT)");
+        foreach (var result in lft.Results) result.ResultValue = "";
+        lft.CancelledOn = Printed.AddHours(-1);
+        lft.CancelReason = "Sample haemolysed, could not be run";
+
+        var pdf = LabReportDocument.Generate(data, clinic, new DocumentTheme(), Printed);
+        Assert.Equal("%PDF"u8.ToArray(), pdf.Take(4).ToArray());
+        Assert.True(pdf.Length > 2000, $"PDF suspiciously small: {pdf.Length} bytes.");
+    }
+
+    [Fact]
     public void The_report_and_the_receipt_render()
     {
         var (data, clinic) = Sample();

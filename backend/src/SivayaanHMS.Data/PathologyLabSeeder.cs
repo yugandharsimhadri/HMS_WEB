@@ -70,6 +70,14 @@ public static class PathologyLabSeeder
         Num("MCH", "Hematology", "pg", 1, All(27, 32)),
         Num("MCHC", "Hematology", "g/dL", 1, All(31.5m, 34.5m)),
         Num("RDW-CV", "Hematology", "%", 1, All(11.6m, 14.0m)),
+        Num("RDW-SD", "Hematology", "fL", 1, All(39, 46)),
+        // MCV / RBC. Below 13 points to iron deficiency, above 13 to thalassaemia
+        // trait - an index, so the "range" is the cut-off, not a normal band.
+        Num("Mentzer Index", "Hematology", "", 1, Below(13)),
+        Num("Absolute Neutrophil Count", "Hematology", "/cumm", 0, All(2000, 7000)),
+        Num("Absolute Lymphocyte Count", "Hematology", "/cumm", 0, All(1000, 3000)),
+        Num("Absolute Monocyte Count", "Hematology", "/cumm", 0, All(200, 1000)),
+        Num("Absolute Basophil Count", "Hematology", "/cumm", 0, All(20, 100)),
         Num("Platelet Count", "Hematology", "/cumm", 0, All(150000, 410000)),
         Num("MPV", "Hematology", "fL", 1, All(7.5m, 11.5m)),
         Num("Absolute Eosinophil Count", "Hematology", "/cumm", 0, All(40, 440)),
@@ -136,6 +144,12 @@ public static class PathologyLabSeeder
         Num("Non-HDL Cholesterol", "Biochemistry", "mg/dL", 0, Below(130)),
         Num("Total Cholesterol/HDL Ratio", "Biochemistry", "", 1, Below(5.0m)),
         Num("LDL/HDL Ratio", "Biochemistry", "", 1, Below(3.5m)),
+        Num("Triglyceride/HDL Ratio", "Biochemistry", "", 2, Below(3.12m)),
+        Num("HDL/LDL Ratio", "Biochemistry", "", 2, Above(0.40m)),
+        Num("Lipoprotein (a) [Lp(a)]", "Biochemistry", "mg/dL", 1, Below(30)),
+        Num("Apolipoprotein A1", "Biochemistry", "mg/dL", 0, Male(107, 177), Female(101, 199)),
+        Num("Apolipoprotein B", "Biochemistry", "mg/dL", 0, Male(66, 133), Female(60, 117)),
+        Num("Apolipoprotein B/A1 Ratio", "Biochemistry", "", 2, Below(0.9m)),
 
         // Biochemistry - cardiac and pancreas
         Num("CPK Total", "Cardiac", "U/L", 0, Male(39, 308), Female(26, 192)),
@@ -173,6 +187,11 @@ public static class PathologyLabSeeder
 
         // Serology and immunology
         Num("CRP (Quantitative)", "Serology", "mg/L", 1, Below(6)),
+        // A different test from CRP above: same analyte, a far more sensitive
+        // assay, read as cardiovascular risk. Under 1 is low risk, 1-3 average,
+        // over 3 high; 3 is the cut-off worth flagging on.
+        Num("hs-CRP", "Serology", "mg/L", 2, Below(3)),
+        Num("Anti-CCP (ACCP)", "Serology", "U/mL", 1, Below(20)),
         Num("RA Factor", "Serology", "IU/mL", 1, Below(20)),
         Num("ASO Titre", "Serology", "IU/mL", 0, Below(200)),
         Txt("S. Typhi O", "Serology", "titre", "Less than 1:80"),
@@ -242,7 +261,9 @@ public static class PathologyLabSeeder
     private static readonly string[] Cbc =
     [
         "Hemoglobin", "Total Leukocyte Count", "Neutrophils", "Lymphocytes", "Monocytes", "Eosinophils", "Basophils",
-        "RBC Count", "PCV (Hematocrit)", "MCV", "MCH", "MCHC", "RDW-CV", "Platelet Count", "MPV"
+        "RBC Count", "PCV (Hematocrit)", "MCV", "MCH", "MCHC", "RDW-CV", "RDW-SD", "Platelet Count", "MPV",
+        "Absolute Neutrophil Count", "Absolute Lymphocyte Count", "Absolute Monocyte Count",
+        "Absolute Eosinophil Count", "Absolute Basophil Count", "Mentzer Index"
     ];
 
     private static readonly string[] Lft =
@@ -257,7 +278,7 @@ public static class PathologyLabSeeder
     private static readonly string[] Lipids =
     [
         "Total Cholesterol", "Triglycerides", "HDL Cholesterol", "LDL Cholesterol", "VLDL Cholesterol", "Non-HDL Cholesterol",
-        "Total Cholesterol/HDL Ratio", "LDL/HDL Ratio"
+        "Total Cholesterol/HDL Ratio", "LDL/HDL Ratio", "Triglyceride/HDL Ratio", "HDL/LDL Ratio"
     ];
 
     private static readonly string[] Viral = ["HIV I & II Antibodies", "HBsAg", "HCV Antibodies"];
@@ -273,6 +294,9 @@ public static class PathologyLabSeeder
         new("Kidney Function Test (KFT)", "Biochemistry", 600, Kft),
         new("Liver Function Test (LFT)", "Biochemistry", 600, Lft),
         new("Lipid Profile", "Biochemistry", 600, Lipids),
+        new("Lipoprotein (a) [Lp(a)]", "Biochemistry", 1200, ["Lipoprotein (a) [Lp(a)]"]),
+        new("Apolipoprotein Profile", "Biochemistry", 1300,
+            ["Apolipoprotein A1", "Apolipoprotein B", "Apolipoprotein B/A1 Ratio"]),
         new("Thyroid Profile (T3 T4 TSH)", "Thyroid", 500, ["T3", "T4", "TSH"]),
         new("Urine Routine", "Urine", 150,
         [
@@ -334,6 +358,8 @@ public static class PathologyLabSeeder
 
         // Iron and vitamins
         new("Iron Studies", "Biochemistry", 900, ["Serum Iron", "TIBC", "Transferrin Saturation"]),
+        new("Iron Deficiency Profile", "Biochemistry", 1400,
+            ["Serum Iron", "TIBC", "Transferrin Saturation", "Serum Ferritin"]),
         new("Serum Ferritin", "Biochemistry", 600, ["Serum Ferritin"]),
         new("Vitamin B12", "Vitamins", 900, ["Vitamin B12"]),
         new("Vitamin D (25-OH)", "Vitamins", 1500, ["Vitamin D (25-OH)"]),
@@ -354,6 +380,8 @@ public static class PathologyLabSeeder
 
         // Serology and immunology
         new("CRP (Quantitative)", "Serology", 400, ["CRP (Quantitative)"]),
+        new("hs-CRP", "Serology", 700, ["hs-CRP"]),
+        new("Anti-CCP (ACCP)", "Serology", 1400, ["Anti-CCP (ACCP)"]),
         new("RA Factor", "Serology", 400, ["RA Factor"]),
         new("ASO Titre", "Serology", 400, ["ASO Titre"]),
         new("Widal Test", "Serology", 200, ["S. Typhi O", "S. Typhi H", "S. Paratyphi AH", "S. Paratyphi BH"]),

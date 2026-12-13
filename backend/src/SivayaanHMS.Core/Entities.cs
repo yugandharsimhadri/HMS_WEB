@@ -1845,6 +1845,18 @@ public class LabOrderReport : BaseEntity
     /// schema those would need. See CLINICAL_MODULES_DESIGN.md §3.7.</summary>
     public string? Notes { get; set; }
 
+    /// <summary>Set when the lab could not report this test — a haemolysed or
+    /// insufficient sample, a failed run, an instrument down. The line is NOT
+    /// deleted: it stays on the order so the printed report can say the test
+    /// was not reported and why, which is what a patient holding the receipt
+    /// needs. Its charge comes off the order at the same time.</summary>
+    public DateTime? CancelledOn { get; set; }
+    public string? CancelledBy { get; set; }
+    public string? CancelReason { get; set; }
+
+    /// <summary>Convenience for the printing and API layers; not a column.</summary>
+    public bool IsCancelled => CancelledOn is not null;
+
     public ICollection<LabResult> Results { get; set; } = [];
 }
 

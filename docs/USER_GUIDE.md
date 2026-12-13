@@ -2455,11 +2455,34 @@ Pharmacy.
 
 A saved order moves through **Ordered → Sample Collected → Result
 Entered → Verified → Completed**. **Save results** needs at least one row
-filled in; **Verify** needs at least one result saved first; **Print
+filled in; **Verify** needs every test either filled in or cancelled; **Print
 report** stays greyed out until the order is verified.
 
 > A result outside its own reference range flags itself automatically — H
 > or L beside the value — the moment it is saved, no separate step needed.
+
+## When a test cannot be reported
+
+A haemolysed sample, too little of it, a run that failed — it happens, and the
+patient has already paid for the test. Click **Cancel test** on that panel and
+say why. The button is on each panel's heading until the order is verified.
+
+Three things then happen, and none of them are optional:
+
+- The test's price **comes off the order**, and the screen tells you how much.
+- The report prints it under **NOT REPORTED**, with the reason you gave, so a
+  patient holding the receipt can account for every test on it.
+- The cancellation goes into **Reports → Cancellations** with your name, the
+  time, the reason and the amount.
+
+Clear any results already typed against a test before cancelling it — the
+screen will tell you. Once an order is **verified** its report has gone out, so
+nothing on it can be cancelled any more. Tests a dentist ordered are cancelled
+on the dental case instead, not here.
+
+> An order will not verify while a test is neither filled in nor cancelled —
+> it names the ones still waiting. A report that quietly leaves out a test the
+> patient paid for is the one thing this prevents.
 
 ## Requested by doctors
 

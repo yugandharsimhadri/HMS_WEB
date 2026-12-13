@@ -1314,6 +1314,10 @@ export interface LabOrderReport {
   price: number;
   amount: number;
   notes: string | null;
+  /** Set when the lab could not report this test; its charge came off the order. */
+  cancelledOn?: string | null;
+  cancelledBy?: string | null;
+  cancelReason?: string | null;
   results: LabResult[];
 }
 

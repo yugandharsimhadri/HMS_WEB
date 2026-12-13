@@ -17,6 +17,10 @@ public sealed record LabReportData(
     IReadOnlyDictionary<Guid, string> Categories);
 
 /// <summary>One printed result row.</summary>
+/// <summary>An ordered test with nothing to print: cancelled in the lab, or
+/// left unreported. Shown on the report so every billed test is accounted for.</summary>
+public sealed record LabReportOmission(string Test, string? Category, string Reason);
+
 public sealed record LabReportLine(string Test, string Value, string Units, string Reference, LabResultFlag Flag)
 {
     public bool Abnormal => Flag != LabResultFlag.Normal;
@@ -71,6 +75,27 @@ public static class LabReportDocument
             .Where(s => s.Lines.Count > 0)
             .ToList();
 
+    /// <summary>
+    /// Every ordered test that produced no printable result, with why. A test
+    /// the patient was billed for and the lab could not report has to appear
+    /// somewhere on the report: the receipt lists it, so silence here reads as
+    /// a missing page. Cancelled tests carry the reason the lab gave; anything
+    /// else is reported as simply not reported, which only a report verified
+    /// before the guard in PathologyLabService existed can now produce.
+    /// </summary>
+    public static IReadOnlyList<LabReportOmission> NotReported(LabReportData data) =>
+        data.Order.Reports
+            .Where(r => !r.IsDeleted)
+            .Where(r => !r.Results.Any(x => !x.IsDeleted && !string.IsNullOrWhiteSpace(x.ResultValue)))
+            .OrderBy(r => r.CreatedAt).ThenBy(r => r.ReportName)
+            .Select(r => new LabReportOmission(
+                r.ReportName,
+                r.ReportId is { } id && data.Categories.TryGetValue(id, out var category) ? category : null,
+                r.CancelReason is { Length: > 0 } why ? why.Trim()
+                    : r.IsCancelled ? "Cancelled in the lab"
+                    : "Not reported"))
+            .ToList();
+
     /// <summary>Every abnormal result, in the order the report prints them.</summary>
     public static IReadOnlyList<LabReportLine> AbnormalSummary(IReadOnlyList<LabReportSection> sections) =>
         sections.SelectMany(s => s.Lines).Where(l => l.Abnormal).ToList();
@@ -82,6 +107,7 @@ public static class LabReportDocument
         var order = data.Order;
         var sections = Sections(data);
         var abnormal = AbnormalSummary(sections);
+        var notReported = NotReported(data);
         var family = string.IsNullOrWhiteSpace(theme.PrintFontFamily) ? "Segoe UI" : theme.PrintFontFamily!;
         var delta = (float)theme.PrintFontSizeDelta;
         float Size(float s) => Math.Max(5, s + delta);
@@ -248,6 +274,51 @@ public static class LabReportDocument
                             t.Span(notes);
                         });
                 }
+
+                if (notReported.Count > 0)
+                    col.Item().PaddingTop(10).ShowEntire().Table(table =>
+                    {
+                        table.ColumnsDefinition(c =>
+                        {
+                            c.RelativeColumn(3.0f);
+                            c.RelativeColumn(6.1f);
+                        });
+
+                        table.Header(h =>
+                        {
+                            h.Cell().ColumnSpan(2).Background(Band).PaddingVertical(3).PaddingHorizontal(5).Text(t =>
+                            {
+                                t.Span("NOT REPORTED").FontColor(Colors.White).Bold().FontSize(Size(9));
+                                t.Span($"   {notReported.Count} of the {data.Order.Reports.Count(r => !r.IsDeleted)} tests on this order")
+                                    .FontColor(Colors.White).FontSize(Size(7.5f));
+                            });
+                            foreach (var heading in new[] { "Test", "Why it was not reported" })
+                                h.Cell().BorderBottom(0.75f).BorderColor(Band).Background(Panel)
+                                    .PaddingVertical(2.5f).PaddingHorizontal(5).Text(heading).Bold().FontSize(Size(8));
+                        });
+
+                        var omitStripe = false;
+                        foreach (var omission in notReported)
+                        {
+                            var background = omitStripe ? Zebra : "#FFFFFF";
+                            omitStripe = !omitStripe;
+
+                            IContainer Cell() => table.Cell().Background(background).BorderBottom(0.25f).BorderColor("#E0E0E0")
+                                .PaddingVertical(2.5f).PaddingHorizontal(5);
+
+                            Cell().Text(t =>
+                            {
+                                t.Span(omission.Test);
+                                if (omission.Category is { Length: > 0 } category)
+                                    t.Span($"   {category}").FontSize(Size(7)).FontColor(Muted);
+                            });
+                            Cell().Text(omission.Reason).FontColor(Muted);
+                        }
+                    });
+
+                if (notReported.Count > 0)
+                    col.Item().PaddingTop(3).Text("A test listed above was billed for but not reported. Ask the laboratory about a repeat sample or a refund.")
+                        .FontSize(Size(7)).FontColor(Muted);
 
                 col.Item().PaddingTop(10).AlignCenter().Text("-- End of report --").FontSize(Size(7.5f)).FontColor(Muted);
                 col.Item().PaddingTop(2).AlignCenter().Text("H = High   L = Low   A = Abnormal. Results are to be interpreted by a registered medical practitioner.")

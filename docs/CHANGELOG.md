@@ -12,6 +12,70 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A lab test the lab could not report is cancelled with a reason, and the report says so
+
+**DATABASE CHANGE** — migration `LabTestCancellation` adds `CancelledOn`, `CancelledBy` and
+`CancelReason` to `LabOrderReports` (three nullable columns; nothing is rewritten).
+
+Found by running a real 28-page reference-lab report through the module. Eight of its thirty
+tests were "Cancelled in Lab" — a haemolysed sample, a failed run — and we had nowhere to put
+that. The ordered tests with no results were simply left off the printed report, so a patient
+holding the receipt could not account for five of the tests they had paid for.
+
+- **Cancel test** on each panel in the lab's result-entry screen, while the order is not yet
+  verified. `ReasonDialog` as everywhere else: the reason is required, and the server refuses a
+  blank one.
+- The ordered line is **kept, not deleted** — that is the point. It prints in a new
+  **NOT REPORTED** block at the foot of the report, with the reason the lab gave, under the
+  heading "Why it was not reported".
+- **Money rule:** a test the lab did not run is not billed for. Its `Amount` comes off the
+  order's `TotalAmount`, and `FinalAmount` is recomputed as `Total - Discount - Concession`;
+  discount and concession stay as they were sold. The screen reports what came off. This is the
+  same rule the Dentist screen already applies when it cancels a case's pending tests.
+- **Audit:** `AuditLog.Cancelled(..., "Pathology Lab", "Lab test cancelled", ...)` in the same
+  save, logging the amount that actually came off and referencing `LAB00001 · <test>`. Visible in
+  Reports → Cancellations.
+- **Refused** when: the reason is blank; the test already has results (clear them first); the
+  test is already cancelled; the order is Verified or Completed (its report has been released);
+  the order came from the Dentist screen (the dentist cancels it on the case).
+- **New rule on verification:** an order is no longer verified while a test has neither results
+  nor a cancellation — `"Enter results for X, or cancel it with a reason, before verifying this
+  order."` Nothing may be left unaccounted for on a released report. This is a behaviour change:
+  a part-run order that used to verify now names what is missing.
+- New endpoint: `POST api/lab/orders/{id}/reports/{orderReportId}/cancel` → the amount that came
+  off, or `400` with the sentence above.
+- Files: `Core/Entities.cs` (`LabOrderReport`), `Data/PathologyLabService.cs`
+  (`CancelOrderReportAsync`, the verify guard), `Api/Controllers/PathologyLabController.cs`,
+  `Printing/LabReportDocument.cs` (`NotReported`, `LabReportOmission`),
+  `frontend/src/pages/PathologyLabPage.tsx`, `frontend/src/api/types.ts`,
+  `frontend/src/index.css` (`.sub-head`), `tests/LabTestCancellationTests.cs`,
+  `tests/LabReportDocumentTests.cs`.
+
+### Lab catalogue: cardiac-risk ratios, apolipoproteins and the red-cell indices a real report carries
+
+No database change (seed data and `deploy/sql/lab-catalogue.sql` only).
+
+The catalogue was checked line by line against a 28-page report from a national reference lab.
+Almost everything on it was already here; these were the genuine gaps. **164 analytes with
+reference ranges, 88 reports** (was 149 / 82).
+
+- **Hematology:** `RDW-SD` (39-46 fL), `Mentzer Index` (< 13) and the five **absolute**
+  differential counts (neutrophil, lymphocyte, monocyte, eosinophil, basophil). Added to the
+  `Cbc` analyte list, so every CBC-based report carries them.
+- **Lipids / cardiac risk:** `Triglyceride/HDL Ratio` (< 3.12) and `HDL/LDL Ratio` (> 0.40) join
+  the Lipid Profile; `Lipoprotein (a) [Lp(a)]` (< 30), `Apolipoprotein A1`, `Apolipoprotein B`
+  (both sex-banded) and `Apolipoprotein B/A1 Ratio` (< 0.9).
+- **Serology:** `hs-CRP` (< 3 mg/L) and `Anti-CCP (ACCP)` (< 20 U/mL) — distinct from the
+  existing CRP and RA Factor, not replacements.
+- **New reports:** Iron Deficiency Profile (1400), hs-CRP (700), Anti-CCP (ACCP) (1400),
+  Lipoprotein (a) [Lp(a)] (1200), Apolipoprotein Profile (1300).
+- Regenerate the SQL with `$env:SIVAYAANHMS_WRITE_LAB_SQL='1'` then
+  `.\dev\Run-Tests.ps1 -Filter "FullyQualifiedName~LabCatalogue"`; a clinic already live applies
+  `deploy/sql/lab-catalogue.sql`, which is idempotent.
+- Files: `Data/PathologyLabSeeder.cs`, `deploy/sql/lab-catalogue.sql`,
+  `docs/PARITY_PATHOLOGY_LAB.md` (the "does not seed reference ranges" paragraph was stale —
+  ranges have been seeded for some time, and the Low/High flag works).
+
 ### Patient phone printed on the OPD fee receipt and the pharmacy bill
 
 No database change.
