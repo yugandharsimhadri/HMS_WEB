@@ -69,6 +69,24 @@ Files: `frontend/src/clinical/rxForms.ts` (types, options, defaults, quantity, n
 (`GetVisitBillsAsync`), `Data/AppointmentsService.cs`. Tests: `OpdPrescriptionAndPatientTests`.
 Load probe: the queue's med-bill lookup added (`dev/loadtest/probe.mjs`).
 
+### Desktop → online tools: reload a clinic from its desktop file; onboard a paper register
+
+No application change and no migration. Developer tools in `dev/desktop-import/` (README there).
+
+- `build-reload-sql.mjs`: turns a desktop `ShivayaanHMS.db` into one psql script that replaces
+  the clinic's patients, visits, bills, medicines, batches and stock entries online with the
+  desktop's (ids kept, counters never lowered, doctors/users/settings/online-only medicines kept).
+  It refuses and changes nothing if the clinic has data online the file lacks: other numbers,
+  same number for another person/day/amount, other stock, or any other module's rows pointing at
+  them (found from the foreign keys). It verifies every desktop row at the end; `-v dryrun=1` rolls back. `--diagnose` writes a read-only
+  script listing what blocks it; `-v discard=<numbers>` lets named trial entries go (audit-logged as
+  module "Migration"). Desktop ids are kept unless another clinic holds them (then remapped).
+- `build-register-sql.mjs`: an Excel register (date, name, age, phone) becomes patients: one per
+  phone + name, skipping ones the clinic already has, age carried forward to today, numbers from
+  the clinic's counter, and a CSV report of doubtful rows. No visits.
+- First use: Twinkle (desktop data to 12 Dec 2026 and the paper register). Rehearsed on localdev,
+  where stock, sales and fee totals matched the desktop exactly and a repeat run of each was safe.
+
 ### An abnormal result prints its value in the Result column, like every other result
 
 No database change.
