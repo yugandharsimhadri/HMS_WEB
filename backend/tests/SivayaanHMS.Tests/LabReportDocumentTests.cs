@@ -107,6 +107,29 @@ public sealed class LabReportDocumentTests
     }
 
     [Fact]
+    public void The_result_column_carries_the_value_whether_or_not_it_is_abnormal()
+    {
+        var sections = LabReportDocument.Sections(Sample().Data);
+        var lipids = sections.First(s => s.Title == "Lipid Profile");
+
+        var normal = lipids.Lines.First(l => l.Test == "Total Cholesterol");
+        var high = lipids.Lines.First(l => l.Test == "Triglycerides");
+        var low = lipids.Lines.First(l => l.Test == "HDL Cholesterol");
+
+        // The column a clinician reads down is never blank. The flag column
+        // carries the mark alone - it used to carry the value too, leaving
+        // Result empty on exactly the rows that matter.
+        Assert.Equal(("158", ""), LabReportDocument.Columns(normal));
+        Assert.Equal(("256", "H"), LabReportDocument.Columns(high));
+        Assert.Equal(("34", "L"), LabReportDocument.Columns(low));
+        Assert.Equal(("Reactive", "A"),
+            LabReportDocument.Columns(new LabReportLine("HBsAg", "Reactive", "", "Non-reactive", LabResultFlag.Abnormal)));
+
+        Assert.All(sections.SelectMany(s => s.Lines),
+            l => Assert.False(string.IsNullOrWhiteSpace(LabReportDocument.Columns(l).Result)));
+    }
+
+    [Fact]
     public void A_test_that_was_not_reported_is_listed_with_its_reason_rather_than_dropped()
     {
         var (data, _) = Sample();

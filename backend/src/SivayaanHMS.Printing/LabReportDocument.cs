@@ -96,6 +96,19 @@ public static class LabReportDocument
                     : "Not reported"))
             .ToList();
 
+    /// <summary>
+    /// What one line's Result and Flag columns carry.
+    ///
+    /// The value is in Result whether or not it is abnormal, and the Flag
+    /// column carries only the mark. It used to be the other way round for an
+    /// abnormal line - the value moved into the flag column and Result was
+    /// left empty - so reading down Result, the column a clinician scans, gave
+    /// a blank at exactly the rows that mattered. The value is still bold and
+    /// red where it is abnormal; that is what marks it, not its position.
+    /// </summary>
+    public static (string Result, string Flag) Columns(LabReportLine line) =>
+        (line.Value, line.Abnormal ? line.Mark : "");
+
     /// <summary>Every abnormal result, in the order the report prints them.</summary>
     public static IReadOnlyList<LabReportLine> AbnormalSummary(IReadOnlyList<LabReportSection> sections) =>
         sections.SelectMany(s => s.Lines).Where(l => l.Abnormal).ToList();
@@ -226,12 +239,16 @@ public static class LabReportDocument
                 {
                     col.Item().PaddingTop(10).Table(table =>
                     {
+                        // Flag holds a single character now that the value stays in
+                        // Result, so its old width goes to Test and Reference Range.
+                        // The total stays 9.1, which is what the NOT REPORTED table
+                        // below is split to match.
                         table.ColumnsDefinition(c =>
                         {
-                            c.RelativeColumn(3.0f);
+                            c.RelativeColumn(3.4f);
                             c.RelativeColumn(1.4f);
-                            c.RelativeColumn(1.4f);
-                            c.RelativeColumn(2.0f);
+                            c.RelativeColumn(0.7f);
+                            c.RelativeColumn(2.3f);
                             c.RelativeColumn(1.3f);
                         });
 
@@ -243,7 +260,7 @@ public static class LabReportDocument
                                 if (section.Category is { Length: > 0 } category)
                                     t.Span($"   {category}").FontColor(Colors.White).FontSize(Size(7.5f));
                             });
-                            foreach (var heading in new[] { "Test", "Result", "Abnormal", "Reference Range", "Units" })
+                            foreach (var heading in new[] { "Test", "Result", "Flag", "Reference Range", "Units" })
                                 h.Cell().BorderBottom(0.75f).BorderColor(Band).Background(Panel)
                                     .PaddingVertical(2.5f).PaddingHorizontal(5).Text(heading).Bold().FontSize(Size(8));
                         });
@@ -260,8 +277,11 @@ public static class LabReportDocument
                             var name = Cell().Text(line.Test);
                             if (line.Abnormal) name.Bold().FontColor(AbnormalRed);
 
-                            Cell().Text(line.Abnormal ? "" : line.Value);
-                            Cell().Text(line.Abnormal ? $"{line.Value} {line.Mark}" : "").Bold().FontColor(AbnormalRed);
+                            // The value always goes in Result, abnormal or not - see Columns().
+                            var (resultText, flagText) = Columns(line);
+                            var result = Cell().Text(resultText);
+                            if (line.Abnormal) result.Bold().FontColor(AbnormalRed);
+                            Cell().Text(flagText).Bold().FontColor(AbnormalRed);
                             Cell().Text(line.Reference);
                             Cell().Text(line.Units == "-" ? "" : line.Units).FontColor(Muted);
                         }

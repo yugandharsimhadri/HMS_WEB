@@ -12,6 +12,23 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### An abnormal result prints its value in the Result column, like every other result
+
+No database change.
+
+On the lab report, an abnormal line used to move its value into the **Abnormal** column and leave
+**Result** empty. Reading down Result — the column a clinician scans — gave a blank at exactly the
+rows that mattered: on a real report, the cholesterol, vitamin D and apolipoprotein rows were the
+gaps. Found while replaying a reference lab's report through the module.
+
+- The value is now always in **Result**, abnormal or not. It is still bold and red when abnormal;
+  that is what marks it, not which column it sits in.
+- The third column now carries the mark alone (`H`, `L`, `A`) and is headed **Flag**, matching the
+  result-entry screen and the legend already at the foot of the report.
+- The rule is `LabReportDocument.Columns(line)` so it is pinned by a test rather than living
+  inside the table-rendering lambda.
+- Files: `Printing/LabReportDocument.cs`, `tests/LabReportDocumentTests.cs`.
+
 ### A lab test the lab could not report is cancelled with a reason, and the report says so
 
 **DATABASE CHANGE** — migration `LabTestCancellation` adds `CancelledOn`, `CancelledBy` and
