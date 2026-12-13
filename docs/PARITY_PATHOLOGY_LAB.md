@@ -210,6 +210,24 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   from Collections takings and dashboard activity. Receipt reads "CHARGED TO DENTAL CASE".
 - `GET /api/lab/orders/requested`.
 
+- **Diagnostics → Pathology Lab** (Dec 2026, a clinic's request): with both modules on, a
+  Diagnostics bill keeps one lab order in step with it (`LabOrder.DiagnosticBillId`/`No`,
+  `DiagnosticsLabLink`). The card is now **Waiting for the lab**, with a *From* column
+  (Diagnostics / Dentist / Doctor).
+  - Which tests go: `DiagnosticTest.LabReportId` (set in the Diagnostics Test Master), else the
+    active lab report of exactly the same name (case ignored); others stay at Diagnostics.
+    Package tests go too. Two bill lines run as the same report go once.
+  - Money: paid on the bill; the order mirrors the amounts (no discount, no concession) and is
+    excluded from Collections and dashboard activity. Receipt: "PAID ON DIAGNOSTICS BILL DX…".
+  - Bill edits follow while the lab has not started; a test with a sample collected or a result
+    entered cannot come off the bill until the lab marks it not reported (that cancel logs ₹0 —
+    the refund is the desk's bill edit). No lab test left → the order is soft-deleted. Deleting
+    the bill is refused once the lab has started.
+  - The lab cannot re-bill the order (`SaveOrderAsync` refuses). Lab progress moves the bill
+    forward only: SampleCollected / ResultEntered → *Sample collected*, Verified / Completed →
+    *Result received*; never to Completed.
+  - `GET /api/diagnostics/bills/{id}/lab`. Tests: `DiagnosticsLabLinkTests`.
+
 - **Cancelling a test the lab could not report** — no desktop equivalent; the WPF app had no way
   to do this either, which is how the gap survived the port. Found by replaying a real 28-page
   reference-lab report: 8 of its 30 tests were "Cancelled in Lab", and we had nowhere to put that,

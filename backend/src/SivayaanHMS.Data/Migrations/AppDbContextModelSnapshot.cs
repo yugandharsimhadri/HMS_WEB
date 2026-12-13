@@ -1769,6 +1769,9 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("LabReportId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1792,6 +1795,8 @@ namespace SivayaanHMS.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LabReportId");
 
                     b.HasIndex("TenantId", "Name");
 
@@ -2983,6 +2988,12 @@ namespace SivayaanHMS.Data.Migrations
                     b.Property<Guid?>("DentalChargeLineId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DiagnosticBillId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DiagnosticBillNo")
+                        .HasColumnType("text");
+
                     b.Property<decimal>("Discount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
@@ -3080,6 +3091,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("AdmissionId");
 
                     b.HasIndex("DentalCaseId");
+
+                    b.HasIndex("DiagnosticBillId");
 
                     b.HasIndex("PackageId");
 
@@ -5672,6 +5685,14 @@ namespace SivayaanHMS.Data.Migrations
                     b.Navigation("Bill");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.DiagnosticTest", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.LabReport", null)
+                        .WithMany()
+                        .HasForeignKey("LabReportId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.Doctor", b =>
                 {
                     b.HasOne("SivayaanHMS.Core.DoctorSpeciality", null)
@@ -5817,6 +5838,11 @@ namespace SivayaanHMS.Data.Migrations
                         .WithMany()
                         .HasForeignKey("DentalCaseId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SivayaanHMS.Core.DiagnosticBill", null)
+                        .WithMany()
+                        .HasForeignKey("DiagnosticBillId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("SivayaanHMS.Core.LabPackageMaster", null)
                         .WithMany()

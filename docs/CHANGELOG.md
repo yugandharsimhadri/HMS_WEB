@@ -12,6 +12,42 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Diagnostics → Pathology Lab: tests billed at the desk go to the lab, paid once
+
+**DATABASE CHANGE** — migration `DiagnosticsLabLink`: `DiagnosticTests.LabReportId`,
+`LabOrders.DiagnosticBillId` and `DiagnosticBillNo` (all nullable), two indexes, two foreign keys.
+
+What users see (a clinic with both modules on):
+
+- Saving a Diagnostics bill puts its lab tests on the Pathology Lab's worklist as one order —
+  nothing typed twice. The *Bill saved* popup says what went. The lab card is now **Waiting for
+  the lab**, with a *From* column (Diagnostics · DX… · paid there / Dentist / Doctor).
+- **Test Master → Pathology Lab report**: which lab report a test runs as (*LFT* → *Liver Function
+  Test (LFT)*). Left blank it goes to the same-named lab report, or stays at Diagnostics (X-ray, ECG).
+- The Diagnostics bill shows how far the lab has got, and its status follows (*Sample collected*,
+  *Result received*).
+
+Rules:
+
+- **Money counted once, on the Diagnostics bill**: the lab order mirrors the amounts but is left
+  out of Collections and dashboard activity; its receipt reads "PAID ON DIAGNOSTICS BILL DX…";
+  the lab counter cannot re-bill it.
+- Bill changes follow while the lab has not started. A test with a sample collected or a result
+  entered cannot come off the bill until the lab marks it not reported (that cancel takes ₹0 off —
+  the refund is the desk's edit). Deleting the bill is refused once the lab has started.
+- Lab progress moves the bill forward only, never to Completed (the bill may carry non-lab tests).
+- With the lab switched off nothing new is sent; an order already made keeps following its bill.
+
+Endpoints: `GET /api/diagnostics/bills/{id}/lab`. Changed: `POST /api/diagnostics/tests` takes
+`labReportId`; lab orders carry `diagnosticBillId` / `diagnosticBillNo`; the lab worklist
+(`GET /api/lab/orders/requested`) includes Diagnostics orders.
+
+Files: `Data/DiagnosticsLabLink.cs` (all the rules), `Data/DiagnosticsService.cs`,
+`Data/PathologyLabService.cs`, `Api/Controllers/DiagnosticsController.cs`, `ReportsController`
+and `DashboardController` (takings), `Printing/LabReceiptDocument.cs`;
+`diagnostics/TestEditorDialog.tsx`, `pages/DiagnosticsPage.tsx`, `pages/PathologyLabPage.tsx`.
+Tests: `DiagnosticsLabLinkTests` (7).
+
 ### OPD: prescription types with defaults by age, Edit, vaccine print, Med bill, live search, alternate phone
 
 **DATABASE CHANGE** — migration `RxFormAndAlternatePhone`: two nullable columns

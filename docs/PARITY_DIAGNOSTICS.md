@@ -147,6 +147,15 @@ The bugs that testing surfaced are listed at the end.
 
 ---
 
+## Beyond the desktop: the clinic's own Pathology Lab
+
+With Pathology Lab switched on too, a saved bill sends its lab tests to the lab's worklist and
+keeps that order in step; the patient pays on the bill once. Test Master gains **Pathology Lab
+report** (`DiagnosticTest.LabReportId`; blank = same-name report, else not a lab test). The bill
+shows the lab's progress and its status follows (never to Completed). A test the lab has started
+cannot come off the bill until the lab marks it not reported. Details: PARITY_PATHOLOGY_LAB.md,
+"Beyond the desktop".
+
 ## Deliberate differences from HMS_WPF
 
 Not gaps — decisions, recorded so they are not "fixed" by mistake later.

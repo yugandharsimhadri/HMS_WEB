@@ -238,7 +238,8 @@ public class DashboardController(
                 p.PaidOn, p.ReceiptNo, p.DentalCase.PatientName, "Dentist", p.Amount)));
 
         // Tests a dentist ordered are paid with the case, and show as its Dentist payment.
-        rows.AddRange(todaysLabOrders.Where(o => o.DentalCaseId is null)
+        // Tests billed at Diagnostics are paid on that bill, and show as it.
+        rows.AddRange(todaysLabOrders.Where(o => o.DentalCaseId is null && o.DiagnosticBillId is null)
             .Select(o => new DashboardActivityRow(
                 o.OrderDate, o.OrderNo, o.PatientName, "Pathology Lab", o.FinalAmount)));
 

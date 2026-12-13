@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { DiagnosticTest } from '../api/types';
+import type { DiagnosticTest, LabReport } from '../api/types';
+import { useGeneralSettings } from '../settings/SettingsContext';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
 
@@ -20,11 +21,25 @@ export function TestEditorDialog({ existing, onClose, onSaved }: Props) {
   const [category, setCategory] = useState(existing?.category ?? '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   const [active, setActive] = useState(existing?.active ?? true);
+  const [labReportId, setLabReportId] = useState(existing?.labReportId ?? '');
+  const labOn = useGeneralSettings()?.pathologyLabEnabled ?? false;
+  const [labReports, setLabReports] = useState<LabReport[]>([]);
 
   const [categories, setCategories] = useState<string[]>([]);
   const [nameMissing, setNameMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!labOn) return;
+    void api.get<LabReport[]>('/api/lab/reports').then(setLabReports).catch(() => {
+      // Without the list the link cannot be changed here; the name match still works.
+    });
+  }, [labOn]);
+
+  // The lab report this test would go to as it stands: the linked one, else the same name.
+  const sameName = labReports.find((r) => r.active && r.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const linked = labReports.find((r) => r.id === labReportId);
 
   useEffect(() => {
     void api.get<string[]>('/api/diagnostics/tests/categories').then(setCategories).catch(() => {
@@ -43,6 +58,7 @@ export function TestEditorDialog({ existing, onClose, onSaved }: Props) {
     setCategory(existing?.category ?? '');
     setPrice(existing ? String(existing.price) : '');
     setActive(existing?.active ?? true);
+    setLabReportId(existing?.labReportId ?? '');
     setNameMissing(false);
     setError(null);
   };
@@ -67,6 +83,7 @@ export function TestEditorDialog({ existing, onClose, onSaved }: Props) {
         category: category.trim(),
         price: Number(price) || 0,
         active,
+        labReportId: labReportId || null,
       });
       onSaved(`${saved.name} saved.`);
     } catch (err) {
@@ -130,6 +147,23 @@ export function TestEditorDialog({ existing, onClose, onSaved }: Props) {
             <label>Price</label>
             <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
           </div>
+
+          {labOn && (
+            <div className="settings-row">
+              <label>Pathology Lab report</label>
+              <select value={labReportId} onChange={(e) => setLabReportId(e.target.value)}>
+                <option value="">{sameName ? `Same name: ${sameName.name}` : 'Not a lab test (stays with Diagnostics)'}</option>
+                {labReports.filter((r) => r.active || r.id === labReportId).map((r) => (
+                  <option key={r.id} value={r.id}>{r.name}</option>
+                ))}
+              </select>
+              <p className="hint">
+                {linked || sameName
+                  ? `Billing this test sends it to the Pathology Lab as ${(linked ?? sameName)!.name}, for the sample and results. The patient pays here, once.`
+                  : 'Billing this test does not send anything to the Pathology Lab - for an X-ray, an ECG, a test sent outside.'}
+              </p>
+            </div>
+          )}
 
           <label className="checkbox-label">
             <input type="checkbox" checked={active} onChange={() => setActive(!active)} />

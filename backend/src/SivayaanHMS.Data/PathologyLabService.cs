@@ -362,6 +362,8 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                 throw new InvalidOperationException($"This order is {existing.Status} and can no longer be edited.");
             if (existing.DentalCaseId is not null)
                 throw new InvalidOperationException("This order was placed from the Dentist screen and is billed on the dental case. The dentist changes or cancels it there.");
+            if (existing.DiagnosticBillId is not null)
+                throw new InvalidOperationException($"This order was billed at Diagnostics on {existing.DiagnosticBillNo}. Change its tests on that bill.");
             await IpLink.EnsureOpenAsync(db, existing.AdmissionId);
 
             entity = existing;
@@ -485,15 +487,16 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     }
 
     /// <summary>
-    /// Tests doctors have asked for from their own screens that the lab has not finished:
-    /// the lab's worklist, oldest first so nobody waits longest.
+    /// Tests asked for elsewhere that the lab has not finished - by a doctor from their own
+    /// screen, or billed at the Diagnostics desk: the lab's worklist, oldest first so nobody
+    /// waits longest.
     /// </summary>
     public async Task<List<LabOrder>> GetRequestedOrdersAsync()
     {
         await using var db = await factory.CreateDbContextAsync();
         return await db.LabOrders.AsNoTracking()
             .Include(o => o.Reports)
-            .Where(o => o.RequestedByDoctorId != null
+            .Where(o => (o.RequestedByDoctorId != null || o.DiagnosticBillId != null)
                 && (o.Status == LabOrderStatus.Ordered || o.Status == LabOrderStatus.SampleCollected || o.Status == LabOrderStatus.ResultEntered))
             .OrderBy(o => o.OrderDate)
             .ToListAsync();
@@ -506,6 +509,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         if (order is null) return;
 
         order.Status = status;
+        await DiagnosticsLabLink.AdvanceBillAsync(db, order);
         await db.SaveChangesAsync();
     }
 
@@ -648,7 +652,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         var wasPayable = order.FinalAmount;
         order.TotalAmount = Math.Max(0, order.TotalAmount - line.Amount);
         order.FinalAmount = Math.Max(0, order.TotalAmount - order.Discount - order.Concession);
-        var cameOff = wasPayable - order.FinalAmount;
+        // Billed at Diagnostics: the money is on that bill, and nothing comes off it here. The
+        // desk can now take the test off the bill (a test not reported is allowed to go).
+        var cameOff = order.DiagnosticBillId is null ? wasPayable - order.FinalAmount : 0;
 
         AuditLog.Cancelled(db, now, by, "Pathology Lab", "Lab test cancelled", line.Id,
             $"{order.OrderNo} · {line.ReportName}", order.PatientId, order.PatientName, cameOff, why);
@@ -692,6 +698,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         }
 
         order.Status = LabOrderStatus.Verified;
+        await DiagnosticsLabLink.AdvanceBillAsync(db, order);
         await db.SaveChangesAsync();
     }
 }

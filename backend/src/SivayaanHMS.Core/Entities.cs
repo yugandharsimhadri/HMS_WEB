@@ -981,6 +981,12 @@ public class DiagnosticTest : BaseEntity
     public string Category { get; set; } = string.Empty;
     public decimal Price { get; set; }
     public bool Active { get; set; } = true;
+
+    /// <summary>The Pathology Lab report this test is run as. With the lab switched on, billing
+    /// the test at Diagnostics puts it on the lab's worklist as that report, for the sample and
+    /// results. Null: the lab report with exactly this test's name, if there is one; otherwise
+    /// the test stays with Diagnostics (an X-ray, an ECG).</summary>
+    public Guid? LabReportId { get; set; }
 }
 
 public class DiagnosticBill : BaseEntity
@@ -1831,6 +1837,15 @@ public class LabOrder : BaseEntity
 
     /// <summary>Why a dentist's order was cancelled (the order is then removed from the lists).</summary>
     public string? CancelReason { get; set; }
+
+    /// <summary>Set when the tests were billed at the Diagnostics desk: the patient paid on that
+    /// bill, so no money is taken at the lab counter and the order is not counted in the lab's
+    /// takings. The lab collects the sample and enters results; the bill is changed only at
+    /// Diagnostics, and its changes follow here while the lab has not started.</summary>
+    public Guid? DiagnosticBillId { get; set; }
+
+    /// <summary>The Diagnostics bill's number, printed on the lab receipt and the worklist.</summary>
+    public string? DiagnosticBillNo { get; set; }
 
     public ICollection<LabOrderReport> Reports { get; set; } = [];
 }

@@ -131,6 +131,15 @@ amount that actually
 came off — when child items are cancelled first (e.g. a case's lab tests), log them separately and
 log the parent after, so nothing is counted twice. Screens use `shell/ReasonDialog.tsx`.
 
+### Diagnostics → Pathology lab (money rule)
+
+With both modules on, a Diagnostics bill keeps one `LabOrder` in step (`DiagnosticBillId`);
+the rules are all in `Data/DiagnosticsLabLink.cs`. Paid on the bill: the order is **excluded**
+from Collections takings and dashboard activity, the lab cannot re-bill it, the receipt says "PAID
+ON DIAGNOSTICS BILL". A test the lab has started cannot come off the bill until the lab marks it
+not reported. Which tests go: `DiagnosticTest.LabReportId`, else the same-named lab report.
+Anything new that sums lab orders must skip both `DentalCaseId` and `DiagnosticBillId` orders.
+
 ### Dental ↔ Pathology lab (money rule)
 
 A lab order made from the Dentist screen has `LabOrder.DentalCaseId`; its charge is a

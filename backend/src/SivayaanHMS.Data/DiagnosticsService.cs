@@ -66,6 +66,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             existing.Category = test.Category.Trim();
             existing.Price = test.Price;
             existing.Active = test.Active;
+            existing.LabReportId = test.LabReportId;
         }
 
         await db.SaveChangesAsync();
@@ -239,8 +240,10 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
     /// price is charged once and its tests are added as included lines.</param>
     /// <param name="concession">The counter's concession, checked against the limit in Settings.
     /// Null keeps the bill's Discount unchecked - for callers inside the server only.</param>
+    /// <param name="sendToLab">The Pathology Lab is switched on: the bill's lab tests go on the
+    /// lab's worklist (<see cref="DiagnosticsLabLink"/>).</param>
     public async Task<DiagnosticBill> SaveBillAsync(DiagnosticBill bill, IReadOnlyList<DiagnosticBillLine> lines, Guid? packageId = null,
-        ConcessionGrant? concession = null)
+        ConcessionGrant? concession = null, bool sendToLab = false)
     {
         if (lines.Count == 0 && packageId is null) throw new InvalidOperationException("Add at least one test or a package to the bill.");
 
@@ -340,8 +343,9 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             packageLines = packageLines.Select(l => (l.Item1, l.Item2, l.Item1 is { } id ? prices.GetValueOrDefault(id) : 0m)).ToList();
         }
 
+        var items = new List<DiagnosticBillItem>();
         foreach (var (testId, testName, price) in packageLines)
-            db.DiagnosticBillItems.Add(new DiagnosticBillItem
+            items.Add(new DiagnosticBillItem
             {
                 BillId = entity.Id,
                 TestId = testId,
@@ -367,7 +371,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             var amount = line.Price * line.Quantity;
             total += amount;
 
-            db.DiagnosticBillItems.Add(new DiagnosticBillItem
+            items.Add(new DiagnosticBillItem
             {
                 BillId = entity.Id,
                 TestId = line.TestId,
@@ -387,11 +391,22 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             entity.ConcessionBy = approved.By;
         }
         entity.FinalAmount = Math.Max(0, total - entity.Discount);
+        db.DiagnosticBillItems.AddRange(items);
+
+        await DiagnosticsLabLink.SyncAsync(db, entity, items, sendToLab);
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 
         return entity;
+    }
+
+    /// <summary>The lab order a bill's tests went to, if the clinic's Pathology Lab runs any of them.</summary>
+    public async Task<LabOrder?> GetLabOrderForBillAsync(Guid billId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.LabOrders.AsNoTracking().Include(o => o.Reports)
+            .FirstOrDefaultAsync(o => o.DiagnosticBillId == billId);
     }
 
     /// <summary>Moves a bill along the lab workflow.</summary>
@@ -419,6 +434,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             throw new InvalidOperationException(
                 $"The consultation in {bill.PackageName} on this bill was used on visit {usedBy}, so the bill cannot be deleted.");
         await IpLink.EnsureOpenAsync(db, bill.AdmissionId);
+        await DiagnosticsLabLink.ReleaseAsync(db, bill);
 
         db.DiagnosticBills.Remove(bill);
         await db.SaveChangesAsync();

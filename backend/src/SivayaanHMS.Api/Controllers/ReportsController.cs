@@ -712,7 +712,8 @@ public class ReportsController(
                 b.PatientName, b.FinalAmount, b.TransactionNo, b.Id));
 
         // Tests a dentist ordered are paid with the dental case, so they come in as a Dentist payment.
-        foreach (var o in (await lab.SearchOrdersAsync(from, to)).Where(o => o.AdmissionId is null && o.DentalCaseId is null))
+        // Tests billed at Diagnostics were paid on that bill, counted above as Diagnostics.
+        foreach (var o in (await lab.SearchOrdersAsync(from, to)).Where(o => o.AdmissionId is null && o.DentalCaseId is null && o.DiagnosticBillId is null))
             taken.Add(new Collection(
                 o.OrderDate, o.PaymentMode, "Pathology Lab", o.OrderNo,
                 o.PatientName, o.FinalAmount, o.TransactionNo, o.Id));

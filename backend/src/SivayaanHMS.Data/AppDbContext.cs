@@ -374,7 +374,12 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        b.Entity<DiagnosticTest>(e => e.HasIndex(x => new { x.TenantId, x.Name }));
+        b.Entity<DiagnosticTest>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.Name });
+            e.HasOne<LabReport>().WithMany()
+                .HasForeignKey(x => x.LabReportId).OnDelete(DeleteBehavior.SetNull);
+        });
 
         b.Entity<DiagnosticBill>(e =>
         {
@@ -779,6 +784,11 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.DentalCaseId);
             e.HasOne<DentalCase>().WithMany()
                 .HasForeignKey(x => x.DentalCaseId).OnDelete(DeleteBehavior.Restrict);
+            // A Diagnostics bill is deleted outright; its lab order is soft-deleted first and
+            // keeps the bill's number, so the link is let go rather than blocking the delete.
+            e.HasIndex(x => x.DiagnosticBillId);
+            e.HasOne<DiagnosticBill>().WithMany()
+                .HasForeignKey(x => x.DiagnosticBillId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Doctor>().WithMany()
                 .HasForeignKey(x => x.RequestedByDoctorId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Reports).WithOne(r => r.Order)

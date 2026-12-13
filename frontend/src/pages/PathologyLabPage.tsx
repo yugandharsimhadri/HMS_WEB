@@ -487,22 +487,27 @@ export function PathologyLabPage() {
 
       {requested.length > 0 && (
         <section className="card">
-          <h2>Requested by doctors <span className="hint">· {requested.length} waiting</span></h2>
+          <h2>Waiting for the lab <span className="hint">· {requested.length}</span></h2>
           <table className="rc-4 lab-requests">
-            <thead><tr><th>Ordered</th><th>Patient</th><th>Tests</th><th>Doctor</th><th>Status</th></tr></thead>
+            <thead><tr><th>Ordered</th><th>Patient</th><th>Tests</th><th>From</th><th>Status</th></tr></thead>
             <tbody>
               {requested.map((o) => (
                 <tr key={o.id} onClick={() => void openRequest(o)} className={selectedOrderId === o.id ? 'selected-row' : undefined}>
                   <td>{new Date(o.orderDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}<div className="hint">{o.orderNo}</div></td>
                   <td>{o.patientName}<div className="hint">{o.patientNo}</div></td>
                   <td>{o.reports.map((r) => r.reportName).join(', ')}{o.remarks && <div className="hint">{o.remarks}</div>}</td>
-                  <td>{o.referredBy ?? '—'}</td>
+                  <td>
+                    {o.diagnosticBillId ? <>Diagnostics<div className="hint">{o.diagnosticBillNo} · paid there</div></>
+                      : o.dentalCaseId ? <>Dentist<div className="hint">on the dental case</div></>
+                      : 'Doctor'}
+                    {o.referredBy && <div className="hint">{o.referredBy}</div>}
+                  </td>
                   <td><span className="badge">{STATUS_LABELS[o.status]}</span></td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <p className="hint">Billed on the doctor's case - nothing to collect at the counter. Click a row to collect the sample and enter results.</p>
+          <p className="hint">Already billed where they were ordered - nothing to collect at the counter. Click a row to collect the sample and enter results.</p>
         </section>
       )}
 
@@ -626,7 +631,11 @@ export function PathologyLabPage() {
                 <td>{o.orderNo}</td>
                 <td>{new Date(o.orderDate).toLocaleDateString()}</td>
                 <td>{o.reports.length}</td>
-                <td>{money(o.finalAmount)}{o.dentalCaseId && <div className="hint">On dental case</div>}</td>
+                <td>
+                  {money(o.finalAmount)}
+                  {o.dentalCaseId && <div className="hint">On dental case</div>}
+                  {o.diagnosticBillId && <div className="hint">Paid at Diagnostics, {o.diagnosticBillNo}</div>}
+                </td>
                 <td><span className="badge">{STATUS_LABELS[o.status]}</span></td>
               </tr>
             ))}
@@ -773,7 +782,9 @@ export function PathologyLabPage() {
       {cancelling && (
         <ReasonDialog
           title="Cancel this test"
-          question={`${cancelling.name} will not be reported. Its charge comes off the order, and the report lists it under "Not reported" so the patient can account for it.`}
+          question={selectedOrder?.diagnosticBillId
+            ? `${cancelling.name} will not be reported, and the report lists it under "Not reported". It was paid at Diagnostics on ${selectedOrder.diagnosticBillNo}: the desk can now take it off that bill to refund it.`
+            : `${cancelling.name} will not be reported. Its charge comes off the order, and the report lists it under "Not reported" so the patient can account for it.`}
           confirmLabel="Cancel the test"
           placeholder="Sample haemolysed, insufficient sample, failed run..."
           onConfirm={cancelTest}

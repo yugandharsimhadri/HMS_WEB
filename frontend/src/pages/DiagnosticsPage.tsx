@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
   DiagnosticBill,
+  DiagnosticBillLab,
   DiagnosticBillStatus,
   DiagnosticTest,
   HealthPackage,
+  LabOrderStatus,
   PackageConsultationStatus,
   PaymentMode,
   Patient,
@@ -78,6 +80,15 @@ const STATUS_LABELS: Record<DiagnosticBillStatus, string> = {
   Completed: 'Completed',
 };
 
+/** How far the Pathology Lab has got with a bill's tests, as the desk would say it. */
+const LAB_STAGE: Record<LabOrderStatus, string> = {
+  Ordered: 'sample not collected yet',
+  SampleCollected: 'sample collected',
+  ResultEntered: 'results being entered',
+  Verified: 'results ready',
+  Completed: 'results ready',
+};
+
 type Tab = 'billing' | 'master' | 'packages';
 
 export function DiagnosticsPage() {
@@ -104,6 +115,8 @@ export function DiagnosticsPage() {
   const [billId, setBillId] = useState<string | null>(null);
   const [billNo, setBillNo] = useState('');
   const [billStatus, setBillStatus] = useState<DiagnosticBillStatus>('Ordered');
+  /** Where this bill's tests are in the Pathology Lab, when the lab runs any of them. */
+  const [billLab, setBillLab] = useState<DiagnosticBillLab | null>(null);
   const [visitId, setVisitId] = useState<string | null>(null);
 
   const [pendingVisits, setPendingVisits] = useState<Visit[]>([]);
@@ -256,6 +269,7 @@ export function DiagnosticsPage() {
     setBillId(null);
     setBillNo('');
     setBillStatus('Ordered');
+    setBillLab(null);
     setVisitId(null);
     setReferredBy('');
     setPendingVisitId('');
@@ -365,6 +379,9 @@ export function DiagnosticsPage() {
         })),
       });
 
+      // What went to the Pathology Lab, said in the popup. Optional: the bill is saved either way.
+      const lab = await api.get<DiagnosticBillLab | undefined>(`/api/diagnostics/bills/${saved.id}/lab`).catch(() => undefined);
+
       // The "Bill saved" popup: number, amount, and Print / New bill / Close.
       setStatus('');
       setSavedBill({
@@ -375,6 +392,7 @@ export function DiagnosticsPage() {
         printPath: `/api/print/diagnostic-bill/${saved.id}`,
         printed: print,
         whatsApp: { kind: 'DiagnosticBill', id: saved.id },
+        note: lab ? `Sent to the Pathology Lab (${lab.orderNo}): ${lab.tests.join(', ')}` : undefined,
       });
 
       // Printed from the saved bill, never from what was on screen: a bill
@@ -436,6 +454,7 @@ export function DiagnosticsPage() {
       setConsultationStatus(bill.packageIncludesConsultation
         ? await api.get<PackageConsultationStatus>(`/api/diagnostics/bills/${bill.id}/package-consultation`).catch(() => null)
         : null);
+      setBillLab(await api.get<DiagnosticBillLab | undefined>(`/api/diagnostics/bills/${bill.id}/lab`).catch(() => undefined) ?? null);
       setLines(bill.items.filter((i) => !i.inPackage).map((i) => ({
         key: crypto.randomUUID(),
         testId: i.testId,
@@ -564,6 +583,13 @@ export function DiagnosticsPage() {
               2 · Tests
               {billNo && <span className="hint"> · {billNo} · {STATUS_LABELS[billStatus]}</span>}
             </h2>
+            {billLab && (
+              <p className="hint">
+                At the Pathology Lab as {billLab.orderNo} · {LAB_STAGE[billLab.status]}: {billLab.tests.join(', ')}
+                {billLab.notReported.length > 0 && ` · not reported: ${billLab.notReported.join(', ')}`}.
+                {billLab.status !== 'Ordered' && ' A test the lab has started stays on the bill unless the lab marks it not reported.'}
+              </p>
+            )}
 
             {canEdit && (
               <div className="inline-form">

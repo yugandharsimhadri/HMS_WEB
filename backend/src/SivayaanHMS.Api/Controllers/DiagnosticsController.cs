@@ -11,7 +11,7 @@ namespace SivayaanHMS.Api.Controllers;
 /// entity — the same reasoning as <see cref="SavePatientRequest"/>.
 /// </summary>
 public record SaveDiagnosticTestRequest(
-    Guid? Id, string Name, string? Category, decimal Price, bool Active);
+    Guid? Id, string Name, string? Category, decimal Price, bool Active, Guid? LabReportId = null);
 
 public record SetTestActiveRequest(bool Active);
 
@@ -36,6 +36,10 @@ public record SaveDiagnosticBillRequest(
     string? ConcessionReason = null);
 
 public record SetBillStatusRequest(DiagnosticBillStatus Status);
+
+/// <summary>A Diagnostics bill's tests at the Pathology Lab: the order, how far it has got, and
+/// which tests it runs (and any it could not report).</summary>
+public record DiagnosticBillLab(Guid OrderId, string OrderNo, LabOrderStatus Status, List<string> Tests, List<string> NotReported);
 
 /// <summary>What the package editor may set. The tests are ids from the test master.</summary>
 public record SaveHealthPackageRequest(
@@ -107,6 +111,11 @@ public class DiagnosticsController(
         test.Category = string.IsNullOrWhiteSpace(request.Category) ? "Others" : request.Category.Trim();
         test.Price = request.Price;
         test.Active = request.Active;
+        // The lab report it runs as; checked, since it is an id from the screen.
+        if (request.LabReportId is { } reportId
+            && !await db.LabReports.AsNoTracking().AnyAsync(r => r.Id == reportId))
+            return BadRequest("That lab report is no longer on the list. Choose it again.");
+        test.LabReportId = request.LabReportId;
 
         try
         {
@@ -283,12 +292,24 @@ public class DiagnosticsController(
             bill.AdmissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
             if (bill.AdmissionId is not null) bill.TransactionNo = null;
             var concession = await this.ConcessionAsync(ConcessionBill.Diagnostics, request.Discount, request.ConcessionReason);
-            return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId, concession));
+            var sendToLab = (await settings.GetGeneralAsync()).PathologyLabEnabled;
+            return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId, concession, sendToLab));
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(ex.Message);
         }
+    }
+
+    /// <summary>Where the bill's lab tests are in the Pathology Lab, or 204 when none went there.</summary>
+    [HttpGet("bills/{id:guid}/lab")]
+    public async Task<ActionResult<DiagnosticBillLab>> BillLab(Guid id)
+    {
+        var order = await diagnostics.GetLabOrderForBillAsync(id);
+        if (order is null) return NoContent();
+        return Ok(new DiagnosticBillLab(order.Id, order.OrderNo, order.Status,
+            order.Reports.Where(r => !r.IsCancelled).Select(r => r.ReportName).ToList(),
+            order.Reports.Where(r => r.IsCancelled).Select(r => r.ReportName).ToList()));
     }
 
     [HttpPost("bills/{id:guid}/status")]

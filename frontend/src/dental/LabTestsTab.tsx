@@ -9,7 +9,7 @@ const caseLabel = (c: DentalCase) => `${c.procedureName ?? c.packageName ?? 'Cas
 
 /**
  * Pathology tests from the clinic's own lab. The dentist picks single tests or a panel; the
- * order goes to the Pathology Lab's "Requested by doctors" list and its charge onto a case,
+ * order goes to the Pathology Lab's "Waiting for the lab" list and its charge onto a case,
  * paid with the case. Results come back here once the lab has checked them.
  */
 export function LabTestsTab({ patient, cases, doctors, orders, onReload, onStatus, onCaseChanged }: {

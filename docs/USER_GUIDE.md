@@ -437,7 +437,7 @@ Needs **Pathology Lab** switched on (Settings → Features) and an open dental c
 4. Add a **note for the lab** if needed, then **Send to lab**.
 
 The charge goes on the dental case and is paid on the dental bill — never at the
-lab counter. The lab sees the order under **Requested by doctors**, collects the
+lab counter. The lab sees the order under **Waiting for the lab**, collects the
 sample, enters and verifies results. Results appear on the Dentist's **Lab
 tests** tab once verified, with values out of range in red; the tab shows how
 many are new. Tests can be cancelled only until the sample is collected.
@@ -1583,6 +1583,25 @@ With a patient chosen and at least one test on the bill:
 A bill **Completed** can no longer be edited — the fields grey out. Move it
 along the status list only as far as it has actually got.
 
+> ### When the clinic has its own Pathology Lab
+>
+> With **Pathology Lab** switched on as well, saving a bill sends its lab tests
+> straight to the lab — nothing is typed twice. The *Bill saved* popup says which
+> went, e.g. *Sent to the Pathology Lab (LAB00012): Lipid Profile, Liver Function
+> Test*. The patient pays **here, once**; the lab collects the sample and enters
+> the results.
+>
+> A test goes to the lab when it is linked to a lab report in the **Test Master**
+> (below), or when the lab has a report of exactly the same name. Anything else —
+> an X-ray, an ECG, a test sent outside — stays with Diagnostics.
+>
+> Open the bill again and a line under **Tests** shows how far the lab has got,
+> and the bill's status follows: *Sample collected* when the lab takes the
+> sample, *Result received* when it verifies the results. Change the tests and
+> the lab's order follows — but once the lab has collected a sample or entered a
+> result, that test cannot come off the bill until the lab marks it **not
+> reported**. Deleting the bill is refused for the same reason.
+
 > ### Two ways in, same result
 >
 > **+ Add test** is for a walk-in with no OPD visit today — search the patient,
@@ -1622,6 +1641,7 @@ The list **+ Add test** and **Load diagnostic tests** both draw from.
 | **+ New test** | Opens a popup: name, category, price |
 | **Edit** | Opens the highlighted test. Double-clicking the row does the same |
 | **Active** | Tick to show it in billing. Deactivate a test rather than delete it once it has been billed — past bills keep their own price regardless |
+| **Pathology Lab report** | Only with the Pathology Lab switched on. The lab report this test is run as — e.g. *LFT* as *Liver Function Test (LFT)*. Left at the first choice, it goes to the lab report of the same name if there is one (*Same name: …*), otherwise it is **not a lab test** and stays with Diagnostics. The line under it says which |
 
 A set of common tests is preloaded on first run — complete blood picture,
 blood sugar variants, liver and kidney function, thyroid, dengue and malaria
@@ -2487,14 +2507,23 @@ on the dental case instead, not here.
 > it names the ones still waiting. A report that quietly leaves out a test the
 > patient paid for is the one thing this prevents.
 
-## Requested by doctors
+## Waiting for the lab
 
-Tests a dentist orders from the **Dentist** screen arrive here under **Requested
-by doctors** — patient, order number, doctor, tests and status — until they are
-verified. Click one to open the patient's order, then collect the sample, enter
-and verify the results as usual.
+Tests billed elsewhere arrive here under **Waiting for the lab** — patient, order
+number, tests, where they came **From** and status — until they are verified.
+Click one to open the patient's order, then collect the sample, enter and verify
+the results as usual.
 
-These orders are **paid on the dental bill**, not here: the order shows *On dental
+**From Diagnostics.** Tests billed at the **Diagnostics** desk (when both modules
+are on) show *Diagnostics · DX00031 · paid there*. They were paid on that bill:
+the order shows *Paid at Diagnostics*, its tests cannot be changed here, its
+receipt reads *PAID ON DIAGNOSTICS BILL*, and it is left out of the lab's takings.
+The Diagnostics desk sees *sample collected* and *results ready* on its bill. A
+test you mark **not reported** is not refunded here — the desk takes it off the
+bill.
+
+**From the Dentist.** Tests a dentist orders from the **Dentist** screen are
+**paid on the dental bill**, not here: the order shows *On dental
 case*, its tests and price cannot be changed at the lab, its receipt reads
 *CHARGED TO DENTAL CASE*, and it is left out of the lab's takings so the money
 is counted once. The dentist sees the results as soon as they are verified.

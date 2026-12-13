@@ -868,6 +868,17 @@ export interface DiagnosticTest {
   category: string;
   price: number;
   active: boolean;
+  /** The Pathology Lab report this test runs as; null = the lab report of the same name, if any. */
+  labReportId?: string | null;
+}
+
+/** GET /api/diagnostics/bills/{id}/lab - a Diagnostics bill's tests at the Pathology Lab. */
+export interface DiagnosticBillLab {
+  orderId: string;
+  orderNo: string;
+  status: LabOrderStatus;
+  tests: string[];
+  notReported: string[];
 }
 
 export interface DiagnosticBillItem {
@@ -1371,6 +1382,9 @@ export interface LabOrder {
   remarks: string | null;
   /** Ordered from the Dentist screen: billed on this dental case, not at the lab counter. */
   dentalCaseId?: string | null;
+  /** Billed at the Diagnostics desk: paid on that bill, not at the lab counter. */
+  diagnosticBillId?: string | null;
+  diagnosticBillNo?: string | null;
   requestedByDoctorId?: string | null;
   /** When the doctor first looked at the verified results. */
   resultsSeenOn?: string | null;
