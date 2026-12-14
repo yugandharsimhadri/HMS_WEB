@@ -244,3 +244,13 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
     than the desktop, deliberately: a released report that silently omits a billed test is the
     bug this whole section exists to close.
   - `POST /api/lab/orders/{id}/reports/{orderReportId}/cancel`.
+
+- **A result the analyser could not read past** (Dec 2026, from the same reference-report run): a
+  numeric analyte takes `< 148` and `> 1000`, not only a plain number. Stored verbatim and printed
+  as given. `PathologyLabService.ParseNumeric` / `FlagFor`.
+  - A bound flags only where the comparison is certain: `< 148` against 211 - 911 is Low whatever
+    the true value is; `< 500` against the same range is left unflagged rather than guessed at.
+  - The desktop had the same limitation and the same workaround (typing into a text analyte), so
+    this extends it rather than diverging.
+  - The result box is no longer an HTML number input, so the server refuses free text in a numeric
+    analyte instead — the guard moved rather than went.

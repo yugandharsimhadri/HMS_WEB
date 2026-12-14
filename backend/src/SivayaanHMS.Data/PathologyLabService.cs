@@ -515,6 +515,68 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
     // ── Result entry ───────────────────────────────────────────────────────
 
+    /// <summary>How far an analyser could pin a numeric result down.</summary>
+    public enum NumericBound
+    {
+        /// <summary>A read value: 12.5.</summary>
+        Exact,
+        /// <summary>Below the analyser's detection limit: "&lt; 148".</summary>
+        Below,
+        /// <summary>Above its linear range: "&gt; 1000".</summary>
+        Above,
+    }
+
+    /// <summary>A numeric result, with the bound the analyser could give it.</summary>
+    public readonly record struct NumericResult(NumericBound Bound, decimal Value);
+
+    /// <summary>
+    /// Reads a numeric analyte's result. Takes a plain number, and a bounded
+    /// one the instrument could not read past — "&lt; 148" below its detection
+    /// limit, "&gt; 1000" above its linear range. Real reports carry these, so
+    /// the result column has to take them; it used to refuse, because the box
+    /// on screen was an HTML number input and would not hold the "&lt;".
+    ///
+    /// "&lt;=" and "&gt;=" are accepted as typed on a plain keyboard, as well as
+    /// the ≤ and ≥ a technician may paste in.
+    ///
+    /// Returns null when the text is not a number at all. The caller refuses
+    /// that rather than storing it: free text in a numeric analyte makes its
+    /// flag, its reference range and every report built on them meaningless.
+    /// </summary>
+    public static NumericResult? ParseNumeric(string? text)
+    {
+        var s = (text ?? string.Empty).Trim();
+        if (s.Length == 0) return null;
+
+        var bound = NumericBound.Exact;
+        if (s[0] is '<' or '\u2264') { bound = NumericBound.Below; s = s[1..]; }
+        else if (s[0] is '>' or '\u2265') { bound = NumericBound.Above; s = s[1..]; }
+        if (bound != NumericBound.Exact && s.StartsWith('=')) s = s[1..];
+
+        return decimal.TryParse(s.Trim(), System.Globalization.NumberStyles.Number,
+                                System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? new NumericResult(bound, value)
+            : null;
+    }
+
+    /// <summary>
+    /// Flags a numeric result against its reference range, and only where the
+    /// comparison is certain. "&lt; 148" against 211 - 911 is Low whatever the
+    /// true value turns out to be, so it flags; "&lt; 148" against 10 - 100
+    /// could be either side, so it is left unflagged rather than guessed at.
+    /// A clinician reading a flag has to be able to trust it.
+    /// </summary>
+    public static LabResultFlag FlagFor(NumericResult result, decimal? low, decimal? high) => result.Bound switch
+    {
+        NumericBound.Exact => result.Value < low ? LabResultFlag.Low
+                            : result.Value > high ? LabResultFlag.High
+                            : LabResultFlag.Normal,
+        NumericBound.Below when low is { } l && result.Value <= l => LabResultFlag.Low,
+        NumericBound.Above when high is { } h && result.Value >= h => LabResultFlag.High,
+        _ => LabResultFlag.Normal,
+    };
+
+
     /// <summary>
     /// Records or updates one analyte's result within an ordered panel.
     /// Computes <see cref="LabResult.Flag"/> automatically for a numeric
@@ -526,6 +588,15 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         Guid orderReportId, Guid? analyteId, string analyteName, string units,
         string resultValue, LabResultType resultType, string? enteredBy)
     {
+        // A numeric analyte takes a number, bounded or not. Blank is fine - that
+        // is how a wrongly entered result is cleared - but free text is refused
+        // here rather than stored, because nothing downstream could use it.
+        if (resultType == LabResultType.Numeric
+            && !string.IsNullOrWhiteSpace(resultValue)
+            && ParseNumeric(resultValue) is null)
+            throw new InvalidOperationException(
+                $"{analyteName} takes a number. Enter a value like 12.5, or \"< 148\" when the analyser could not read past its limit.");
+
         await using var db = await factory.CreateDbContextAsync();
 
         var orderReport = await db.LabOrderReports.Include(r => r.Order)
@@ -572,12 +643,8 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                             _ => "",
                         };
 
-                        if (resultType == LabResultType.Numeric && decimal.TryParse(resultValue, out var numeric))
-                        {
-                            flag = numeric < range.LowValue ? LabResultFlag.Low
-                                 : numeric > range.HighValue ? LabResultFlag.High
-                                 : LabResultFlag.Normal;
-                        }
+                        if (resultType == LabResultType.Numeric && ParseNumeric(resultValue) is { } numeric)
+                            flag = FlagFor(numeric, range.LowValue, range.HighValue);
                     }
                 }
             }

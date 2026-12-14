@@ -2484,6 +2484,23 @@ report** stays greyed out until the order is verified.
 > A result outside its own reference range flags itself automatically — H
 > or L beside the value — the moment it is saved, no separate step needed.
 
+### When the analyser could not read a number
+
+Some results come off the machine as a limit rather than a figure: **< 148**
+when the sample was below what the analyser can detect, **> 1000** when it was
+above the range the machine reads. Type them into the Result box exactly like
+that, with the `<` or `>`. They print on the report as you typed them.
+
+These flag too, but only when there is no doubt. If the whole range you are
+comparing against sits above 148, then **< 148** is Low and the report says
+so. If the limit falls inside the range — **< 500** against 211 to 911 — the
+result could be normal or low and nobody can tell which, so it is left
+unflagged rather than guessed at.
+
+A numeric analyte will not take words. Type "not run" into one and the screen
+tells you it wants a number; to record that a test could not be done, cancel
+it instead (below).
+
 ## When a test cannot be reported
 
 A haemolysed sample, too little of it, a run that failed — it happens, and the

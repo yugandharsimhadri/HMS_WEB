@@ -12,6 +12,33 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A result the analyser could not read past: "< 148" and "> 1000"
+
+No database change.
+
+An analyser that cannot read below its detection limit reports `< 148`, and one past the top of
+its linear range reports `> 1000`. The result box refused both, because a numeric analyte got an
+HTML `type="number"` input and it will not hold the `<`. A reference lab's report carried nine
+such values; ours could not record one of them.
+
+- The box is a text input now, with `inputMode="decimal"` so a numeric analyte still brings up the
+  number keypad on a tablet. Reaching `<` there needs the symbol key.
+- `PathologyLabService.ParseNumeric` reads a plain number or a bounded one, taking `<`, `>`, `<=`,
+  `>=` and the `≤` / `≥` a technician may paste. The value is stored verbatim and prints as the
+  analyser gave it.
+- `FlagFor` flags a bound only where the comparison is certain: `< 148` against 211 - 911 is Low
+  whatever the true value is, so it flags; `< 500` against the same range could be either side, so
+  it is left unflagged rather than guessed at. A flag has to be trustworthy.
+- Dropping `type="number"` lost the browser's guard against free text, so the server now refuses it
+  for a numeric analyte: *"LDH takes a number. Enter a value like 12.5, or "< 148" when the
+  analyser could not read past its limit."* A blank still clears a result.
+- A failed action on the lab screen no longer leaves the previous one's success line up. Saving a
+  bad result used to show *"1 result(s) saved."* beside the error saying it was not, which reads as
+  though the save half worked. Found while checking the refusal above in the browser; the stale
+  line was always possible, but only reachable now that the box takes free text.
+- Files: `Data/PathologyLabService.cs`, `pages/PathologyLabPage.tsx`,
+  `tests/LabBoundedResultTests.cs` (10 new tests).
+
 ### Diagnostics → Pathology Lab: tests billed at the desk go to the lab, paid once
 
 **DATABASE CHANGE** — migration `DiagnosticsLabLink`: `DiagnosticTests.LabReportId`,

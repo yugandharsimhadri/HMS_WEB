@@ -355,6 +355,10 @@ export function PathologyLabPage() {
       if (selectedOrderId) await loadResultRows(selectedOrderId);
       await loadRequested();
     } catch (err) {
+      // Drop whatever the last action reported. Leaving it up puts "1 result(s)
+      // saved." beside the error that says this one was not, which reads as
+      // though the save half worked.
+      setStatus('');
       setError(err instanceof ApiError ? err.message : 'That did not go through.');
     }
   };
@@ -720,14 +724,23 @@ export function PathologyLabPage() {
                       <td>
                         <input
                           value={row.value}
-                          type={row.resultType === 'Numeric' ? 'number' : 'text'}
-                          step="any"
+                          // Deliberately not type="number": a real analyser
+                          // reports "< 148" below its detection limit and
+                          // "> 1000" above its range, and a number input will
+                          // not hold the "<". The server takes a plain or a
+                          // bounded number and refuses anything else, so the
+                          // guard that type lost is kept where it counts.
+                          type="text"
+                          inputMode={row.resultType === 'Numeric' ? 'decimal' : 'text'}
+                          title={row.resultType === 'Numeric'
+                            ? 'A number, or "< 148" / "> 1000" when the analyser could not read past its limit'
+                            : undefined}
                           disabled={cancelled}
                           onChange={(e) =>
                             setResultRows((current) =>
                               current.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)))
                           }
-                          style={{ width: '7rem' }}
+                          style={{ width: '8rem' }}
                         />
                       </td>
                       <td>{row.units}</td>
