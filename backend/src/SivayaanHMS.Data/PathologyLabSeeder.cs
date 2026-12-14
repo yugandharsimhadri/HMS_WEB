@@ -457,14 +457,18 @@ public static class PathologyLabSeeder
         sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabAnalyteReferenceRanges" r WHERE r."AnalyteId" = a."Id" AND NOT r."IsDeleted");""");
         sql.AppendLine();
 
+        // The department comes from the category rather than from eighty-nine
+        // more literals: one mapping, shared with the migration that filled
+        // this in for clinics that already existed, so a clinic seeded today
+        // and one upgraded yesterday print the same heading.
         sql.AppendLine("-- Reports the clinic has no row for, under that name (a deleted one counts).");
-        sql.AppendLine("""INSERT INTO "LabReports" ("Id", "TenantId", "Name", "Category", "Price", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")""");
-        sql.AppendLine("""SELECT gen_random_uuid(), t."Id", v.name, v.category, v.price, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false""");
+        sql.AppendLine("""INSERT INTO "LabReports" ("Id", "TenantId", "Name", "Category", "Department", "Price", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")""");
+        sql.AppendLine("""SELECT gen_random_uuid(), t."Id", v.name, v.category, v.department, v.price, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false""");
         sql.AppendLine($"FROM {targets} t");
         sql.AppendLine("CROSS JOIN (VALUES");
         sql.AppendLine(string.Join(",\n", Reports.Select((r, i) =>
-            $"    ({S(r.Name)}, {S(r.Category)}, {D(r.Price)}, {i})")));
-        sql.AppendLine(") AS v(name, category, price, seq)");
+            $"    ({S(r.Name)}, {S(r.Category)}, {S(LabDepartments.ForCategory(r.Category))}, {D(r.Price)}, {i})")));
+        sql.AppendLine(") AS v(name, category, department, price, seq)");
         sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabReports" r WHERE r."TenantId" = t."Id" AND r."Name" = v.name);""");
         sql.AppendLine();
 
@@ -540,7 +544,9 @@ public static class PathologyLabSeeder
         return script.ToString().Replace("\r\n", "\n");
     }
 
-    private static string S(string value) => $"'{value.Replace("'", "''")}'::text";
+    /// <summary>A SQL text literal, or NULL where there is no value to write.</summary>
+    private static string S(string? value) =>
+        value is null ? "NULL::text" : $"'{value.Replace("'", "''")}'::text";
     private static string I(int? value) => value is null ? "NULL::integer" : value.Value.ToString(CultureInfo.InvariantCulture);
     private static string D(decimal? value) => value is null ? "NULL::numeric" : $"{value.Value.ToString(CultureInfo.InvariantCulture)}::numeric";
 }

@@ -15,6 +15,11 @@ public sealed record LabAnalyteInfo(string? Category, string? Method);
 /// <param name="AnalyteOrder">Each report's analytes in the order the report master lists them,
 /// keyed by (report, analyte); results not in it print after, in the order they were entered.</param>
 /// <param name="Categories">The report master's category per report, printed beside its name.</param>
+/// <param name="Departments">
+/// Each report's own department, where it names one. Blank or missing falls
+/// back to what its category implies, which is resolved in <see cref="Sections"/>
+/// so no format has to work it out for itself.
+/// </param>
 /// <param name="AnalyteInfo">
 /// Each analyte's category and method, for the formats that print them.
 /// Optional, so a caller that needs neither - and every test of Format A -
@@ -25,12 +30,18 @@ public sealed record LabReportData(
     Patient? Patient,
     IReadOnlyDictionary<(Guid ReportId, Guid AnalyteId), int> AnalyteOrder,
     IReadOnlyDictionary<Guid, string> Categories,
-    IReadOnlyDictionary<Guid, LabAnalyteInfo>? AnalyteInfo = null)
+    IReadOnlyDictionary<Guid, LabAnalyteInfo>? AnalyteInfo = null,
+    IReadOnlyDictionary<Guid, string>? Departments = null)
 {
     private static readonly Dictionary<Guid, LabAnalyteInfo> None = [];
 
+    private static readonly Dictionary<Guid, string> NoDepartments = [];
+
     /// <summary>The analyte lookup, empty rather than null when none was supplied.</summary>
     public IReadOnlyDictionary<Guid, LabAnalyteInfo> Analytes => AnalyteInfo ?? None;
+
+    /// <summary>The department lookup, empty rather than null when none was supplied.</summary>
+    public IReadOnlyDictionary<Guid, string> Department => Departments ?? NoDepartments;
 }
 
 /// <summary>One printed result row.</summary>
@@ -58,7 +69,13 @@ public sealed record LabReportLine(string Test, string Value, string Units, stri
 }
 
 /// <summary>One ordered report (panel) as printed: its band, its rows, its notes.</summary>
-public sealed record LabReportSection(string Title, string? Category, IReadOnlyList<LabReportLine> Lines, string? Notes);
+/// <param name="Department">
+/// Where the test is reported from, already resolved: the report's own
+/// department if it names one, else the one its category implies, else the
+/// category. Null only when the report has neither.
+/// </param>
+public sealed record LabReportSection(string Title, string? Category, IReadOnlyList<LabReportLine> Lines, string? Notes,
+                                      string? Department = null);
 
 /// <summary>
 /// The laboratory report: clinical only, laid out like a reference lab's.
@@ -101,7 +118,10 @@ public static class LabReportDocument
                     .ThenBy(x => x.EnteredOn)
                     .Select(x => new LabReportLine(x.AnalyteName, x.ResultValue.Trim(), x.Units, x.ReferenceRangeDisplay, x.Flag, x.AnalyteId))
                     .ToList(),
-                string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim()))
+                string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim(),
+                LabDepartments.Resolve(
+                    r.ReportId is { } did && data.Department.TryGetValue(did, out var dept) ? dept : null,
+                    r.ReportId is { } cid && data.Categories.TryGetValue(cid, out var cat) ? cat : null)))
             .Where(s => s.Lines.Count > 0)
             .ToList();
 

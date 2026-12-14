@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import type { LabAnalyte, LabReport } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { LAB_DEPARTMENTS, DEPARTMENT_FOR_CATEGORY } from './labDepartments';
 
 interface Props {
   existing: LabReport | null;
@@ -21,6 +22,7 @@ interface Props {
 export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');
   const [category, setCategory] = useState(existing?.category ?? '');
+  const [department, setDepartment] = useState(existing?.department ?? '');
   const [price, setPrice] = useState(existing ? String(existing.price) : '');
   const [sequenceOrder, setSequenceOrder] = useState(String(existing?.sequenceOrder ?? 0));
   const [active, setActive] = useState(existing?.active ?? true);
@@ -62,6 +64,7 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
     setChosen(pristine.current);
     setName(existing?.name ?? '');
     setCategory(existing?.category ?? '');
+    setDepartment(existing?.department ?? '');
     setPrice(existing ? String(existing.price) : '');
     setSequenceOrder(String(existing?.sequenceOrder ?? 0));
     setActive(existing?.active ?? true);
@@ -103,6 +106,7 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
         id: existing?.id ?? null,
         name: name.trim(),
         category: category.trim(),
+        department: department.trim() || null,
         price: Number(price) || 0,
         sequenceOrder: Number(sequenceOrder) || 0,
         active,
@@ -157,6 +161,26 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
             <label>Category</label>
             <input value={category} onChange={(e) => setCategory(e.target.value)} />
             <p className="hint">Left blank, this becomes “Others”.</p>
+          </div>
+
+          <div className="settings-row">
+            <label>Department</label>
+            <input
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              list="lab-departments"
+              placeholder={DEPARTMENT_FOR_CATEGORY[category.trim().toLowerCase()] ?? 'Pathology'}
+            />
+            <datalist id="lab-departments">
+              {LAB_DEPARTMENTS.map((d) => <option key={d} value={d} />)}
+            </datalist>
+            <p className="hint">
+              Printed as the <strong>DEPARTMENT OF ...</strong> heading above this test on Format B
+              reports. Leave it blank to use the department the category implies (shown greyed
+              above) - set it only where your lab works the sample somewhere else. A department is
+              where the sample is run, so there are only a handful of them; the category is how you
+              find the test when ordering, and can be as detailed as you like.
+            </p>
           </div>
 
           <div className="settings-row">

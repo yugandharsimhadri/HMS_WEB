@@ -68,21 +68,23 @@ public static class LabReportFormatB
     public static IReadOnlyList<FormatBBlock> Blocks(LabReportData data) =>
         LabReportDocument.Sections(data)
             .Select(section => new FormatBBlock(
-                Department(section.Category),
+                Department(section.Department),
                 section.Title,
                 RowsOf(section, data.Analytes),
                 section.Notes))
             .ToList();
 
     /// <summary>
-    /// "Hematology" becomes "DEPARTMENT OF HEMATOLOGY". A panel whose master
-    /// row carries no category prints the generic heading rather than the
-    /// word DEPARTMENT followed by nothing.
+    /// "Hematology" becomes "DEPARTMENT OF HEMATOLOGY". The department has
+    /// already been resolved by <see cref="LabReportDocument.Sections"/> -
+    /// the report's own, else the one its category implies, else the
+    /// category. A report with none of those prints the generic heading
+    /// rather than the word DEPARTMENT followed by nothing.
     /// </summary>
-    public static string Department(string? category) =>
-        string.IsNullOrWhiteSpace(category)
+    public static string Department(string? department) =>
+        string.IsNullOrWhiteSpace(department)
             ? "DEPARTMENT OF PATHOLOGY"
-            : $"DEPARTMENT OF {category.Trim().ToUpperInvariant()}";
+            : $"DEPARTMENT OF {department.Trim().ToUpperInvariant()}";
 
     /// <summary>
     /// A section's rows, with a heading inserted before each run of analytes

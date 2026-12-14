@@ -25,7 +25,12 @@ public sealed class LabReportFormatBTests
     /// Gives the urine panel's analytes two different categories, the shape
     /// that earns sub-headings. Off, they all share one.
     /// </param>
-    private static Built Sample(bool withMethods = true, bool urineCategories = true, bool allNormal = false)
+    /// <param name="departments">
+    /// What each test master names as its department. Null means neither
+    /// names one, the shape a clinic is in before it edits them.
+    /// </param>
+    private static Built Sample(bool withMethods = true, bool urineCategories = true, bool allNormal = false,
+                                (string Cbc, string Cue)? departments = null)
     {
         var cbcId = Guid.NewGuid();
         var cueId = Guid.NewGuid();
@@ -92,23 +97,46 @@ public sealed class LabReportFormatBTests
         };
 
         var patient = new Patient { Name = "MRS SANGEETA", PatientNo = "P00031", Age = 30, Gender = Gender.Female };
-        var categories = new Dictionary<Guid, string> { [cbcId] = "Hematology", [cueId] = "Clinical Pathology" };
+        var categories = new Dictionary<Guid, string> { [cbcId] = "Hematology", [cueId] = "Urine" };
+        var departmentsById = departments is { } d
+            ? new Dictionary<Guid, string> { [cbcId] = d.Cbc, [cueId] = d.Cue }
+            : [];
         var clinic = new ClinicProfile { Name = "Sunrise Clinic & Diagnostics", AddressLine = "MG Road", Phone = "0866 2412345" };
 
-        return new Built(new LabReportData(order, patient, masterOrder, categories, analytes), clinic);
+        return new Built(new LabReportData(order, patient, masterOrder, categories, analytes, departmentsById), clinic);
     }
 
     [Fact]
-    public void Each_test_prints_under_its_department()
+    public void Each_test_prints_under_the_department_its_master_names()
     {
-        var blocks = LabReportFormatB.Blocks(Sample().Data);
+        var blocks = LabReportFormatB.Blocks(Sample(departments: ("Hematology", "Clinical Pathology")).Data);
 
         Assert.Equal(["DEPARTMENT OF HEMATOLOGY", "DEPARTMENT OF CLINICAL PATHOLOGY"], blocks.Select(b => b.Department));
         Assert.Equal(["Complete Blood Count - CBC", "Complete Urine Examination (CUE)"], blocks.Select(b => b.TestName));
     }
 
     [Fact]
-    public void A_panel_whose_master_row_has_no_category_still_gets_a_department()
+    public void A_test_with_no_department_falls_back_to_the_one_its_category_implies()
+    {
+        // This is what a clinic that has never opened the field gets. The
+        // urine panel's category is "Urine", and "DEPARTMENT OF URINE" is
+        // exactly the heading the department field exists to stop printing.
+        var blocks = LabReportFormatB.Blocks(Sample().Data);
+
+        Assert.Equal(["DEPARTMENT OF HEMATOLOGY", "DEPARTMENT OF CLINICAL PATHOLOGY"], blocks.Select(b => b.Department));
+    }
+
+    [Fact]
+    public void A_department_on_the_master_beats_the_category()
+    {
+        // A lab that works urine in its own department says so once.
+        var blocks = LabReportFormatB.Blocks(Sample(departments: ("Hematology", "Microbiology")).Data);
+
+        Assert.Equal("DEPARTMENT OF MICROBIOLOGY", blocks.Last().Department);
+    }
+
+    [Fact]
+    public void A_panel_with_neither_a_department_nor_a_category_still_gets_a_heading()
     {
         // "DEPARTMENT OF" followed by nothing reads as a fault on the page.
         Assert.Equal("DEPARTMENT OF PATHOLOGY", LabReportFormatB.Department(null));

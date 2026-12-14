@@ -292,6 +292,12 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   examination); a panel whose analytes share one prints flat. The desktop had one fixed layout -
   this is an extension, not parity.
 
+  The heading comes from the test's own **Department** (Masters > Lab reports), falling back to
+  the one its category implies and then to the category itself. Department and category are
+  separate on purpose: a category is how the ordering screen is organised and is as detailed as a
+  clinic wants (Thyroid, Vitamins, Cardiac), while a department is where the sample is worked.
+  Reading the heading from the category is what printed "DEPARTMENT OF VITAMINS".
+
   Format B departs from the sheet it copies in exactly two places, both deliberate:
 
   - **Continuation pages identify the patient.** The sample's second page carries column headings,

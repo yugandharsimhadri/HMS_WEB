@@ -2604,6 +2604,16 @@ numbers for the same sample.
 panel whose analytes span more than one (the physical and chemical halves of a urine
 examination). A panel whose analytes all share one category prints as a flat list.
 
+**Department** on a report is the laboratory section it is reported from — Biochemistry,
+Hematology, Clinical Pathology, Immunology and so on. **Format B** prints it as the
+`DEPARTMENT OF ...` heading above the test. Leave it blank and the department your category
+implies is used instead, shown greyed in the box; set it only where your lab works the sample
+somewhere else. It is a separate field from **Category** because the two are different
+questions: the category is how you find the test when ordering, and can be as detailed as you
+like (Thyroid, Vitamins, Cardiac), while the department is where the sample is actually run and
+there are only a handful. Any text is accepted, so a department not on the list can still be
+named.
+
 **Report Master** bundles analytes into one billable report — the CBC seen
 above, for instance, bundles Hemoglobin, Total Leukocyte Count and more.
 **Package Master** bundles reports into one flat-priced package, the same

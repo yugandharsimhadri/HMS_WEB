@@ -1713,6 +1713,20 @@ public class LabReport : BaseEntity
     public string Name { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The laboratory department this test is reported from - the
+    /// "DEPARTMENT OF BIOCHEMISTRY" heading a report format prints above it.
+    ///
+    /// Separate from <see cref="Category"/> on purpose: a category is how the
+    /// ordering screen is organised and is as fine-grained as a clinic wants
+    /// (Thyroid, Vitamins, Cardiac), while a department is where the sample is
+    /// actually worked and there are only ever a handful. Null falls back to
+    /// the department the category implies - see
+    /// <see cref="LabDepartments.Resolve"/> - so this is only set when a
+    /// clinic disagrees with that.
+    /// </summary>
+    public string? Department { get; set; }
+
     /// <summary>Default price for ordering the whole panel.</summary>
     public decimal Price { get; set; }
 

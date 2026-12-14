@@ -12,6 +12,49 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A test master names its department, and the seeded ones come with proper names
+
+Format B prints a `DEPARTMENT OF ...` heading above each test, and it was reading that from the
+test's **category**. Categories are how a clinic finds a test when ordering, so they are as
+fine-grained as the people using that screen want - which gave "DEPARTMENT OF URINE",
+"DEPARTMENT OF VITAMINS" and "DEPARTMENT OF TUMOUR MARKERS". A department is where the sample is
+actually worked and there are only ever a handful.
+
+**Masters > Lab reports** gains a **Department** box with the usual list - Biochemistry, Clinical
+Pathology, Cytology, Hematology, Histopathology, Hormones, Immunology, Microbiology, Molecular
+Biology, Serology - and it takes any text, so a lab running something else can name it. Blank
+falls back to the department the category implies, shown greyed in the box, so the field only has
+to be touched where a clinic disagrees.
+
+The mapping is taken from the diagnostic centre whose format this reproduces, not invented:
+immunoassays (**thyroid, B12, tumour markers**) are reported from **Immunology** rather than
+Biochemistry, bleeding and clotting times from **Hematology** rather than a coagulation department
+of their own, and urine, stool and semen from **Clinical Pathology**. Worth knowing that one of
+that lab's own reports says "DEPARTMENT OF BIO CHEMISTRY" while the rest say "BIOCHEMISTRY" -
+which is what a free-text heading with no master behind it gets you, and the reason this is a
+field with a list rather than another text box.
+
+- Migration: `LabReportDepartment` - one nullable `Department` column on `LabReports`, **and a
+  backfill** that fills it in from each test's existing category, so a clinic upgrading gets
+  correct headings without opening eighty-nine test masters. **DATABASE CHANGE.**
+- New clinics: `PathologyLabSeeder` writes the department for all 89 seeded reports, derived from
+  the same mapping rather than 89 more literals - so a clinic seeded today and one upgraded
+  yesterday print the same heading.
+- `LabDepartments` (`Core/LabDepartments.cs`) holds the suggestion list and the mapping;
+  `Resolve(department, category)` is the order of preference - the test's own, else the category's,
+  else the category itself, so a category nobody mapped still prints something real.
+- `LabReportSection` gained `Department`, resolved once in `LabReportDocument.Sections`, so no
+  format works it out for itself.
+- Files: `Core/LabDepartments.cs`, `Core/Entities.cs`, `Data/PathologyLabSeeder.cs`,
+  `Data/PathologyLabService.cs`, `Api/Controllers/PathologyLabController.cs`,
+  `Api/Controllers/PrintController.cs`, `Printing/LabReportDocument.cs`,
+  `Printing/LabReportFormatB.cs`, `frontend/src/masters/LabReportEditorDialog.tsx`,
+  `frontend/src/masters/labDepartments.ts`.
+- Tests: `LabDepartmentsTests.cs` (9), including one that reads the migration's SQL back and
+  asserts its `CASE` arms agree with `LabDepartments.ForCategory` - the duplication is only safe
+  while the two say the same thing - and one that fails if any seeded report's category has no
+  department. `LabReportFormatBTests` gained the three sources of a heading.
+
 ### Pathology lab reports can print in a second format, picked in Settings
 
 A clinic coming off paper wants the report sheet its own doctors already read, and every

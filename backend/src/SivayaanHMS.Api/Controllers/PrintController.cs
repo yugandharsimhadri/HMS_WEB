@@ -58,10 +58,13 @@ public class PrintController(
             .Where(x => reportIds.Contains(x.ReportId))
             .Select(x => new { x.ReportId, x.AnalyteId, x.SequenceOrder })
             .ToListAsync();
-        var categories = await db.LabReports.IgnoreQueryFilters()
+        var masters = await db.LabReports.IgnoreQueryFilters()
             .Where(r => reportIds.Contains(r.Id) && r.TenantId == db.TenantId)
-            .Select(r => new { r.Id, r.Category })
-            .ToDictionaryAsync(r => r.Id, r => r.Category);
+            .Select(r => new { r.Id, r.Category, r.Department })
+            .ToListAsync();
+        var categories = masters.ToDictionary(r => r.Id, r => r.Category);
+        var departments = masters.Where(r => !string.IsNullOrWhiteSpace(r.Department))
+            .ToDictionary(r => r.Id, r => r.Department!);
 
         // Each analyte's own category and method, for the formats that group
         // rows under a heading or print how a result was measured. Loaded for
@@ -78,7 +81,8 @@ public class PrintController(
             order, patient,
             analyteOrder.GroupBy(x => (x.ReportId, x.AnalyteId)).ToDictionary(g => g.Key, g => g.Min(x => x.SequenceOrder)),
             categories,
-            analytes);
+            analytes,
+            departments);
 
         return Inline(LabReportPrinter.Generate(theme.LabReportFormat, data, clinic, theme, DateTime.Now, header),
                       $"lab-report-{order.OrderNo}.pdf");

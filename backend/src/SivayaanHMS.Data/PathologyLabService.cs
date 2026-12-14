@@ -246,6 +246,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             entity = existing;
             entity.Name = report.Name.Trim();
             entity.Category = report.Category.Trim();
+            entity.Department = string.IsNullOrWhiteSpace(report.Department) ? null : report.Department.Trim();
             entity.Price = report.Price;
             entity.SequenceOrder = report.SequenceOrder;
             entity.Active = report.Active;

@@ -1307,6 +1307,12 @@ export interface LabReport {
   id: string;
   name: string;
   category: string;
+  /**
+   * The laboratory department the test is reported from, printed as the
+   * "DEPARTMENT OF ..." heading by formats that show it. Null falls back to
+   * the department the category implies.
+   */
+  department: string | null;
   price: number;
   sequenceOrder: number;
   active: boolean;

@@ -78,9 +78,14 @@ public record SaveReferenceRangeRequest(
 /// order is the order results are entered and printed in, which is why it is
 /// a list rather than a set.
 /// </summary>
+/// <param name="Department">
+/// The laboratory department the test is reported from, printed as the
+/// "DEPARTMENT OF ..." heading by formats that show it. Blank falls back to
+/// the department the category implies.
+/// </param>
 public record SaveLabReportRequest(
     Guid? Id, string Name, string? Category, decimal Price, int SequenceOrder,
-    bool Active, List<Guid> AnalyteIds);
+    bool Active, List<Guid> AnalyteIds, string? Department = null);
 
 /// <summary>A bundle of reports at one price — a health-check package. As
 /// with a dental package the price is quoted rather than summed, because the
@@ -252,6 +257,7 @@ public class PathologyLabController(
 
         report.Name = request.Name.Trim();
         report.Category = string.IsNullOrWhiteSpace(request.Category) ? "Others" : request.Category.Trim();
+        report.Department = string.IsNullOrWhiteSpace(request.Department) ? null : request.Department.Trim();
         report.Price = request.Price;
         report.SequenceOrder = request.SequenceOrder;
         report.Active = request.Active;
