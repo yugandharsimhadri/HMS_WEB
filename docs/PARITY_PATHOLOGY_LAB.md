@@ -254,3 +254,10 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
     this extends it rather than diverging.
   - The result box is no longer an HTML number input, so the server refuses free text in a numeric
     analyte instead — the guard moved rather than went.
+
+- **Reference ranges before the result is typed** (Dec 2026): `GET /api/lab/orders/{id}/result-rows`
+  returns the whole entry screen in one call, each range matched to the patient's gender and age.
+  The desktop showed the range as the technician typed; the web edition had regressed to showing
+  it only after saving, so this restores parity rather than extending it.
+  - A saved result keeps the range it was filed against; only an unsaved row reads the master.
+  - Replaces a request per panel (27 on a big order) with four queries.

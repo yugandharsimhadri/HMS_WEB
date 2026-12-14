@@ -2481,8 +2481,10 @@ Entered → Verified → Completed**. **Save results** needs at least one row
 filled in; **Verify** needs every test either filled in or cancelled; **Print
 report** stays greyed out until the order is verified.
 
-> A result outside its own reference range flags itself automatically — H
-> or L beside the value — the moment it is saved, no separate step needed.
+> Each analyte shows the reference range for **this patient** — matched to
+> their age and sex — before you type anything, so you can check a value
+> as you enter it. A result outside its range flags itself automatically,
+> H or L beside the value, the moment it is saved.
 
 ### When the analyser could not read a number
 

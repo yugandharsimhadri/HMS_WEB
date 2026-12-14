@@ -155,6 +155,37 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             (r.MaxAgeYears is null || ageYears <= r.MaxAgeYears));
     }
 
+    /// <summary>
+    /// The reference range as the screen and the report both show it. One
+    /// place, because the lab counter now sees the range before saving and
+    /// the saved result keeps its own frozen copy — if these two drifted, a
+    /// technician would watch the range change under them on save.
+    ///
+    /// A plain hyphen, not an en dash. The desktop drew this with WPF and the
+    /// system font; the web edition renders it into a PDF whose embedded font
+    /// subset has no U+2013, so an en dash printed as a replacement character
+    /// on the report itself — the same reason every document here writes
+    /// "Rs." rather than the rupee sign.
+    ///
+    /// One-sided ranges ("&lt; 200" for cholesterol, "&gt; 40" for HDL) print and
+    /// flag on their one side; they used to print nothing and never flag.
+    /// Trailing zeros go: the column keeps two places, so 13 printed as 13.00.
+    /// </summary>
+    public static string RangeDisplay(LabAnalyteReferenceRange? range)
+    {
+        if (range is null) return "";
+        if (!string.IsNullOrWhiteSpace(range.TextRange)) return range.TextRange;
+
+        static string Show(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return (range.LowValue, range.HighValue) switch
+        {
+            ({ } low, { } high) => $"{Show(low)} - {Show(high)}",
+            ({ } low, null) => $"> {Show(low)}",
+            (null, { } high) => $"< {Show(high)}",
+            _ => "",
+        };
+    }
+
     // ── Report (panel) master ──────────────────────────────────────────────
 
     public async Task<List<LabReport>> SearchReportsAsync(string? term, bool activeOnly = false)
@@ -515,6 +546,96 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
     // ── Result entry ───────────────────────────────────────────────────────
 
+    /// <summary>
+    /// One analyte on one ordered panel, with everything the result-entry
+    /// screen needs to show the row before anything is typed into it.
+    /// </summary>
+    public sealed record LabResultRow(
+        Guid OrderReportId,
+        string ReportName,
+        bool Cancelled,
+        Guid AnalyteId,
+        string AnalyteName,
+        string Units,
+        LabResultType ResultType,
+        string Value,
+        string ReferenceRange,
+        LabResultFlag? Flag);
+
+    /// <summary>
+    /// Every row of an order's result-entry screen, in one pass.
+    ///
+    /// The reference range comes back whether or not a result has been saved,
+    /// matched to this patient's gender and age. It used to arrive only on the
+    /// saved result, so a technician worked down a long panel with nothing to
+    /// check each value against and found out what was abnormal only after
+    /// saving — on a 27-panel order, 88 values entered blind.
+    ///
+    /// Four queries whatever the order's size. The screen used to fetch each
+    /// panel's analytes separately, which was 27 round trips on that order,
+    /// each holding a pooled connection.
+    /// </summary>
+    public async Task<List<LabResultRow>> GetResultRowsAsync(Guid orderId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var order = await db.LabOrders.AsNoTracking().AsSplitQuery()
+            .Include(o => o.Reports).ThenInclude(r => r.Results)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) return [];
+
+        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == order.PatientId);
+
+        var lines = order.Reports.Where(r => !r.IsDeleted && r.ReportId is not null).ToList();
+        var reportIds = lines.Select(r => r.ReportId!.Value).Distinct().ToList();
+
+        var membership = await db.LabReportAnalytes.AsNoTracking()
+            .Where(x => reportIds.Contains(x.ReportId))
+            .OrderBy(x => x.SequenceOrder)
+            .Select(x => new { x.ReportId, x.SequenceOrder, x.Analyte })
+            .ToListAsync();
+
+        var analyteIds = membership.Select(x => x.Analyte.Id).Distinct().ToList();
+        var ranges = await db.LabAnalyteReferenceRanges.AsNoTracking()
+            .Where(r => analyteIds.Contains(r.AnalyteId))
+            .ToListAsync();
+
+        // Matched here rather than per analyte: the rows are already in hand,
+        // and one round trip each would be the very thing this method exists
+        // to stop.
+        string RangeFor(Guid analyteId)
+        {
+            if (patient is null) return "";
+            var match = ranges.FirstOrDefault(r =>
+                r.AnalyteId == analyteId &&
+                (r.Gender is null || r.Gender == patient.Gender) &&
+                (r.MinAgeYears is null || patient.Age >= r.MinAgeYears) &&
+                (r.MaxAgeYears is null || patient.Age <= r.MaxAgeYears));
+            return RangeDisplay(match);
+        }
+
+        var rows = new List<LabResultRow>();
+        foreach (var line in lines)
+        {
+            foreach (var entry in membership.Where(m => m.ReportId == line.ReportId!.Value).OrderBy(m => m.SequenceOrder))
+            {
+                var saved = line.Results.FirstOrDefault(r => !r.IsDeleted && r.AnalyteId == entry.Analyte.Id);
+                rows.Add(new LabResultRow(
+                    line.Id, line.ReportName, line.IsCancelled,
+                    entry.Analyte.Id, entry.Analyte.Name, entry.Analyte.Units, entry.Analyte.ResultType,
+                    saved?.ResultValue ?? "",
+                    // A saved result keeps the range it was filed against, so an
+                    // edit to the master later does not rewrite history. Only an
+                    // unsaved row asks the master what it says today.
+                    saved is not null ? saved.ReferenceRangeDisplay : RangeFor(entry.Analyte.Id),
+                    saved?.Flag));
+            }
+        }
+
+        return rows;
+    }
+
+
     /// <summary>How far an analyser could pin a numeric result down.</summary>
     public enum NumericBound
     {
@@ -616,36 +737,12 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
                 if (range is not null)
                 {
-                    if (!string.IsNullOrWhiteSpace(range.TextRange))
-                    {
-                        rangeDisplay = range.TextRange;
-                    }
-                    else if (range.LowValue is not null || range.HighValue is not null)
-                    {
-                        // A plain hyphen, not an en dash. The desktop drew
-                        // this with WPF and the system font; the web edition
-                        // renders it into a PDF whose embedded font subset
-                        // has no U+2013, so an en dash printed as a
-                        // replacement character on the report itself — the
-                        // same reason every document here writes "Rs."
-                        // rather than the rupee sign.
-                        //
-                        // One-sided ranges ("< 200" for cholesterol, "> 40" for
-                        // HDL) print and flag on their one side; they used to
-                        // print nothing and never flag. Trailing zeros go:
-                        // the column keeps two places, so 13 printed as 13.00.
-                        static string Show(decimal v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                        rangeDisplay = (range.LowValue, range.HighValue) switch
-                        {
-                            ({ } low, { } high) => $"{Show(low)} - {Show(high)}",
-                            ({ } low, null) => $"> {Show(low)}",
-                            (null, { } high) => $"< {Show(high)}",
-                            _ => "",
-                        };
+                    rangeDisplay = RangeDisplay(range);
 
-                        if (resultType == LabResultType.Numeric && ParseNumeric(resultValue) is { } numeric)
-                            flag = FlagFor(numeric, range.LowValue, range.HighValue);
-                    }
+                    if (string.IsNullOrWhiteSpace(range.TextRange)
+                        && resultType == LabResultType.Numeric
+                        && ParseNumeric(resultValue) is { } numeric)
+                        flag = FlagFor(numeric, range.LowValue, range.HighValue);
                 }
             }
         }

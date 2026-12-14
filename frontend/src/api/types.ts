@@ -1337,6 +1337,25 @@ export interface LabResult {
   verifiedBy: string | null;
 }
 
+/**
+ * One analyte on one ordered panel, as the result-entry screen needs it.
+ * The reference range is matched to the patient and arrives whether or not
+ * a result has been saved, so the technician can check a value as it is
+ * typed instead of after.
+ */
+export interface LabResultRow {
+  orderReportId: string;
+  reportName: string;
+  cancelled: boolean;
+  analyteId: string;
+  analyteName: string;
+  units: string;
+  resultType: LabResultType;
+  value: string;
+  referenceRange: string;
+  flag: LabResultFlag | null;
+}
+
 export interface LabOrderReport {
   id: string;
   orderId: string;

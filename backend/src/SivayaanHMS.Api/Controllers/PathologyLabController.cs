@@ -435,6 +435,16 @@ public class PathologyLabController(
         }
     }
 
+    /// <summary>
+    /// Every row of the result-entry screen in one call, with the reference
+    /// range matched to this patient whether or not a result has been saved.
+    /// The screen used to fetch each panel's analytes on its own and had no
+    /// range to show until after a save.
+    /// </summary>
+    [HttpGet("orders/{id:guid}/result-rows")]
+    public async Task<ActionResult<List<PathologyLabService.LabResultRow>>> ResultRows(Guid id)
+        => Ok(await lab.GetResultRowsAsync(id));
+
     // ── Results ────────────────────────────────────────────────────────────
 
     /// <summary>

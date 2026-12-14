@@ -12,6 +12,28 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### The lab counter sees each reference range before typing the result, not after
+
+No database change.
+
+The range and flag columns were filled only from a saved result, so a technician worked down a
+panel with nothing to check each value against and learnt what was abnormal only on save. On the
+27-panel order this module was tested with, that was 88 values entered blind.
+
+- New `GET /api/lab/orders/{id}/result-rows` returns every row of the screen in one call, each
+  with the reference range matched to **this patient's** gender and age — Hemoglobin reads
+  13 - 17 for an adult man and 11 - 14 for a child, as it should.
+- A saved result still shows the range it was **filed against**, not today's master. Editing a
+  range must not rewrite a report that has already gone out; only an unsaved row asks the master
+  what it says now.
+- The screen used to fetch each panel's analytes separately — 27 round trips on that order, each
+  holding a pooled connection. It is four queries now, whatever the order's size
+  (`docs/PERFORMANCE.md`).
+- `RangeDisplay` is one shared formatter now, so the range on screen and the range frozen onto a
+  saved result cannot drift apart and change under the technician on save.
+- Files: `Data/PathologyLabService.cs`, `Api/Controllers/PathologyLabController.cs`,
+  `api/types.ts`, `pages/PathologyLabPage.tsx`, `tests/LabResultRowTests.cs` (7 new tests).
+
 ### A result the analyser could not read past: "< 148" and "> 1000"
 
 No database change.

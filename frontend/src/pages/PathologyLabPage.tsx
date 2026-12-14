@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
-  LabAnalyte,
   LabOrder,
   LabOrderStatus,
   LabPackageConsultationStatus,
   LabPackageMaster,
   LabReport,
+  LabResultRow,
   LabResultType,
   PaymentMode,
   Patient,
@@ -178,33 +178,26 @@ export function PathologyLabPage() {
 
   /** Every analyte of every ordered report, flattened onto one list and
    * pre-filled with whatever has already been entered. */
+  // One call for the whole screen. The server matches each reference range to
+  // this patient and sends it whether or not a result has been saved, so the
+  // range is on screen before anything is typed. This used to be a request per
+  // panel - 27 of them on a big order - and the range column sat empty until
+  // the save came back.
   const loadResultRows = useCallback(async (orderId: string) => {
     try {
-      const order = await api.get<LabOrder>(`/api/lab/orders/${orderId}`);
-      const rows: ResultRow[] = [];
-
-      for (const orderReport of order.reports) {
-        if (!orderReport.reportId) continue;
-        const analytes = await api.get<LabAnalyte[]>(`/api/lab/reports/${orderReport.reportId}/analytes`);
-
-        for (const analyte of analytes) {
-          const existing = orderReport.results.find((r) => r.analyteId === analyte.id);
-          rows.push({
-            key: `${orderReport.id}:${analyte.id}`,
-            orderReportId: orderReport.id,
-            reportName: orderReport.reportName,
-            analyteId: analyte.id,
-            analyteName: analyte.name,
-            units: analyte.units,
-            resultType: analyte.resultType,
-            value: existing?.resultValue ?? '',
-            referenceRange: existing?.referenceRangeDisplay ?? '',
-            flag: existing?.flag ?? '',
-          });
-        }
-      }
-
-      setResultRows(rows);
+      const rows = await api.get<LabResultRow[]>(`/api/lab/orders/${orderId}/result-rows`);
+      setResultRows(rows.map((r) => ({
+        key: `${r.orderReportId}:${r.analyteId}`,
+        orderReportId: r.orderReportId,
+        reportName: r.reportName,
+        analyteId: r.analyteId,
+        analyteName: r.analyteName,
+        units: r.units,
+        resultType: r.resultType,
+        value: r.value,
+        referenceRange: r.referenceRange,
+        flag: r.flag ?? '',
+      })));
     } catch {
       setResultRows([]);
     }
