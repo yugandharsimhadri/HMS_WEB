@@ -12,6 +12,26 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Pathology Lab: the step bar and counter tidied
+
+No database change. Frontend only.
+
+- **Step bar:** each step is now a two-line card. The app's general button rule (one fixed height,
+  centred, no wrap) had squeezed the second line out of the box and pushed the text off-centre.
+  The current step is tinted, a finished one shows a tick and its patient / order number, and a
+  step not reached yet is dashed. The empty captions ("—", "none chosen") now say what the step is
+  for ("pick from the list, or search", "after the patient", "sample and results").
+- **First step:** the patient search has a heading, **Or find a patient** (just **Find a
+  patient** when nothing is waiting), so it no longer floats under the worklist unexplained. The
+  worklist's From column reads on one line ("Diagnostics DX00001 · paid there · Dr. ...").
+- **Chosen patient** is one line in its card, with **Change patient** on the right, not a box
+  inside a box.
+- **Results toolbar:** **Mark sample collected** shows only while the order is still *Ordered*, and
+  **Verify** only until the order is verified, so neither reads as a step left to do. The "prints
+  once verified" note sits on the toolbar line; a rule separates the toolbar from the test.
+- Files: `frontend/src/pages/PathologyLabPage.tsx`, `frontend/src/lab/LabWorklist.tsx`,
+  `frontend/src/index.css` (`.flow-steps`, `.lab-find`, `.lab-order-actions`).
+
 ### Pathology Lab: three steps, and a test saved on its own
 
 No database change. **Removed endpoint**: `POST api/lab/orders/{id}/results`.

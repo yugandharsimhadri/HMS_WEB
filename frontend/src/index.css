@@ -1066,22 +1066,36 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   padding: 0;
   flex-wrap: wrap;
 }
-.flow-steps li { flex: 1 1 160px; }
+.flow-steps li { flex: 1 1 160px; min-width: 0; }
+/* A step is a two-line card, not a control: the app's button rule (one fixed
+   height, content centred) squeezed the second line out of it. */
 .flow-steps button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-start;
+  gap: 10px;
   width: 100%;
+  height: auto;
+  min-height: 46px;
   text-align: left;
-  padding: 8px 10px;
+  padding: 7px 12px;
   background: var(--c-surface);
   border: 1px solid var(--c-line);
-  border-radius: var(--radius);
+  border-radius: var(--r-md);
+  box-shadow: none;
   color: var(--c-text-2);
   font: inherit;
+  white-space: normal;
 }
 .flow-steps button:disabled { opacity: 1; cursor: default; }
-.flow-steps small { display: block; font-size: var(--fs-xs); color: var(--c-text-3); font-weight: 400; }
+.flow-steps button:disabled:hover { background: var(--c-surface); border-color: var(--c-line); }
+.flow-steps .step-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.flow-steps small {
+  display: block; font-size: var(--fs-xs); color: var(--c-text-3); font-weight: 400;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* Not reached yet: there, but quiet. */
+.flow-steps li:not(.on):not(.done) button { background: transparent; border-style: dashed; }
 .flow-steps .step-no {
   flex: none;
   width: 22px;
@@ -1094,7 +1108,8 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
   background: var(--c-line);
   color: var(--c-text-2);
 }
-.flow-steps .on button { border-color: var(--c-accent); color: var(--c-text); font-weight: 600; }
+.flow-steps .on button,
+.flow-steps .on button:disabled:hover { border-color: var(--c-accent); background: var(--c-accent-weak); color: var(--c-text); font-weight: 600; }
 .flow-steps .on .step-no { background: var(--c-accent); color: var(--c-surface); }
 .flow-steps .done button { color: var(--c-text); }
 .flow-steps .done button:not(:disabled):hover { border-color: var(--c-accent); }
@@ -2570,6 +2585,14 @@ button.link { background: none; border: 0; padding: 0; box-shadow: none; color: 
 .medical-labs .lab-flag { font-weight: 600; }
 .medical-labs .lab-check { color: var(--c-warn); font-weight: 600; }
 .lab-requests td { cursor: pointer; }
+/* Date and order number, and where it came from, each read on one line. */
+.lab-requests td:first-child, .lab-requests td:nth-child(4) { white-space: nowrap; }
+.lab-find h2 { margin-bottom: 8px; }
+/* The chosen patient is one line in its card, not a box inside a box. */
+.lab-find .counter-selected { background: none; border: 0; padding: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lab-find .counter-selected button { margin-left: auto; }
+.lab-order-actions { margin: 4px 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--c-line); }
+.lab-order-actions .hint { margin: 0; }
 .lab-order-lines { margin-top: 10px; }
 .lab-order-lines tfoot td { border-top: 1px solid var(--c-line-strong); padding-top: 8px; }
 .lab-order-entry { margin-top: 14px; }

@@ -494,20 +494,20 @@ export function PathologyLabPage() {
       <ol className="flow-steps">
         <li className={stage === 1 ? 'on' : 'done'}>
           <button type="button" onClick={changePatient} disabled={stage === 1}>
-            <span className="step-no">1</span>
-            <span>Patient<small>{patient ? patient.name : 'none chosen'}</small></span>
+            <span className="step-no">{stage > 1 ? '✓' : '1'}</span>
+            <span className="step-text">Patient<small>{patient ? patient.name : 'pick from the list, or search'}</small></span>
           </button>
         </li>
         <li className={stage === 2 ? 'on' : stage > 2 ? 'done' : undefined}>
           <button type="button" onClick={leaveOrder} disabled={stage !== 3}>
-            <span className="step-no">2</span>
-            <span>Order<small>{selectedOrder ? selectedOrder.orderNo : stage === 2 ? 'choose or create' : '—'}</small></span>
+            <span className="step-no">{stage > 2 ? '✓' : '2'}</span>
+            <span className="step-text">Order<small>{selectedOrder ? selectedOrder.orderNo : stage === 2 ? 'choose one, or make a new one' : 'after the patient'}</small></span>
           </button>
         </li>
         <li className={stage === 3 ? 'on' : undefined}>
           <button type="button" disabled>
             <span className="step-no">3</span>
-            <span>Results<small>{stage === 3 && selectedOrder ? STATUS_LABELS[selectedOrder.status] : '—'}</small></span>
+            <span className="step-text">Results<small>{stage === 3 && selectedOrder ? STATUS_LABELS[selectedOrder.status] : 'sample and results'}</small></span>
           </button>
         </li>
       </ol>
@@ -516,7 +516,8 @@ export function PathologyLabPage() {
         <LabWorklist orders={requested} statusLabels={STATUS_LABELS} onOpen={(o) => void openRequest(o)} />
       )}
 
-      <section className="card">
+      <section className="card lab-find">
+        {!patient && <h2>{requested.length > 0 ? 'Or find a patient' : 'Find a patient'}</h2>}
         {patient ? (
           <div className="counter-selected">
             <strong>{patient.name}</strong>
@@ -701,22 +702,24 @@ export function PathologyLabPage() {
             </p>
           )}
 
-          <div className="inline-form">
+          <div className="inline-form lab-order-actions">
             <button type="button" className="ghost" onClick={leaveOrder}>← Orders</button>
-            <button type="button" onClick={markCollected}>Mark sample collected</button>
-            <button type="button" onClick={verify}>Verify</button>
+            {/* Only while the sample is still to be taken: offered after it was, it read as a step left to do. */}
+            {selectedOrder.status === 'Ordered' && (
+              <button type="button" onClick={markCollected}>Mark sample collected</button>
+            )}
+            {!canPrint && <button type="button" onClick={verify}>Verify</button>}
             {/* Refused server-side too; disabled here so the reason is
                 visible before the click rather than after it. */}
-            <button type="button" className="ghost" disabled={!canPrint} onClick={() => void printReport()}>
+            <button type="button" className="ghost" disabled={!canPrint} onClick={() => void printReport()}
+              title={canPrint ? undefined : 'The report prints once the order is verified.'}>
               Print report
             </button>
             <button type="button" className="ghost" onClick={() => void printReceipt()}>
               Print receipt
             </button>
+            {!canPrint && <span className="hint">The report prints once the order is verified.</span>}
           </div>
-          {!canPrint && (
-            <p className="hint">The report prints once the order is verified.</p>
-          )}
 
           <ResultEntry
             order={selectedOrder}

@@ -2470,16 +2470,19 @@ Pharmacy.
 | Control | What it is for |
 |---|---|
 | **Add report** | Add one report at a time — or **apply a package** instead, for a bundle billed at its own price |
-| **Mark sample collected** | Records that the specimen has actually been taken |
+| **Mark sample collected** | Records that the specimen has actually been taken (shown only until it is) |
 | **Test** dropdown | Which test you are entering, and where each one stands |
 | **Save and continue** | Saves the test on screen and moves to the next one still waiting |
-| **Verify** | Releases the report, once every test is filled in or cancelled |
+| **Verify** | Releases the report, once every test is filled in or cancelled (gone once verified) |
 
 The screen works in three steps, shown across the top: **Patient**, then
 **Order**, then **Results**. Tests ordered from Diagnostics, the Dentist or a
 doctor are listed under **Waiting for the lab** on the first step — click one
 and it opens that patient's order straight at result entry, so you do not have
-to type a name you may not have. A step you have finished takes you back.
+to type a name you may not have. Otherwise, type a name or phone number under
+**Or find a patient**. The step you are on is highlighted, a finished one shows
+a tick and its patient or order number — click it to go back — and a step not
+reached yet is shown dashed.
 
 Results are entered **one test at a time**. Pick the test from the dropdown —
 it tells you where each one stands, `8 of 22`, `done`, `not reported` — fill it

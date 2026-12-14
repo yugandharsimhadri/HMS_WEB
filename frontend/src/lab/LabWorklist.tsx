@@ -21,7 +21,7 @@ export function LabWorklist({ orders, statusLabels, onOpen }: Props) {
   return (
     <section className="card">
       <h2>Waiting for the lab <span className="hint">· {orders.length}</span></h2>
-      <table className="rc-4 lab-requests">
+      <table className="lab-requests">
         <thead>
           <tr><th>Ordered</th><th>Patient</th><th>Tests</th><th>From</th><th>Status</th></tr>
         </thead>
@@ -38,10 +38,9 @@ export function LabWorklist({ orders, statusLabels, onOpen }: Props) {
                 {o.remarks && <div className="hint">{o.remarks}</div>}
               </td>
               <td>
-                {o.diagnosticBillId ? <>Diagnostics<div className="hint">{o.diagnosticBillNo} · paid there</div></>
-                  : o.dentalCaseId ? <>Dentist<div className="hint">on the dental case</div></>
-                  : 'Doctor'}
-                {o.referredBy && <div className="hint">{o.referredBy}</div>}
+                {o.diagnosticBillId ? <>Diagnostics {o.diagnosticBillNo}<div className="hint">paid there{o.referredBy ? ` · ${o.referredBy}` : ''}</div></>
+                  : o.dentalCaseId ? <>Dentist<div className="hint">on the dental case{o.referredBy ? ` · ${o.referredBy}` : ''}</div></>
+                  : <>Doctor{o.referredBy && <div className="hint">{o.referredBy}</div>}</>}
               </td>
               <td><span className="badge">{statusLabels[o.status]}</span></td>
             </tr>
