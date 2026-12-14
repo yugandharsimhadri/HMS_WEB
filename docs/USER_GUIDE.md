@@ -457,6 +457,52 @@ overdue vaccine reminder skipped — asks
   which screen, what, the patient, the amount taken off, the reason and who did
   it. Export to Excel or PDF like any report.
 
+## X. Put the queue on the waiting-room television
+
+So the room can see whose token is being seen and how many are still waiting,
+without anybody having to ask at the desk.
+
+**The usual way — a second tab on the reception PC**
+
+1. Plug the television into the PC and set Windows to **Extend these displays**
+   (Windows key + P → *Extend*).
+2. On **OPD Queue**, click **Waiting-room screen ↗**. It opens in a new tab.
+3. Drag that tab out into its own window, push the window onto the television,
+   and click **Full screen** in its bottom corner.
+4. Carry on working in the first tab. The board updates itself every few
+   seconds; nobody has to touch it again.
+
+The board shows the clinic's name and the time, then for each doctor: the token
+**now being seen** with the patient's name, the **next** five tokens, and how
+many are waiting altogether. With more than one doctor working, a small box in
+the bottom corner can hold the board to just one of them — move the mouse to
+bring the controls back. **It never shows a phone number, a date of birth, an
+age, a fee or who is signed in.**
+
+If the reception PC's session ends (nobody has signed in for eight hours), the
+television says *Display paused* instead of showing a password box. Sign in at
+the desk as usual and the board comes back by itself.
+
+**The other way — a television with its own stick or smart TV**
+
+Only if the television is not driven by the reception PC. **Admin only**:
+
+1. **Settings → Features**, scroll to **Waiting-room screen**.
+2. Switch on **Let a television show the board without signing in**.
+3. **Copy address**, and open that address on the television's own browser.
+   Bookmark it, or set it as the browser's start page so it comes up after a
+   power cut.
+
+That address needs no password. It shows the same board and nothing else — no
+patient record can be opened from it — but treat it as a screen you have put on
+a wall, not as a login: anybody with the address sees the token board. If a
+television is lost, replaced or the address gets out, click **New address**:
+every old address stops working at once, and you set the television up again
+with the new one.
+
+Switching the box back off closes every such address. It does not affect the
+second-tab way above, which needs none of this.
+
 ---
 
 # 1. The window
@@ -754,6 +800,14 @@ Not pictured above: **Pharmacy** (counter sale, medicines, inventory — on by
 default, same reason as OPD) and **Diagnostics — lab test billing** (adds
 **Diagnostics**: a test master and diagnostic billing — [section 11](#11-diagnostics)),
 both further up the same list.
+
+### Waiting-room screen
+
+At the bottom of this tab, for **Admin** logins only. This box is needed only
+when the waiting-room television is driven by its own stick or smart TV rather
+than by the reception PC — the ordinary way of putting the queue on a television
+is one click on the OPD screen and needs nothing here. See
+[task X](#x-put-the-queue-on-the-waiting-room-television).
 
 ### WhatsApp
 

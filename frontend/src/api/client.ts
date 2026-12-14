@@ -84,7 +84,7 @@ function onSessionExpired(): void {
  * the API sent (ASP.NET Core's ProblemDetails "title", a plain string body,
  * or the status text as a last resort) — callers show one message, not a
  * three-way branch on response shape. */
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}, keepSession = false): Promise<T> {
   const token = getToken();
   const headers = new Headers(options.headers);
   headers.set('Content-Type', 'application/json');
@@ -107,7 +107,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     // A 401 on the sign-in call itself is "wrong password", which the login
     // screen must be allowed to show. Anywhere else it means the token has
     // expired or been revoked.
-    if (response.status === 401 && !path.startsWith('/api/auth/login')) {
+    if (response.status === 401 && !keepSession && !path.startsWith('/api/auth/login')) {
       onSessionExpired();
     }
 
@@ -174,6 +174,18 @@ export const api = {
    *  a search whose term has already moved on. An aborted fetch rejects with
    *  an AbortError, which callers ignore rather than report. */
   get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }),
+
+  /**
+   * A GET that hands a 401 to its caller instead of ending the session.
+   *
+   * For the waiting-room board, and nothing else. That screen runs unattended
+   * on a television in a public room, where the ordinary behaviour would be
+   * wrong twice over: it would put a password box on the wall of the waiting
+   * room, and clearing the token would sign the receptionist out of their own
+   * tab. The board shows a quiet "display paused" card instead and keeps
+   * asking, so it comes back by itself the moment somebody signs in again.
+   */
+  getQuiet: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }, true),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
   put: <T>(path: string, body?: unknown) =>

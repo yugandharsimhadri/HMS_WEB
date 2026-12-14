@@ -58,6 +58,10 @@ const screens = [
   ['patient search (phone)', 10, () => `/api/patients?term=${phone()}`],
   ['medicine search', 15, () => `/api/pharmacy/products?term=${pick(medicines)}`],
   ['settings', 10, () => '/api/settings/general'],
+  // The waiting-room television, which asks every five seconds from the moment
+  // reception opens it until they close up - the one screen nobody ever walks
+  // away from. A clinic may have more than one of them.
+  ['waiting-room board', 12, () => '/api/display/board'],
   ['dashboard', 8, () => '/api/dashboard'],
   ['day book (month)', 4, () => `/api/reports/DayBook?from=${local(monthAgo)}&to=${local(today)}`],
   ['collections (month)', 3, () => `/api/reports/collections/summary?from=${local(monthAgo)}&to=${local(today)}`],

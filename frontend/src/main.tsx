@@ -4,6 +4,14 @@ import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './shell/ErrorBoundary'
 
+// The waiting-room television, before React paints anything.
+// The board sets the dark theme itself when it mounts, but its screen is
+// loaded on demand, so between the page opening and that chunk arriving the
+// light canvas shows: a white flash across a wall-mounted TV on every
+// restart. The path is enough to know, and the board restores the theme as
+// it always did if the operator navigates away.
+if (window.location.pathname === '/tv') document.documentElement.dataset.theme = 'dark'
+
 // After a new version is deployed, a tab opened before it still asks for the old
 // screen files (their names carry a hash), which no longer exist; the host answers
 // with index.html and the browser refuses it ("Expected a JavaScript module script

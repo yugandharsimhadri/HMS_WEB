@@ -1,8 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SivayaanHMS.Api.Auth;
 using SivayaanHMS.Data;
 
 namespace SivayaanHMS.Api.Controllers;
+
+/// <summary>Turn the waiting-room display on or off, and optionally mint a new key —
+/// which makes every address handed out before now a dead end.</summary>
+public record SaveWaitingDisplayRequest(bool Enabled, bool Regenerate = false);
 
 /// <summary>
 /// Every settings group from the desktop's Settings screen, unchanged:
@@ -63,4 +68,20 @@ public class SettingsController(SettingsService settings) : ControllerBase
             return BadRequest(ex.Message);
         }
     }
+
+    /// <summary>
+    /// The waiting-room display's switch and key. Admin only, unlike the rest of
+    /// this controller: the key is what lets a device with no sign-in at all show
+    /// this clinic's queue, so handing it out is the Admin's decision, not the
+    /// front desk's.
+    /// </summary>
+    [HttpGet("waiting-display")]
+    [Authorize(Policy = TenantClaimTypes.ClinicAdminPolicy)]
+    public async Task<ActionResult<WaitingDisplaySettings>> GetWaitingDisplay()
+        => Ok(await settings.GetWaitingDisplayAsync());
+
+    [HttpPost("waiting-display")]
+    [Authorize(Policy = TenantClaimTypes.ClinicAdminPolicy)]
+    public async Task<ActionResult<WaitingDisplaySettings>> SaveWaitingDisplay(SaveWaitingDisplayRequest request)
+        => Ok(await settings.SaveWaitingDisplayAsync(request.Enabled, request.Regenerate));
 }

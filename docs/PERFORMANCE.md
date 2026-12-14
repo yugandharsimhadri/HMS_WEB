@@ -49,7 +49,8 @@ It makes a throwaway database (`sivayaanhms_loadtest`), starts a Release API on 
 5131, registers the clinics through the API, fills them with SQL (`dev\loadtest\seed.sql`:
 20,000 patients, 3,000 medicines, a year of 60 OPD visits and 40 three-line bills a day,
 each clinic), then has the people use the busy screens — queue, patient and medicine
-search, settings, dashboard, a month's day book and collections — with a short pause
+search, settings, the waiting-room board, dashboard, a month's day book and
+collections — with a short pause
 between clicks, like a person. Every screen's p50 / p95 / max and errors are printed.
 **It fails on any error, any `fail:` in the API's log, or a screen's p95 over 800 ms**
 (`-P95LimitMs`). Your dev API on 5130 can stay running; don't run it while

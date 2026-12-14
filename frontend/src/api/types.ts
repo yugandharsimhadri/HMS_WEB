@@ -2033,3 +2033,39 @@ export interface SharedImportProfile {
   defaultGstRate: number;
   isActive: boolean;
 }
+
+/** One token as the waiting room sees it. */
+export interface DisplayToken {
+  tokenCode: string;
+  patientName: string;
+}
+
+/** One doctor's panel on the waiting-room board. */
+export interface DisplayDoctor {
+  doctorId: string;
+  doctorName: string;
+  /** The token in consultation, or null when the doctor is between patients. */
+  nowServing: DisplayToken | null;
+  /** The next few still to be called. */
+  next: DisplayToken[];
+  /** How many are still to be called in total, not just the few named. */
+  waiting: number;
+}
+
+/**
+ * The OPD queue as a television in a public room may show it. Token codes,
+ * names and counts — there is deliberately nothing else in it, so nothing
+ * confidential reaches the machine driving the screen (WaitingDisplayService).
+ */
+export interface DisplayBoard {
+  clinicName: string;
+  asOf: string;
+  doctors: DisplayDoctor[];
+}
+
+/** The waiting-room display's switch and key (Settings, Admin only). */
+export interface WaitingDisplaySettings {
+  enabled: boolean;
+  /** Empty until the display is first switched on. */
+  key: string;
+}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
   ClinicProfile, ClinicUser, Doctor, DoctorSpeciality, DocumentTheme, GeneralSettings, LabReportFormat,
-  PharmacyProfile, TemporaryPasswordResponse,
+  PharmacyProfile, TemporaryPasswordResponse, WaitingDisplaySettings,
 } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
 import { useSettings } from '../settings/SettingsContext';
@@ -108,6 +108,7 @@ export function SettingsPage() {
       {tab === 'staff' && <StaffTab />}
       {tab === 'branding' && <BrandingTab />}
       {tab === 'modules' && <ModulesTab />}
+      {tab === 'modules' && <WaitingDisplayCard />}
       {tab === 'health' && <DataHealthTab />}
     </div>
   );
@@ -879,6 +880,125 @@ const CONCESSION_LIMITS: { key: keyof GeneralSettings; label: string; shown: (g:
   { key: 'concessionMaxDentalPercent', label: 'Dental case', shown: (g) => g.dentistEnabled },
   { key: 'concessionMaxInpatientPercent', label: 'IP bill', shown: (g) => g.inpatientEnabled },
 ];
+
+/**
+ * The waiting-room television.
+ *
+ * A card of its own rather than part of the Features form above, because it
+ * saves to its own endpoint and because what it holds is different in kind: a
+ * key, which lets a device with no sign-in at all show this clinic's queue.
+ *
+ * Admin only, and said on the card rather than discovered as a 403: handing
+ * that address out is the owner's decision, not the front desk's. Nobody needs
+ * any of this for the ordinary case — reception opens the screen in a second
+ * tab from the OPD queue, on the session already signed in there.
+ */
+function WaitingDisplayCard() {
+  const { session } = useAuth();
+  const [display, setDisplay] = useState<WaitingDisplaySettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirmNewKey, setConfirmNewKey] = useState(false);
+  const [saved, flash] = useSavedFlash();
+
+  const isAdmin = session?.role === 'Admin';
+
+  const load = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      setDisplay(await api.get<WaitingDisplaySettings>('/api/settings/waiting-display'));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not read the waiting-room settings.');
+    }
+  }, [isAdmin]);
+
+  useLoad(load);
+
+  const save = async (enabled: boolean, regenerate = false) => {
+    setError(null);
+    setCopied(false);
+    try {
+      setDisplay(await api.post<WaitingDisplaySettings>('/api/settings/waiting-display', { enabled, regenerate }));
+      setConfirmNewKey(false);
+      flash();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the waiting-room settings.');
+    }
+  };
+
+  // Built from where this page is, so it is right on a clinic's own domain
+  // without anything being configured.
+  const url = display?.key ? `${window.location.origin}/tv?key=${display.key}` : '';
+
+  const copy = () => {
+    void navigator.clipboard.writeText(url).then(() => setCopied(true)).catch(() => setCopied(false));
+  };
+
+  if (!isAdmin) return null;
+
+  return (
+    <div className="card settings-form">
+      <h2 className="sub-heading">Waiting-room screen</h2>
+      <p className="hint">
+        The OPD queue on a television: the token being seen now, the next few, and how many are
+        waiting. Token number and patient name only — never a phone number, a date of birth or
+        anything else from the record, and never who is signed in. Reception opens it from the OPD
+        queue (<strong>Waiting-room screen ↗</strong>) in a second tab and drags it onto the
+        television; nothing below is needed for that.
+      </p>
+
+      {error && <p className="auth-error">{error}</p>}
+      {!display ? <p className="hint">Loading…</p> : (
+        <>
+          <label className="checkbox-label module-toggle">
+            <input type="checkbox" checked={display.enabled} onChange={() => void save(!display.enabled)} />
+            <span>
+              <strong>Let a television show the board without signing in</strong>
+              <span className="hint">
+                {' '}— for a screen driven by its own stick or smart TV rather than by the reception
+                PC. It opens the address below and needs no password. While this is off, that address
+                shows nothing and only a signed-in screen works.
+              </span>
+            </span>
+          </label>
+
+          {display.enabled && display.key && (
+            <>
+              <div className="settings-row">
+                <label>Address for the television</label>
+                <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
+                <p className="hint">
+                  Anyone with this address sees today&apos;s token board for this clinic — which is
+                  what the waiting room already sees — and nothing else. Treat it as a screen, not as
+                  a login: it opens no record and takes no password.
+                </p>
+              </div>
+
+              <div className="settings-actions">
+                <button type="button" className="ghost" onClick={copy}>Copy address</button>
+                {!confirmNewKey ? (
+                  <button type="button" className="ghost" onClick={() => setConfirmNewKey(true)}>
+                    New address
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" className="danger" onClick={() => void save(true, true)}>
+                      Replace it
+                    </button>
+                    <button type="button" className="ghost" onClick={() => setConfirmNewKey(false)}>Keep it</button>
+                    <span className="hint">Every television set up with the old address stops working.</span>
+                  </>
+                )}
+                {copied && <span className="hint">Copied.</span>}
+                <SavedNotice shown={saved} />
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
 
 function ModulesTab() {
   const { whatsApp } = useSettings();

@@ -328,3 +328,31 @@ has no such layout.
 unchanged above the rule, so a clinic can file a written slip and a printed one
 together. The divergences already recorded in `PrescriptionDocument`'s own
 summary (no visit/patient/token numbers, extra vitals) still apply to both.
+
+### The waiting-room television — an extension, with no desktop original
+
+**W.1 — The desktop has no waiting board at all.** `OpdViewModel` is a desk
+screen and nothing more: the queue exists only on the receptionist's monitor,
+which carries the patient's phone, date of birth, fee and the signed-in user,
+and so can never be turned towards a room. A clinic with a television at
+reception had nothing to put on it.
+
+**W.2 — `/tv` is a screen of the same queue with everything else taken out.**
+Token code, patient name, the doctor's name and the counts; nothing else is in
+the response at all, not merely hidden. It is a second browser tab so the desk's
+own screen is undisturbed, which is how a one-PC reception runs two displays.
+
+**W.3 — One doctor fills the screen, several get a panel each.** The desktop's
+doctor column repeated on every row was the thing worth not copying; here the
+board is grouped by doctor, and an operator with several can hold it to one from
+a picker whose choice lives in the URL.
+
+**W.4 — Now serving is the `InConsultation` token, and nobody is `-`.** The
+queue's own statuses carry the board; nothing new is recorded and nothing is
+guessed. Between two patients the board says nobody is in rather than naming the
+next person, who has not been called.
+
+**W.5 — A display key, which the desktop could not have had.** A television
+driven by its own stick opens the board with no session. That is the only
+anonymous route in the application that returns clinic data; what it may return
+is W.2, and the switch is Admin-only and off until somebody turns it on.

@@ -12,6 +12,78 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A waiting-room television for the OPD queue
+
+Reception has a big screen at the desk and patients standing in front of it asking the same
+question all day. The only answer until now was the receptionist's own monitor, which cannot be
+shown to a room: it carries phone numbers, dates of birth, fees and the name of whoever is signed
+in. So the queue now has a screen of its own.
+
+**What reception does.** OPD Queue -> **Waiting-room screen** opens the board in a second browser
+tab. Drag that tab's window onto the television in extended-display mode, press **Full screen**,
+and leave it. The desk's own tab is untouched and keeps working.
+
+**What the room sees.** The clinic's name and the time, then a panel per doctor: **NOW SERVING**
+with the token in very large type and the patient's name under it, **NEXT** with the five tokens
+after it, and how many are waiting in all. One doctor fills the screen; several get a panel each.
+Where more than one doctor is working, a discreet picker in the corner can hold the board to one
+of them - the choice goes into the URL (`/tv?doctor=...`), so it survives a restart. The controls
+fade when the mouse stops.
+
+**What it never carries.** Token code and patient name, the doctor's name, counts. No phone, no
+date of birth, no age, no patient or visit id, no fee, no address, no username - not hidden by
+CSS, *absent from the response*. `WaitingDisplayTests` asserts that on the serialized JSON.
+
+**Two ways in, and it must never show a login form.**
+
+- Signed in, on the reception PC: `GET /api/display/board`. If that session expires, the board
+  does **not** bounce to `/login` the way every other screen does - a password box on a waiting-room
+  wall - it shows *Display paused* and keeps polling, and comes back by itself the moment reception
+  signs in again. `api.getQuiet` in `api/client.ts` is that opt-out, and exists for this
+  screen only.
+- With a display key, for a television driven by its own stick: Settings -> Features ->
+  **Waiting-room screen** (Admin only) switches it on, mints a 43-character key and shows the
+  address to bookmark. `GET /api/display/board/public?key=...` is the only anonymous route in the
+  application that returns clinic data. **New address** replaces the key, and every old address
+  stops working at once. While the switch is off, every key answers 404; the signed-in route is
+  unaffected, so the ordinary second-tab setup needs none of this.
+
+**Rules this introduced**
+
+- Now serving is the doctor's `InConsultation` token, and nobody in the room means `-`, never the
+  next one. Cancelled and completed tokens are off the board. Yesterday's queue is not today's.
+- Next is capped at five names while the waiting count is not: the sixth person's wait is not
+  shortened by reading their name on a wall.
+- The public route takes **no date** - an address that could be walked backwards through the week
+  would be a list of who attended this clinic.
+- The board is cached per clinic for 2 seconds, and that entry is dropped by `AppDbContext` on any
+  save that touches a `Visit`, a `Doctor` or `Settings` - so a token called at the desk is on the
+  wall at the very next poll, while repeated anonymous polls still cost one query.
+- The board lists **every** working doctor, including one with nobody yet, so the operator's picker
+  is complete first thing in the morning; the screen itself hides an empty panel unless that doctor
+  has been picked.
+- The key is stored in plain text on purpose: Settings has to show it so somebody can copy it, and
+  it unlocks one thing - a board of token numbers the waiting room is already looking at. It is not
+  a login and carries no session.
+
+**Endpoints**: `GET /api/display/board`, `GET /api/display/board/public?key=...`,
+`GET|POST /api/settings/waiting-display` (Admin).
+**Migrations**: none - the two settings are ordinary key/value rows.
+**Files**: `Data/WaitingDisplayService.cs`, `Api/Controllers/DisplayController.cs`,
+`Data/SettingsService.cs`, `Data/AppDbContext.cs`, `tests/WaitingDisplayTests.cs` (20 tests),
+`pages/TvBoardPage.tsx`, `tv/board.ts`, `pages/OpdQueuePage.tsx`, `pages/SettingsPage.tsx`,
+`App.tsx`, `main.tsx`, `api/client.ts`, `index.css`, `dev/loadtest/probe.mjs`.
+
+The load test now polls the board as a screen of its own (12 in the mix: a television
+asks every five seconds and nobody ever walks away from it). 40 users over 10 clinics:
+p50 3 ms, p95 36 ms, no errors.
+
+Checked in the browser against the dev API with two doctors: the single-doctor layout, the
+two-panel layout, the picker surviving a reload, a token called at the desk reaching the wall in
+under five seconds with the TV tab untouched, the payload read off the network, the keyed address
+working with no session in the browser at all, a replaced address going dead, and *Display paused*
+healing by itself. 1920x1080 and 3840x2160.
+
 ### Deleting an analyte or a reference range asks in a dialog, not a browser box
 
 The analyte master was still guarding its two deletes with `window.confirm`, which this project

@@ -113,6 +113,8 @@ Read next, only as needed:
 - Parallel queries hold one pooled connection each — cap them (dashboard: 3 at a time).
 - Settings are cached 30 s per clinic (`SettingsCache`), dropped on any save through
   `AppDbContext`; never write `Settings` with raw SQL.
+- The waiting board is cached 2 s per clinic (`WaitingBoardCache`), dropped by `AppDbContext`
+  when a `Visit`, a `Doctor` or `Settings` is saved — an anonymous screen polls it.
 - The API's pool is capped (`Database:MaxPoolSize`, 50) even with a full connection string.
 
 ### Cancellations — reason + audit log (mandatory for anything new)
@@ -130,6 +132,26 @@ It applies to anything irreversible, not only money: a skipped dose logs amount 
 amount that actually
 came off — when child items are cancelled first (e.g. a case's lab tests), log them separately and
 log the parent after, so nothing is counted twice. Screens use `shell/ReasonDialog.tsx`.
+
+### The waiting-room board — the one anonymous clinic-data route
+
+`GET /api/display/board/public?key=...` (`DisplayController`) is the **only** `[AllowAnonymous]`
+route in the application that returns a clinic's data. Anything added to it, or to the signed-in
+`/api/display/board` beside it, lives under these rules:
+
+- **The payload is token code, patient name, doctor name and counts.** No phone, date of birth,
+  age, address, patient or visit id, fee or username — absent from the DTO, not hidden by CSS.
+  `WaitingDisplayTests.The_board_sends_nothing_but_tokens_names_and_counts` asserts it on the
+  serialized JSON, so adding a field to `DisplayToken`/`DisplayDoctor` fails the suite until the
+  test is changed deliberately.
+- **No date parameter on the public route**, ever: an address that can be walked backwards through
+  the week is a list of who attended this clinic.
+- The key is resolved with `IgnoreQueryFilters()` once, then all real work goes through
+  `TenantScopedDbContextFactory` — the global query filter still keeps clinics apart
+  (`A_key_never_opens_another_clinics_board`).
+- `display.enabled` off means every key 404s. The signed-in route is unaffected.
+- The TV screen must never show a login form: it calls through `api.getQuiet`, which skips
+  `client.ts`'s 401 redirect, and shows a calm card instead.
 
 ### Diagnostics → Pathology lab (money rule)
 

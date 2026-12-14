@@ -2668,3 +2668,218 @@ button.link { background: none; border: 0; padding: 0; box-shadow: none; color: 
 }
 .phrase-option:hover { border-color: var(--c-accent); }
 .phrase-text { flex: 1; color: var(--c-text); }
+
+/* ------------------------------------------------------- waiting-room board
+
+   The television at reception. Read from across a room, not from a desk, so
+   every size here is in vw/vh through clamp() rather than in the application's
+   own type scale: the same page has to be legible on a 1080p panel and on a 4K
+   one, and the limit is the wall, not the pixel.
+
+   Colours are the ordinary dark tokens - the screen forces data-theme="dark"
+   while it is up (TvBoardPage) - so a clinic that restyles the application
+   restyles its waiting room with it. */
+.tv {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--c-canvas);
+  color: var(--c-text);
+  overflow: hidden;
+}
+
+/* No scrollbars behind a fixed, full-screen board. */
+body.tv-body { overflow: hidden; }
+
+.tv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(10px, 1.6vh, 28px) clamp(16px, 2.2vw, 48px);
+  border-bottom: 1px solid var(--c-line);
+}
+.tv-clinic {
+  font-size: clamp(18px, 2.2vw, 46px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.tv-when {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(8px, 1vw, 20px);
+  font-size: clamp(14px, 1.5vw, 32px);
+  color: var(--c-text-2);
+}
+.tv-when strong { color: var(--c-text); font-variant-numeric: tabular-nums; }
+
+.tv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: clamp(10px, 1.4vw, 32px);
+  padding: clamp(10px, 1.6vh, 32px) clamp(16px, 2.2vw, 48px);
+  align-content: stretch;
+  min-height: 0;
+}
+
+.tv-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  padding: clamp(10px, 1.4vh, 28px) clamp(14px, 1.6vw, 36px);
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.tv-doctor {
+  margin: 0 0 clamp(4px, 0.8vh, 14px);
+  font-size: clamp(16px, 1.8vw, 40px);
+  font-weight: 600;
+  color: var(--c-accent);
+}
+
+/* "Now serving" / "Next" - the quietest thing on the panel. The token is what
+   somebody across the room is looking for. */
+.tv-label {
+  margin: clamp(4px, 0.8vh, 16px) 0 0;
+  font-size: clamp(11px, 0.9vw, 20px);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--c-text-3);
+}
+
+.tv-token {
+  margin: 0;
+  font-size: clamp(44px, 9vw, 190px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text);
+}
+.tv-token-none {
+  /* A dash at token size is a grey bar across the panel, which reads as
+     something loading. Small and quiet is what "nobody is in" looks like. */
+  font-size: clamp(28px, 4vw, 80px);
+  color: var(--c-text-3);
+}
+
+.tv-name {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 64px);
+  font-weight: 600;
+  color: var(--c-ok);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-next {
+  list-style: none;
+  margin: clamp(2px, 0.4vh, 8px) 0 0;
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.tv-next li {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(8px, 1vw, 24px);
+  padding: clamp(1px, 0.3vh, 6px) 0;
+  font-size: clamp(15px, 1.7vw, 38px);
+  border-bottom: 1px solid var(--c-line);
+}
+.tv-next li:last-child { border-bottom: none; }
+.tv-next-token {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-width: 5.5ch;
+  color: var(--c-text);
+}
+.tv-next-name {
+  color: var(--c-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-count {
+  margin: clamp(4px, 0.9vh, 18px) 0 0;
+  font-size: clamp(14px, 1.3vw, 30px);
+  font-weight: 600;
+  color: var(--c-warn);
+}
+
+/* One doctor has the whole wall; a grid of five has to give some of it back. */
+/* One doctor is read from the back of the room, so it sits in the middle of
+   the wall rather than hugging a corner of it. The waiting list keeps its
+   own left edge inside that centred block, or the token column wanders. */
+.tv-solo .tv-panel { align-items: center; text-align: center; }
+.tv-solo .tv-next { align-self: center; text-align: left; }
+.tv-solo .tv-token { font-size: clamp(64px, 15vw, 300px); }
+.tv-solo .tv-name { font-size: clamp(28px, 5vw, 110px); }
+.tv-solo .tv-next li { font-size: clamp(18px, 2.4vw, 54px); }
+.tv-pair .tv-token { font-size: clamp(48px, 7.5vw, 150px); }
+.tv-many .tv-token { font-size: clamp(34px, 4.5vw, 90px); }
+
+/* After the sizes above, deliberately: the placeholder carries .tv-token
+   too, and at the token scale a dash is a grey bar across the panel that
+   reads as something still loading rather than as an empty chair. */
+.tv-solo .tv-token-none { font-size: clamp(32px, 4vw, 80px); }
+.tv-pair .tv-token-none,
+.tv-few .tv-token-none,
+.tv-many .tv-token-none { font-size: clamp(26px, 3.2vw, 64px); }
+.tv-many .tv-name { font-size: clamp(16px, 2vw, 40px); }
+.tv-many .tv-next { display: none; }
+
+.tv-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(8px, 1.2vh, 22px) clamp(16px, 2.2vw, 48px);
+  border-top: 1px solid var(--c-line);
+  font-size: clamp(13px, 1.3vw, 30px);
+  color: var(--c-text-2);
+}
+.tv-stale { color: var(--c-warn); }
+
+/* Nothing to show, or nothing reachable. Deliberately calm: this is on a wall
+   in front of people who are already waiting. */
+.tv-trouble {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: clamp(6px, 1vh, 18px);
+}
+.tv-trouble h1 {
+  margin: 0;
+  font-size: clamp(28px, 4.5vw, 96px);
+  font-weight: 700;
+}
+.tv-trouble p {
+  margin: 0;
+  max-width: 24ch;
+  font-size: clamp(15px, 1.7vw, 38px);
+  color: var(--c-text-2);
+}
+
+/* For whoever is setting the screen up, not for the room: out of the way after
+   a few seconds, back on any movement. */
+.tv-controls {
+  position: fixed;
+  right: clamp(10px, 1.4vw, 28px);
+  bottom: clamp(10px, 1.4vh, 28px);
+  display: flex;
+  gap: 8px;
+  opacity: 1;
+  transition: opacity 600ms var(--ease);
+}
+.tv-controls-idle { opacity: 0; pointer-events: none; }

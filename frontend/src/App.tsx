@@ -42,6 +42,7 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ defa
 const PlatformConsolePage = lazy(() => import('./pages/PlatformConsolePage').then((m) => ({ default: m.PlatformConsolePage })));
 const ChangePasswordPage = lazy(() => import('./pages/ChangePasswordPage').then((m) => ({ default: m.ChangePasswordPage })));
 const MastersPage = lazy(() => import('./pages/MastersPage').then((m) => ({ default: m.MastersPage })));
+const TvBoardPage = lazy(() => import('./pages/TvBoardPage').then((m) => ({ default: m.TvBoardPage })));
 
 /**
  * What shows while a screen's code is on its way.
@@ -141,6 +142,12 @@ function AppRoutes() {
             </ChangePasswordGate>
           }
         />
+        {/* The waiting-room television. Outside ProtectedRoute and outside the
+            shell both: a display key is a way in of its own (no session at all),
+            and the screen must never bounce to a login form — a password box on
+            a wall in a waiting room. It makes its own mind up about what to show
+            when it cannot read the queue. */}
+        <Route path="/tv" element={<TvBoardPage />} />
         <Route
           path="/platform"
           element={

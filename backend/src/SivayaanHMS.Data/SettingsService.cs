@@ -369,6 +369,26 @@ public class GeneralSettings
         || PediatricsEnabled || GynecologyEnabled || DentistEnabled || PathologyLabEnabled || InpatientEnabled;
 }
 
+/// <summary>
+/// The waiting-room television, as the clinic's Admin sets it up.
+///
+/// The key is kept and shown in plain text on purpose. Settings has to show
+/// it so somebody can copy the address onto the television, and it unlocks
+/// exactly one thing: a board of token numbers and names that the waiting
+/// room is already looking at. It is not a sign-in, carries no session, and
+/// reaches nothing else. Regenerating it makes every address handed out
+/// before now a dead end.
+/// </summary>
+public class WaitingDisplaySettings
+{
+    /// <summary>Off until the clinic turns it on. While it is off the key opens
+    /// nothing, and the board is reachable only by someone already signed in.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Empty until the display is first switched on.</summary>
+    public string Key { get; set; } = "";
+}
+
 public enum QueueLayout
 {
     Tiles = 0,
@@ -472,6 +492,14 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
     private const string KeyWhatsAppReminders = "whatsapp.reminders";
     private const string KeyWhatsAppWelcome = "whatsapp.welcome";
+
+    // ── Waiting-room display ───────────────────────────────────────────────
+    private const string KeyWaitingDisplayEnabled = "display.enabled";
+
+    /// <summary>Internal rather than private: <see cref="WaitingDisplayService"/> looks a
+    /// clinic up by this row's value, which is the one read in this application that spans
+    /// tenants on purpose.</summary>
+    internal const string KeyWaitingDisplayKey = "display.key";
 
     public async Task<ClinicProfile> GetClinicAsync()
     {
@@ -704,6 +732,50 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyWhatsAppWelcome, settings.WhatsAppWelcome.ToString());
 
         await db.SaveChangesAsync();
+    }
+
+    public async Task<WaitingDisplaySettings> GetWaitingDisplayAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var map = await SettingsCache.MapAsync(db);
+
+        return new WaitingDisplaySettings
+        {
+            Enabled = Bool(map, KeyWaitingDisplayEnabled),
+            Key = Get(map, KeyWaitingDisplayKey, ""),
+        };
+    }
+
+    /// <summary>
+    /// Turns the waiting-room display on or off, and mints its key.
+    ///
+    /// A key is made the first time the display is switched on, and never
+    /// thrown away afterwards: switching the display off and on again should
+    /// not silently kill a television somebody set up months ago. Replacing
+    /// it is a separate, deliberate act — <paramref name="regenerate"/> —
+    /// which is also how a clinic revokes an address that got out.
+    /// </summary>
+    public async Task<WaitingDisplaySettings> SaveWaitingDisplayAsync(bool enabled, bool regenerate = false)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var map = await SettingsCache.MapAsync(db);
+
+        var key = Get(map, KeyWaitingDisplayKey, "");
+        if (regenerate || (enabled && key.Length == 0)) key = NewDisplayKey();
+
+        await SetAsync(db, KeyWaitingDisplayEnabled, enabled.ToString());
+        await SetAsync(db, KeyWaitingDisplayKey, key);
+        await db.SaveChangesAsync();
+
+        return new WaitingDisplaySettings { Enabled = enabled, Key = key };
+    }
+
+    /// <summary>256 bits, URL-safe: it is typed into a television's address bar and
+    /// lives in a bookmark, so no padding and nothing that needs escaping.</summary>
+    private static string NewDisplayKey()
+    {
+        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+        return Convert.ToBase64String(bytes).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
 
     private static string Get(Dictionary<string, string> map, string key, string fallback)

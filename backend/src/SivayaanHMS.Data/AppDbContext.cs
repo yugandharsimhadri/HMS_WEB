@@ -917,8 +917,10 @@ public class AppDbContext : DbContext
     {
         Stamp();
         var settingsChanged = SettingsChanged();
+        var boardChanged = BoardChanged();
         var saved = base.SaveChanges();
         if (settingsChanged) SettingsCache.Forget(this);
+        if (settingsChanged || boardChanged) WaitingBoardCache.Forget(this);
         return saved;
     }
 
@@ -926,14 +928,23 @@ public class AppDbContext : DbContext
     {
         Stamp();
         var settingsChanged = SettingsChanged();
+        var boardChanged = BoardChanged();
         var saved = await base.SaveChangesAsync(ct);
         // After the save, not before: a read in between would cache the old value again.
         if (settingsChanged) SettingsCache.Forget(this);
+        if (settingsChanged || boardChanged) WaitingBoardCache.Forget(this);
         return saved;
     }
 
     private bool SettingsChanged() => ChangeTracker.Entries<Setting>()
         .Any(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
+
+    /// <summary>Whether this save touches anything the waiting-room board is built
+    /// from, so the kept board is dropped and the next ask rebuilds it. A token moved
+    /// to In consultation at the desk is then on the television at its next poll.</summary>
+    private bool BoardChanged() => ChangeTracker.Entries()
+        .Any(e => e.Entity is Visit or Doctor
+                  && e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
 
     private void Stamp()
     {
