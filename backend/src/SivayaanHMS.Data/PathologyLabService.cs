@@ -149,11 +149,23 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         var ranges = await db.LabAnalyteReferenceRanges.AsNoTracking()
             .Where(r => r.AnalyteId == analyteId).ToListAsync();
 
-        return ranges.FirstOrDefault(r =>
+        return MatchRange(ranges, analyteId, gender, ageYears);
+    }
+
+    /// <summary>
+    /// Picks an analyte's reference range for one patient out of ranges
+    /// already in hand. One place: the result-entry screen, the save and the
+    /// single-result save all have to agree on which range applies, or the
+    /// range a technician reads is not the range their value is flagged
+    /// against.
+    /// </summary>
+    public static LabAnalyteReferenceRange? MatchRange(
+        IEnumerable<LabAnalyteReferenceRange> ranges, Guid analyteId, Gender gender, decimal ageYears) =>
+        ranges.FirstOrDefault(r =>
+            r.AnalyteId == analyteId &&
             (r.Gender is null || r.Gender == gender) &&
             (r.MinAgeYears is null || ageYears >= r.MinAgeYears) &&
             (r.MaxAgeYears is null || ageYears <= r.MaxAgeYears));
-    }
 
     /// <summary>
     /// The reference range as the screen and the report both show it. One
@@ -167,7 +179,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     /// on the report itself — the same reason every document here writes
     /// "Rs." rather than the rupee sign.
     ///
-    /// One-sided ranges ("&lt; 200" for cholesterol, "&gt; 40" for HDL) print and
+    /// One-sided ranges ("< 200" for cholesterol, "> 40" for HDL) print and
     /// flag on their one side; they used to print nothing and never flag.
     /// Trailing zeros go: the column keeps two places, so 13 printed as 13.00.
     /// </summary>
@@ -603,16 +615,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         // Matched here rather than per analyte: the rows are already in hand,
         // and one round trip each would be the very thing this method exists
         // to stop.
-        string RangeFor(Guid analyteId)
-        {
-            if (patient is null) return "";
-            var match = ranges.FirstOrDefault(r =>
-                r.AnalyteId == analyteId &&
-                (r.Gender is null || r.Gender == patient.Gender) &&
-                (r.MinAgeYears is null || patient.Age >= r.MinAgeYears) &&
-                (r.MaxAgeYears is null || patient.Age <= r.MaxAgeYears));
-            return RangeDisplay(match);
-        }
+        string RangeFor(Guid analyteId) => patient is null
+            ? ""
+            : RangeDisplay(MatchRange(ranges, analyteId, patient.Gender, patient.Age));
 
         var rows = new List<LabResultRow>();
         foreach (var line in lines)
@@ -641,9 +646,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         /// <summary>A read value: 12.5.</summary>
         Exact,
-        /// <summary>Below the analyser's detection limit: "&lt; 148".</summary>
+        /// <summary>Below the analyser's detection limit: "< 148".</summary>
         Below,
-        /// <summary>Above its linear range: "&gt; 1000".</summary>
+        /// <summary>Above its linear range: "> 1000".</summary>
         Above,
     }
 
@@ -652,12 +657,12 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
     /// <summary>
     /// Reads a numeric analyte's result. Takes a plain number, and a bounded
-    /// one the instrument could not read past — "&lt; 148" below its detection
-    /// limit, "&gt; 1000" above its linear range. Real reports carry these, so
+    /// one the instrument could not read past — "< 148" below its detection
+    /// limit, "> 1000" above its linear range. Real reports carry these, so
     /// the result column has to take them; it used to refuse, because the box
-    /// on screen was an HTML number input and would not hold the "&lt;".
+    /// on screen was an HTML number input and would not hold the "<".
     ///
-    /// "&lt;=" and "&gt;=" are accepted as typed on a plain keyboard, as well as
+    /// "<=" and ">=" are accepted as typed on a plain keyboard, as well as
     /// the ≤ and ≥ a technician may paste in.
     ///
     /// Returns null when the text is not a number at all. The caller refuses
@@ -682,8 +687,8 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
 
     /// <summary>
     /// Flags a numeric result against its reference range, and only where the
-    /// comparison is certain. "&lt; 148" against 211 - 911 is Low whatever the
-    /// true value turns out to be, so it flags; "&lt; 148" against 10 - 100
+    /// comparison is certain. "< 148" against 211 - 911 is Low whatever the
+    /// true value turns out to be, so it flags; "< 148" against 10 - 100
     /// could be either side, so it is left unflagged rather than guessed at.
     /// A clinician reading a flag has to be able to trust it.
     /// </summary>
@@ -705,18 +710,81 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     /// result's flag is left as given, since "Reactive" has no numeric
     /// range to compare against.
     /// </summary>
+    /// <summary>One analyte's value, as the result-entry screen sends it.</summary>
+    public sealed record LabResultEntry(
+        Guid? AnalyteId, string AnalyteName, string Units, string ResultValue, LabResultType ResultType);
+
+    /// <summary>
+    /// A numeric analyte takes a number, bounded or not. Blank is fine - that
+    /// is how a wrongly entered result is cleared - but free text is refused
+    /// rather than stored, because nothing downstream could use it.
+    /// </summary>
+    private static void RequireNumberOrBlank(LabResultEntry entry)
+    {
+        if (entry.ResultType == LabResultType.Numeric
+            && !string.IsNullOrWhiteSpace(entry.ResultValue)
+            && ParseNumeric(entry.ResultValue) is null)
+            throw new InvalidOperationException(
+                $"{entry.AnalyteName} takes a number. Enter a value like 12.5, or \"< 148\" when the analyser could not read past its limit.");
+    }
+
+    /// <summary>
+    /// Writes one analyte's value onto an ordered test, working out its
+    /// reference range and flag from ranges already loaded. Shared by the
+    /// single save and the per-test save so the two cannot compute a result
+    /// differently - the same reason <see cref="RangeDisplay"/> is shared.
+    /// Does not save: the caller owns the transaction.
+    /// </summary>
+    private LabResult ApplyResult(
+        AppDbContext db, Guid orderReportId, List<LabResult> existing,
+        Patient? patient, IReadOnlyList<LabAnalyteReferenceRange> ranges,
+        LabResultEntry entry, string? by)
+    {
+        var rangeDisplay = "";
+        var flag = LabResultFlag.Normal;
+
+        if (entry.AnalyteId is { } id && patient is not null
+            && MatchRange(ranges, id, patient.Gender, patient.Age) is { } range)
+        {
+            rangeDisplay = RangeDisplay(range);
+
+            if (string.IsNullOrWhiteSpace(range.TextRange)
+                && entry.ResultType == LabResultType.Numeric
+                && ParseNumeric(entry.ResultValue) is { } numeric)
+                flag = FlagFor(numeric, range.LowValue, range.HighValue);
+        }
+
+        // A result with no analyte behind it (a dentist's free-text line) has
+        // nothing to match on, so it always lands as a new row.
+        var row = entry.AnalyteId is null
+            ? null
+            : existing.FirstOrDefault(r => r.AnalyteId == entry.AnalyteId);
+
+        if (row is null)
+        {
+            row = new LabResult
+            {
+                OrderReportId = orderReportId, AnalyteId = entry.AnalyteId,
+                AnalyteName = entry.AnalyteName, Units = entry.Units,
+            };
+            db.LabResults.Add(row);
+            existing.Add(row);
+        }
+
+        row.ResultValue = entry.ResultValue;
+        row.ReferenceRangeDisplay = rangeDisplay;
+        row.Flag = flag;
+        row.EnteredOn = clock.Now;
+        row.EnteredBy = by;
+        return row;
+    }
+
     public async Task<LabResult> SaveResultAsync(
         Guid orderReportId, Guid? analyteId, string analyteName, string units,
         string resultValue, LabResultType resultType, string? enteredBy)
     {
-        // A numeric analyte takes a number, bounded or not. Blank is fine - that
-        // is how a wrongly entered result is cleared - but free text is refused
-        // here rather than stored, because nothing downstream could use it.
-        if (resultType == LabResultType.Numeric
-            && !string.IsNullOrWhiteSpace(resultValue)
-            && ParseNumeric(resultValue) is null)
-            throw new InvalidOperationException(
-                $"{analyteName} takes a number. Enter a value like 12.5, or \"< 148\" when the analyser could not read past its limit.");
+        var entry = new LabResultEntry(analyteId, analyteName, units, resultValue, resultType);
+        RequireNumberOrBlank(entry);
 
         await using var db = await factory.CreateDbContextAsync();
 
@@ -724,54 +792,78 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .FirstOrDefaultAsync(r => r.Id == orderReportId);
         if (orderReport is null) throw new InvalidOperationException("That ordered report no longer exists.");
 
-        string rangeDisplay = "";
-        var flag = LabResultFlag.Normal;
+        var patient = await db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
+        var ranges = analyteId is { } id
+            ? await db.LabAnalyteReferenceRanges.AsNoTracking().Where(r => r.AnalyteId == id).ToListAsync()
+            : [];
+        var existing = await db.LabResults.Where(r => r.OrderReportId == orderReportId).ToListAsync();
 
-        if (analyteId is { } id)
+        var row = ApplyResult(db, orderReportId, existing, patient, ranges, entry, enteredBy);
+        await db.SaveChangesAsync();
+        return row;
+    }
+
+    /// <summary>
+    /// Saves one ordered test's results together, in one transaction - the
+    /// unit the lab counter actually works in. A panel used to be written an
+    /// analyte at a time, each on its own connection and with no transaction,
+    /// so a rejected row left the rest half-saved.
+    ///
+    /// A blank value CLEARS a stored result rather than being skipped. The
+    /// bulk save dropped blanks before writing, which meant a saved result
+    /// could never be taken back - and "clear the results before cancelling
+    /// this test", which the screen and the guide both instruct, could not be
+    /// carried out at all. Every guard downstream already reads a blank as
+    /// unreported: the verify guard, the cancel guard and the report's
+    /// NOT REPORTED block all test the value for blankness.
+    ///
+    /// Returns how many values were written and how many were cleared.
+    /// </summary>
+    public async Task<(int Saved, int Cleared)> SaveReportResultsAsync(
+        Guid orderReportId, IReadOnlyList<LabResultEntry> entries, string? by)
+    {
+        foreach (var entry in entries) RequireNumberOrBlank(entry);
+
+        await using var db = await factory.CreateDbContextAsync();
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var orderReport = await db.LabOrderReports.Include(r => r.Order)
+            .FirstOrDefaultAsync(r => r.Id == orderReportId)
+            ?? throw new InvalidOperationException("That test is no longer on this order.");
+
+        if (orderReport.IsCancelled)
+            throw new InvalidOperationException(
+                $"{orderReport.ReportName} was cancelled as not reported, so results cannot be entered against it.");
+
+        // A value may only be written against the test it belongs to. The
+        // screen sends one test at a time; anything else is a client out of
+        // step with the order, and writing it would put a result on a panel
+        // that never contained that analyte.
+        if (orderReport.ReportId is { } reportId)
         {
-            var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
-            if (patient is not null)
-            {
-                var ageYears = patient.Age;
-                var range = await MatchReferenceRangeAsync(id, patient.Gender, ageYears);
-
-                if (range is not null)
-                {
-                    rangeDisplay = RangeDisplay(range);
-
-                    if (string.IsNullOrWhiteSpace(range.TextRange)
-                        && resultType == LabResultType.Numeric
-                        && ParseNumeric(resultValue) is { } numeric)
-                        flag = FlagFor(numeric, range.LowValue, range.HighValue);
-                }
-            }
+            var onPanel = await db.LabReportAnalytes.AsNoTracking()
+                .Where(x => x.ReportId == reportId).Select(x => x.AnalyteId).ToListAsync();
+            var stray = entries.FirstOrDefault(e => e.AnalyteId is { } a && !onPanel.Contains(a));
+            if (stray is not null)
+                throw new InvalidOperationException($"{stray.AnalyteName} is not part of {orderReport.ReportName}.");
         }
 
-        var existing = await db.LabResults.FirstOrDefaultAsync(r =>
-            r.OrderReportId == orderReportId && r.AnalyteId == analyteId && analyteId != null);
+        var patient = await db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
+        var analyteIds = entries.Where(e => e.AnalyteId is not null).Select(e => e.AnalyteId!.Value).Distinct().ToList();
+        var ranges = await db.LabAnalyteReferenceRanges.AsNoTracking()
+            .Where(r => analyteIds.Contains(r.AnalyteId)).ToListAsync();
+        var existing = await db.LabResults.Where(r => r.OrderReportId == orderReportId).ToListAsync();
 
-        LabResult entity;
-        if (existing is null)
-        {
-            entity = new LabResult
-            {
-                OrderReportId = orderReportId, AnalyteId = analyteId, AnalyteName = analyteName, Units = units
-            };
-            db.LabResults.Add(entity);
-        }
-        else
-        {
-            entity = existing;
-        }
-
-        entity.ResultValue = resultValue;
-        entity.ReferenceRangeDisplay = rangeDisplay;
-        entity.Flag = flag;
-        entity.EnteredOn = clock.Now;
-        entity.EnteredBy = enteredBy;
+        foreach (var entry in entries)
+            ApplyResult(db, orderReportId, existing, patient, ranges, entry, by);
 
         await db.SaveChangesAsync();
-        return entity;
+        await tx.CommitAsync();
+
+        var saved = entries.Count(e => !string.IsNullOrWhiteSpace(e.ResultValue));
+        return (saved, entries.Count - saved);
     }
 
     // ── Cancelling a test ──────────────────────────────────────────────────

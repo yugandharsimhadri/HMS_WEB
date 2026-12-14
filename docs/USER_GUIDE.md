@@ -2467,19 +2467,29 @@ Pharmacy.
 
 ## Orders
 
-![Pathology Lab — Orders, explained](images/pathology-lab-orders-annotated.png)
+| Control | What it is for |
+|---|---|
+| **Add report** | Add one report at a time — or **apply a package** instead, for a bundle billed at its own price |
+| **Mark sample collected** | Records that the specimen has actually been taken |
+| **Test** dropdown | Which test you are entering, and where each one stands |
+| **Save and continue** | Saves the test on screen and moves to the next one still waiting |
+| **Verify** | Releases the report, once every test is filled in or cancelled |
 
-| | Control | What it is for |
-|---|---|---|
-| 1 | **Add report** | Add one report at a time — or **apply a package** below it instead, for a bundle billed at its own price |
-| 2 | **Mark collected** | Records that the specimen has actually been taken |
-| 3 | **Results** | One row per analyte on the report — RESULT is the only editable column, filled in once the sample is processed |
-| 4 | **This patient's orders** | Every order for this patient. Select one to see its results panel |
+The screen works in three steps, shown across the top: **Patient**, then
+**Order**, then **Results**. Tests ordered from Diagnostics, the Dentist or a
+doctor are listed under **Waiting for the lab** on the first step — click one
+and it opens that patient's order straight at result entry, so you do not have
+to type a name you may not have. A step you have finished takes you back.
+
+Results are entered **one test at a time**. Pick the test from the dropdown —
+it tells you where each one stands, `8 of 22`, `done`, `not reported` — fill it
+in, and press **Save and continue** (F8). That saves **only that test** and
+moves you to the next one still waiting. A test you have typed into but not
+saved is marked `• unsaved`, and leaving the order warns you once.
 
 A saved order moves through **Ordered → Sample Collected → Result
-Entered → Verified → Completed**. **Save results** needs at least one row
-filled in; **Verify** needs every test either filled in or cancelled; **Print
-report** stays greyed out until the order is verified.
+Entered → Verified → Completed**. **Verify** needs every test either filled in
+or cancelled; **Print report** stays greyed out until the order is verified.
 
 > Each analyte shows the reference range for **this patient** — matched to
 > their age and sex — before you type anything, so you can check a value
@@ -2517,8 +2527,10 @@ Three things then happen, and none of them are optional:
 - The cancellation goes into **Reports → Cancellations** with your name, the
   time, the reason and the amount.
 
-Clear any results already typed against a test before cancelling it — the
-screen will tell you. Once an order is **verified** its report has gone out, so
+A test that already has results cannot be cancelled until they are taken
+back: clear the boxes, press **Save and continue** to store that, and the
+**Cancel test** button comes back. Clearing and saving is also how you undo a
+result typed against the wrong test. Once an order is **verified** its report has gone out, so
 nothing on it can be cancelled any more. Tests a dentist ordered are cancelled
 on the dental case instead, not here.
 

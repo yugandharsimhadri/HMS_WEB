@@ -1055,6 +1055,51 @@ tbody tr.row-flagged:hover { background: var(--c-warn-weak); }
 .sub-heading { font-size: var(--fs-sm); font-weight: 600; color: var(--c-text-2); margin: 16px 0 8px; }
 .sub-heading:first-of-type { margin-top: 0; }
 
+/* The Pathology Lab's three steps: find the work, pick the order, enter the
+   results. The screen used to show all of it at once and leave the operator
+   to work out which part applied. A finished step walks back to itself. */
+.flow-steps {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 0 0 var(--gap);
+  padding: 0;
+  flex-wrap: wrap;
+}
+.flow-steps li { flex: 1 1 160px; }
+.flow-steps button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius);
+  color: var(--c-text-2);
+  font: inherit;
+}
+.flow-steps button:disabled { opacity: 1; cursor: default; }
+.flow-steps small { display: block; font-size: var(--fs-xs); color: var(--c-text-3); font-weight: 400; }
+.flow-steps .step-no {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--c-line);
+  color: var(--c-text-2);
+}
+.flow-steps .on button { border-color: var(--c-accent); color: var(--c-text); font-weight: 600; }
+.flow-steps .on .step-no { background: var(--c-accent); color: var(--c-surface); }
+.flow-steps .done button { color: var(--c-text); }
+.flow-steps .done button:not(:disabled):hover { border-color: var(--c-accent); }
+.flow-steps .done .step-no { background: var(--c-ok-weak); color: var(--c-ok); }
+
 /* A sub-card heading with its own action beside it - the lab's per-test
    Cancel, which has to sit with the panel it cancels. */
 .sub-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

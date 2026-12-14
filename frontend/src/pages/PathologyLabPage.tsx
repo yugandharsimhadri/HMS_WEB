@@ -8,7 +8,6 @@ import type {
   LabPackageMaster,
   LabReport,
   LabResultRow,
-  LabResultType,
   PaymentMode,
   Patient,
 } from '../api/types';
@@ -25,6 +24,11 @@ import { ClearAndCancel } from '../shell/ClearAndCancel';
 import { ReasonDialog } from '../shell/ReasonDialog';
 import { BillSavedDialog } from '../shell/BillSavedDialog';
 import { paidByLabel, type SavedBill } from '../shell/savedBill';
+import { LabWorklist } from '../lab/LabWorklist';
+import { ResultEntry } from '../lab/ResultEntry';
+import {
+  groupTests, nextUnfinished, rowFrom, type ResultRow,
+} from '../lab/resultProgress';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
 
@@ -42,21 +46,6 @@ interface OrderLine {
   reportId: string;
   reportName: string;
   price: number;
-}
-
-/** One analyte's entry line, flattened across every report on the order so
- * the whole panel is entered in one pass. */
-interface ResultRow {
-  key: string;
-  orderReportId: string;
-  reportName: string;
-  analyteId: string;
-  analyteName: string;
-  units: string;
-  resultType: LabResultType;
-  value: string;
-  referenceRange: string;
-  flag: string;
 }
 
 const money = (n: number) => `₹${n.toFixed(2)}`;
@@ -96,6 +85,12 @@ export function PathologyLabPage() {
 
   // ── Result entry ───────────────────────────────────────────────────────
   const [resultRows, setResultRows] = useState<ResultRow[]>([]);
+  /** The test being entered. Null falls back to the first on the order. */
+  const [activeTestId, setActiveTestId] = useState<string | null>(null);
+  /** Stage 2 shows the order builder rather than this patient's orders. */
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  /** Leaving an order with unsaved typing asks once before discarding it. */
+  const [confirmedLeave, setConfirmedLeave] = useState(false);
 
   const [status, setStatus] = useState('');
   /** The order just saved, shown in the "Order saved" popup until it is closed. */
@@ -172,6 +167,9 @@ export function PathologyLabPage() {
     setOrders([]);
     setSelectedOrderId(null);
     setResultRows([]);
+    setActiveTestId(null);
+    setCreatingOrder(false);
+    setConfirmedLeave(false);
   };
 
   // ── Result entry rows ──────────────────────────────────────────────────
@@ -186,18 +184,7 @@ export function PathologyLabPage() {
   const loadResultRows = useCallback(async (orderId: string) => {
     try {
       const rows = await api.get<LabResultRow[]>(`/api/lab/orders/${orderId}/result-rows`);
-      setResultRows(rows.map((r) => ({
-        key: `${r.orderReportId}:${r.analyteId}`,
-        orderReportId: r.orderReportId,
-        reportName: r.reportName,
-        analyteId: r.analyteId,
-        analyteName: r.analyteName,
-        units: r.units,
-        resultType: r.resultType,
-        value: r.value,
-        referenceRange: r.referenceRange,
-        flag: r.flag ?? '',
-      })));
+      setResultRows(rows.map(rowFrom));
     } catch {
       setResultRows([]);
     }
@@ -364,26 +351,44 @@ export function PathologyLabPage() {
     });
   };
 
-  const saveResults = () => {
-    if (!selectedOrder) return;
-    const entered = resultRows.filter((r) => r.value.trim() !== '');
-    if (entered.length === 0) {
-      setError('Enter at least one result before saving.');
-      return;
-    }
+  /**
+   * Saves the test on screen and moves to the next one still wanting results.
+   * One test, not the whole order: that is the unit the counter works in, and
+   * a blank box now clears its stored result rather than being skipped.
+   */
+  const saveTest = () => {
+    if (!selectedOrder || !activeTest) return;
+    const test = activeTest;
 
     void run(async () => {
-      const count = await api.post<number>(`/api/lab/orders/${selectedOrder.id}/results`, {
-        results: entered.map((r) => ({
-          orderReportId: r.orderReportId,
-          analyteId: r.analyteId,
-          analyteName: r.analyteName,
-          units: r.units,
-          resultValue: r.value,
-          resultType: r.resultType,
-        })),
-      });
-      return `${count} result(s) saved.`;
+      const { saved, cleared } = await api.post<{ saved: number; cleared: number }>(
+        `/api/lab/orders/${selectedOrder.id}/reports/${test.orderReportId}/results`,
+        {
+          results: test.rows.map((r) => ({
+            analyteId: r.analyteId,
+            analyteName: r.analyteName,
+            units: r.units,
+            resultValue: r.value,
+            resultType: r.resultType,
+          })),
+        });
+
+      // Worked out before the reload, from the rows as just saved, so the
+      // next test is chosen on what the operator actually entered.
+      const after = groupTests(
+        resultRows.map((r) => (r.orderReportId === test.orderReportId ? { ...r, savedValue: r.value } : r)),
+        selectedOrder);
+      const next = nextUnfinished(after, test.orderReportId);
+      setActiveTestId(next);
+
+      const what = [
+        saved > 0 ? `${saved} saved` : null,
+        cleared > 0 ? `${cleared} cleared` : null,
+      ].filter(Boolean).join(', ') || 'nothing to save';
+
+      return next
+        ? `${test.reportName}: ${what}. On to ${after.find((t) => t.orderReportId === next)?.reportName ?? 'the next test'}.`
+        : `${test.reportName}: ${what}. Every test is entered — verify when you are ready.`;
     });
   };
 
@@ -428,19 +433,38 @@ export function PathologyLabPage() {
 
   const canPrint = selectedOrder?.status === 'Verified' || selectedOrder?.status === 'Completed';
 
-  // Rows grouped by report, so the panel reads as panels rather than one
-  // undifferentiated column of analytes.
-  const groupedRows = useMemo(() => {
-    // Keyed on the ordered line, not its name: a line can be cancelled, and
-    // two lines could carry the same name.
-    const groups = new Map<string, { reportName: string; rows: ResultRow[] }>();
-    for (const row of resultRows) {
-      const group = groups.get(row.orderReportId) ?? { reportName: row.reportName, rows: [] };
-      group.rows.push(row);
-      groups.set(row.orderReportId, group);
+  // The order's tests, each with its own progress - what the dropdown shows
+  // and what "save and continue" walks through.
+  const tests = useMemo(() => groupTests(resultRows, selectedOrder), [resultRows, selectedOrder]);
+  const activeTest = tests.find((t) => t.orderReportId === activeTestId) ?? tests[0] ?? null;
+  const unsaved = tests.some((t) => t.dirty);
+
+  // The stage the operator is on, read off what they have chosen rather than
+  // held as its own state - there is nothing to keep in step that way.
+  const stage = !patient ? 1 : !selectedOrderId ? 2 : 3;
+
+  /** The builder leads when there is nothing to pick from yet. */
+  const showBuilder = creatingOrder || orders.length === 0;
+
+  const pickOrder = (orderId: string) => {
+    setSelectedOrderId(orderId);
+    setActiveTestId(null);
+    setCreatingOrder(false);
+  };
+
+  /** Back to the order list, warning once if a test has unsaved typing. */
+  const leaveOrder = () => {
+    if (unsaved && !confirmedLeave) {
+      setConfirmedLeave(true);
+      setError('A test on this order has results typed but not saved. Leave again to discard them.');
+      return;
     }
-    return [...groups.entries()].map(([orderReportId, group]) => ({ orderReportId, ...group }));
-  }, [resultRows]);
+    setSelectedOrderId(null);
+    setActiveTestId(null);
+    setResultRows([]);
+    setConfirmedLeave(false);
+    setError(null);
+  };
 
   // Registered after the actions they call, so no binding refers to a
   // function declared further down the file.
@@ -448,16 +472,49 @@ export function PathologyLabPage() {
   useHotkey('f7', 'Apply a package', G, () => { if (patient) void applyPackage(); });
   useHotkey('f4', 'Save the order', G, () => { if (patient) void saveOrder(); });
   useHotkey('f6', 'Mark sample collected', G, () => markCollected());
-  useHotkey('f8', 'Save the results', G, () => saveResults());
+  useHotkey('f8', 'Save this test and continue', G, () => saveTest());
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>Pathology Lab</h1>
-          <p className="hint">{orders.length === 0 ? 'No orders for this patient' : `${orders.length} order(s)`}</p>
+          <p className="hint">
+            {stage === 1 ? 'Pick up waiting work, or find a patient'
+              : stage === 2 ? `${patient?.name} · ${orders.length === 0 ? 'no orders yet' : `${orders.length} order(s)`}`
+              : `${selectedOrder?.orderNo} · ${orders.length} order(s) for ${patient?.name}`}
+          </p>
         </div>
       </div>
+
+      {/* The three steps of the counter's job, in the order they happen.
+          Everything used to sit on the page at once, which left the operator
+          to work out for themselves which part applied. A finished step walks
+          back; one not reached yet does nothing. */}
+      <ol className="flow-steps">
+        <li className={stage === 1 ? 'on' : 'done'}>
+          <button type="button" onClick={changePatient} disabled={stage === 1}>
+            <span className="step-no">1</span>
+            <span>Patient<small>{patient ? patient.name : 'none chosen'}</small></span>
+          </button>
+        </li>
+        <li className={stage === 2 ? 'on' : stage > 2 ? 'done' : undefined}>
+          <button type="button" onClick={leaveOrder} disabled={stage !== 3}>
+            <span className="step-no">2</span>
+            <span>Order<small>{selectedOrder ? selectedOrder.orderNo : stage === 2 ? 'choose or create' : '—'}</small></span>
+          </button>
+        </li>
+        <li className={stage === 3 ? 'on' : undefined}>
+          <button type="button" disabled>
+            <span className="step-no">3</span>
+            <span>Results<small>{stage === 3 && selectedOrder ? STATUS_LABELS[selectedOrder.status] : '—'}</small></span>
+          </button>
+        </li>
+      </ol>
+
+      {stage === 1 && (
+        <LabWorklist orders={requested} statusLabels={STATUS_LABELS} onOpen={(o) => void openRequest(o)} />
+      )}
 
       <section className="card">
         {patient ? (
@@ -482,34 +539,14 @@ export function PathologyLabPage() {
       {error && <p className="auth-error">{error}</p>}
       {status && <p className="hint status-line">{status}</p>}
 
-      {requested.length > 0 && (
-        <section className="card">
-          <h2>Waiting for the lab <span className="hint">· {requested.length}</span></h2>
-          <table className="rc-4 lab-requests">
-            <thead><tr><th>Ordered</th><th>Patient</th><th>Tests</th><th>From</th><th>Status</th></tr></thead>
-            <tbody>
-              {requested.map((o) => (
-                <tr key={o.id} onClick={() => void openRequest(o)} className={selectedOrderId === o.id ? 'selected-row' : undefined}>
-                  <td>{new Date(o.orderDate).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}<div className="hint">{o.orderNo}</div></td>
-                  <td>{o.patientName}<div className="hint">{o.patientNo}</div></td>
-                  <td>{o.reports.map((r) => r.reportName).join(', ')}{o.remarks && <div className="hint">{o.remarks}</div>}</td>
-                  <td>
-                    {o.diagnosticBillId ? <>Diagnostics<div className="hint">{o.diagnosticBillNo} · paid there</div></>
-                      : o.dentalCaseId ? <>Dentist<div className="hint">on the dental case</div></>
-                      : 'Doctor'}
-                    {o.referredBy && <div className="hint">{o.referredBy}</div>}
-                  </td>
-                  <td><span className="badge">{STATUS_LABELS[o.status]}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="hint">Already billed where they were ordered - nothing to collect at the counter. Click a row to collect the sample and enter results.</p>
-        </section>
-      )}
-
+      {stage === 2 && (showBuilder ? (
       <section className="card">
-        <h2>New order</h2>
+        <div className="sub-head">
+          <h2>New order</h2>
+          {orders.length > 0 && (
+            <button type="button" className="ghost" onClick={() => setCreatingOrder(false)}>← Orders</button>
+          )}
+        </div>
 
         <div className="entry-row">
           <label className="field grow">
@@ -613,16 +650,21 @@ export function PathologyLabPage() {
           <ClearAndCancel onClear={newOrderForm} onCancel={() => navigate(-1)} busy={busy} />
         </div>
       </section>
-
+      ) : (
       <section className="card">
-        <h2>Orders</h2>
+        <div className="sub-head">
+          <h2>Orders</h2>
+          <button type="button" className="primary" onClick={() => { newOrderForm(); setCreatingOrder(true); }}>
+            + New order <span className="field-note">F2</span>
+          </button>
+        </div>
         <table className="rc-4">
           <thead><tr><th>Order</th><th>Date</th><th>Reports</th><th>Amount</th><th>Status</th></tr></thead>
           <tbody>
             {orders.map((o) => (
               <tr
                 key={o.id}
-                onClick={() => setSelectedOrderId(o.id)}
+                onClick={() => pickOrder(o.id)}
                 className={selectedOrderId === o.id ? 'selected-row' : undefined}
               >
                 <td>{o.orderNo}</td>
@@ -640,6 +682,7 @@ export function PathologyLabPage() {
           </tbody>
         </table>
       </section>
+      ))}
 
       {selectedOrder && (
         <section className="card">
@@ -659,8 +702,8 @@ export function PathologyLabPage() {
           )}
 
           <div className="inline-form">
+            <button type="button" className="ghost" onClick={leaveOrder}>← Orders</button>
             <button type="button" onClick={markCollected}>Mark sample collected</button>
-            <button type="button" className="primary" onClick={saveResults}>Save results</button>
             <button type="button" onClick={verify}>Verify</button>
             {/* Refused server-side too; disabled here so the reason is
                 visible before the click rather than after it. */}
@@ -675,90 +718,21 @@ export function PathologyLabPage() {
             <p className="hint">The report prints once the order is verified.</p>
           )}
 
-          {groupedRows.map(({ orderReportId, reportName, rows }) => {
-            const line = selectedOrder.reports.find((r) => r.id === orderReportId);
-            const cancelled = Boolean(line?.cancelledOn);
-            const entered = rows.some((r) => r.value.trim() !== '');
-            return (
-            <div key={orderReportId} className="sub-card">
-              <div className="sub-head">
-                <h3 className="sub-heading">{reportName}</h3>
-                {cancelled
-                  ? <span className="badge">Not reported</span>
-                  : !canPrint && (
-                      <button
-                        type="button"
-                        className="ghost"
-                        disabled={entered}
-                        title={entered
-                          ? 'Clear the results entered against this test before cancelling it.'
-                          : 'The test was not reported — a bad sample, a failed run. Its charge comes off the order.'}
-                        onClick={() => setCancelling({ id: orderReportId, name: reportName })}
-                      >
-                        Cancel test
-                      </button>
-                    )}
-              </div>
-              {cancelled && (
-                <p className="hint">
-                  Cancelled{line?.cancelReason ? `: ${line.cancelReason}` : ''}
-                  {line?.cancelledBy ? ` — ${line.cancelledBy}` : ''}. Its charge came off the order, and it
-                  prints under "Not reported".
-                </p>
-              )}
-              <table>
-                <thead>
-                  <tr><th>Analyte</th><th>Result</th><th>Units</th><th>Reference range</th><th>Flag</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.key}>
-                      <td>{row.analyteName}</td>
-                      <td>
-                        <input
-                          value={row.value}
-                          // Deliberately not type="number": a real analyser
-                          // reports "< 148" below its detection limit and
-                          // "> 1000" above its range, and a number input will
-                          // not hold the "<". The server takes a plain or a
-                          // bounded number and refuses anything else, so the
-                          // guard that type lost is kept where it counts.
-                          type="text"
-                          inputMode={row.resultType === 'Numeric' ? 'decimal' : 'text'}
-                          title={row.resultType === 'Numeric'
-                            ? 'A number, or "< 148" / "> 1000" when the analyser could not read past its limit'
-                            : undefined}
-                          disabled={cancelled}
-                          onChange={(e) =>
-                            setResultRows((current) =>
-                              current.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)))
-                          }
-                          style={{ width: '8rem' }}
-                        />
-                      </td>
-                      <td>{row.units}</td>
-                      {/* Both of these come back from the server after
-                          saving — the range is matched to this patient's
-                          gender and age, and the flag computed from it. */}
-                      <td>{row.referenceRange || '—'}</td>
-                      <td>
-                        {row.flag && row.flag !== 'Normal'
-                          ? <span className="badge">{row.flag}</span>
-                          : row.flag ? '—' : ''}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            );
-          })}
-
-          {groupedRows.length === 0 && <p className="hint">This order has no analytes to enter.</p>}
+          <ResultEntry
+            order={selectedOrder}
+            tests={tests}
+            activeId={activeTest?.orderReportId ?? null}
+            onPick={setActiveTestId}
+            onChange={(key, value) =>
+              setResultRows((current) => current.map((r) => (r.key === key ? { ...r, value } : r)))}
+            onSave={saveTest}
+            onCancelTest={(id, name) => setCancelling({ id, name })}
+            readOnly={canPrint}
+          />
         </section>
       )}
 
-      <ShortcutHints keys={[['f2', 'new order'], ['f3', 'find patient'], ['f7', 'apply package'], ['f6', 'sample collected'], ['f4', 'save order'], ['f8', 'save results']]} />
+      <ShortcutHints keys={[['f2', 'new order'], ['f3', 'find patient'], ['f7', 'apply package'], ['f6', 'sample collected'], ['f4', 'save order'], ['f8', 'save this test']]} />
 
       {addingPatient && (
         <PatientEditorDialog

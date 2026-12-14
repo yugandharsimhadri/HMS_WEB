@@ -30,13 +30,19 @@ public record SetLabOrderStatusRequest(LabOrderStatus Status);
 /// without a reason is what the audit log exists to prevent.</summary>
 public record CancelLabTestRequest(string? Reason);
 
-/// <summary>One analyte's entered value. A blank value is skipped rather
-/// than stored — a half-run panel is normal.</summary>
+/// <summary>One analyte's entered value. A blank CLEARS the stored result —
+/// that is how a wrongly entered value is taken back, and what makes
+/// cancelling an already-entered test possible.</summary>
 public record LabResultRequest(
-    Guid OrderReportId, Guid? AnalyteId, string AnalyteName, string Units,
+    Guid? AnalyteId, string AnalyteName, string Units,
     string ResultValue, LabResultType ResultType);
 
+/// <summary>One ordered test's results, saved together. The lab counter works
+/// a test at a time, so that is the unit that is sent and saved.</summary>
 public record SaveLabResultsRequest(List<LabResultRequest> Results);
+
+/// <summary>What the per-test save did, so the screen can say it.</summary>
+public record SaveLabResultsResponse(int Saved, int Cleared);
 
 /// <summary>
 /// One measurable quantity — haemoglobin, TSH. <paramref name="DecimalPlaces"/>
@@ -458,38 +464,45 @@ public class PathologyLabController(
     /// six-year-old girl is not the range for a grown man, and that is not a
     /// decision a browser gets to make.
     /// </summary>
-    [HttpPost("orders/{id:guid}/results")]
-    public async Task<ActionResult<int>> SaveResults(Guid id, SaveLabResultsRequest request)
+    /// <summary>
+    /// Saves one ordered test's results. A blank value clears that analyte
+    /// rather than being skipped, so a wrongly entered result can be taken
+    /// back and the test then cancelled.
+    /// </summary>
+    [HttpPost("orders/{id:guid}/reports/{orderReportId:guid}/results")]
+    public async Task<ActionResult<SaveLabResultsResponse>> SaveTestResults(
+        Guid id, Guid orderReportId, SaveLabResultsRequest request)
     {
-        var entered = request.Results
-            .Where(r => !string.IsNullOrWhiteSpace(r.ResultValue))
+        if (request.Results.Count == 0)
+            return BadRequest("Nothing to save for this test.");
+
+        var entries = request.Results
+            .Select(r => new PathologyLabService.LabResultEntry(
+                r.AnalyteId, r.AnalyteName, r.Units, (r.ResultValue ?? "").Trim(), r.ResultType))
             .ToList();
 
-        if (entered.Count == 0)
-            return BadRequest("Enter at least one result before saving.");
-
-        var by = User.Identity?.Name;
-
+        int saved, cleared;
         try
         {
-            foreach (var result in entered)
-                await lab.SaveResultAsync(
-                    result.OrderReportId, result.AnalyteId, result.AnalyteName, result.Units,
-                    result.ResultValue.Trim(), result.ResultType, by);
+            (saved, cleared) = await lab.SaveReportResultsAsync(orderReportId, entries, User.Identity?.Name);
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(ex.Message);
         }
 
-        // Entering results moves the order along — but never backwards. An
-        // order already Verified or Completed stays where it is; a
-        // correction to one result must not un-verify the rest.
-        var order = await lab.GetOrderAsync(id);
-        if (order is { Status: LabOrderStatus.Ordered or LabOrderStatus.SampleCollected })
-            await lab.UpdateOrderStatusAsync(id, LabOrderStatus.ResultEntered);
+        // Entering results moves the order along — but never backwards, and
+        // never on a save that only cleared values. An order already Verified
+        // or Completed stays where it is; a correction to one result must not
+        // un-verify the rest.
+        if (saved > 0)
+        {
+            var order = await lab.GetOrderAsync(id);
+            if (order is { Status: LabOrderStatus.Ordered or LabOrderStatus.SampleCollected })
+                await lab.UpdateOrderStatusAsync(id, LabOrderStatus.ResultEntered);
+        }
 
-        return Ok(entered.Count);
+        return Ok(new SaveLabResultsResponse(saved, cleared));
     }
 
     /// <summary>

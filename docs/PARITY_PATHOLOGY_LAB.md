@@ -261,3 +261,13 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   it only after saving, so this restores parity rather than extending it.
   - A saved result keeps the range it was filed against; only an unsaved row reads the master.
   - Replaces a request per panel (27 on a big order) with four queries.
+
+- **A staged counter flow, one test at a time** (Dec 2026, a clinic's request): find the work →
+  the order → results, instead of every section on one page. Results are entered and saved a
+  TEST at a time (`POST api/lab/orders/{id}/reports/{orderReportId}/results`), not the whole
+  order; the bulk `POST api/lab/orders/{id}/results` is gone.
+  - A blank value CLEARS a stored result. The bulk save dropped blanks, so a saved result could
+    never be taken back and an entered test could never be cancelled — the desktop had no such
+    dead end, so this restores parity as much as it extends it.
+  - One transaction per test; a rejected value leaves the panel unwritten.
+  - A value whose analyte is not on the test is refused, and a cancelled test takes none.

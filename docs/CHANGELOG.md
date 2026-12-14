@@ -12,6 +12,36 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Pathology Lab: three steps, and a test saved on its own
+
+No database change. **Removed endpoint**: `POST api/lab/orders/{id}/results`.
+
+The screen stacked everything at once — patient picker, the whole new-order form, the worklist,
+the orders table and every panel's analytes — whether or not any of it applied. On the 27-panel
+order the module was tested against, result entry was one wall of 88 inputs under a single
+**Save results**, with no way to tell what was done or what a click would write.
+
+- **Three stages**, read off what has been chosen rather than held as state: find the work (the
+  **Waiting for the lab** worklist leads, because a sample reaches the counter before a name is
+  typed) → the patient's orders, or a new one → results. A stepper walks back.
+- **One test at a time**, picked from a dropdown that says where each stands —
+  `8 of 22`, `done`, `not reported`, `• unsaved`. **Save and continue** (F8) saves that test alone
+  and moves to the next one still wanting results.
+- **A blank now clears a stored result.** The old save dropped blank values before writing, so a
+  saved result could never be taken back — which made "clear the results before cancelling this
+  test", instructed by both the screen and the guide, impossible to carry out. The cancel path we
+  shipped was unreachable the moment a result existed.
+- A test's results are written in **one transaction**. They used to go an analyte at a time, each
+  on its own connection, so a rejected row left the panel half-saved.
+- A value is refused if its analyte is not on the test being saved, and a cancelled test takes no
+  results at all.
+- Leaving an order with typing not yet saved warns once before discarding it.
+- `MatchRange` is now one shared matcher: the range on the entry screen, the range a save freezes
+  onto a result and the range `SaveResultAsync` uses were three copies of the same rule.
+- Files: `Data/PathologyLabService.cs`, `Api/Controllers/PathologyLabController.cs`,
+  new `frontend/src/lab/` (`ResultEntry.tsx`, `LabWorklist.tsx`, `resultProgress.ts`),
+  `pages/PathologyLabPage.tsx`, `index.css`, `tests/LabPerTestSaveTests.cs` (9 new tests).
+
 ### The lab counter sees each reference range before typing the result, not after
 
 No database change.
