@@ -12,6 +12,38 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Deleting an analyte or a reference range asks in a dialog, not a browser box
+
+The analyte master was still guarding its two deletes with `window.confirm`, which this project
+forbids for three reasons that all bit here: the box ignores the theme, it can say only one line,
+and an automated browser suppresses it - so the guarded delete silently did nothing and nobody
+noticed, because nothing was ever driven through it.
+
+Both now open **`shell/ConfirmDialog.tsx`**, a new shared dialog for something irreversible that
+carries no reason (a cancellation that must be recorded still uses `ReasonDialog`). It differs
+from the browser box in ways that matter:
+
+- **Focus opens on "Keep it"**, not on the destructive button, so Enter on a dialog nobody read
+  keeps the row. `autoFocus` was not enough - the dialog opened focused on "Delete it" - so the
+  safe button is focused in a layout effect, which runs before `useModalBehaviour` claims focus.
+- **It says what else goes.** Deleting an analyte takes its reference ranges and standard phrases
+  with it, and an analyte used in a report definition or with results on file cannot be deleted at
+  all - the dialog says so, and says to untick Active instead. Deleting a range says that results
+  already reported keep the range printed on them.
+- **A refusal lands on the dialog.** `onConfirm` throwing keeps it open with the server's own
+  sentence on it ("This analyte is used in a report definition and cannot be deleted. Deactivate
+  it instead."), where the eye already is, instead of behind the dialog at the top of the editor.
+  Focus returns to "Keep it" afterwards, or Escape would no longer reach the dialog - the button
+  that was clicked goes disabled mid-call, which drops focus to the document.
+
+Verified against the dev API: the refusal path on a seeded analyte, and a real delete of a
+throwaway reference range.
+
+Files: `frontend/src/shell/ConfirmDialog.tsx` (new), `frontend/src/masters/LabAnalyteEditorDialog.tsx`
+(the dialog is now a sibling of the editor's overlay, not nested inside it - hence the indentation
+churn), `CLAUDE.md`. No API, enum or migration change. The twenty-odd other `window.confirm` call
+sites are untouched; `ConfirmDialog` is what they should become.
+
 ### A descriptive lab result can be picked from the laboratory's own phrases
 
 A peripheral smear is not a number. It is reported in set sentences a laboratory keeps on a sheet

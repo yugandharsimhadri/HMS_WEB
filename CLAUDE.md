@@ -163,7 +163,11 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
   with `useModalBehaviour(onClose)` (Esc, focus). Confirmations of cancels use `ReasonDialog`.
 - **Never `window.confirm` / `alert` / `prompt`.** They ignore the theme, cannot carry a reason,
   and are suppressed by automated browsers — a guarded action then silently does nothing, which
-  is how one shipped untested. Use the modal markup above, or `ReasonDialog` when a reason is due.
+  is how one shipped untested. Use `shell/ConfirmDialog.tsx` for a yes/no on something
+  irreversible, `ReasonDialog` when a reason is due, or the modal markup above for anything
+  larger. `ConfirmDialog` opens focused on its safe button, takes the explanation as children,
+  and shows whatever `onConfirm` throws on itself rather than behind it. Call sites still
+  carrying a `window.confirm` are an old debt, not a precedent.
 - Forms: `settings-row` with a caption `<label>` then the control; `hint` for help text.
 - Only-export-components rule: a `.tsx` exports components only; helpers go in a `.ts`.
 - Settings flags: `useGeneralSettings()` (e.g. `pathologyLabEnabled` gates the dental Lab tests tab).
