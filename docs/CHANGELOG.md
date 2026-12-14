@@ -12,6 +12,97 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A descriptive lab result can be picked from the laboratory's own phrases
+
+A peripheral smear is not a number. It is reported in set sentences a laboratory keeps on a sheet
+beside the microscope - "NORMOCYTIC NORMOCHROMIC RBCS.", "NEUTROPHILIC LEUCOCYTOSIS",
+"ADEQUATE." - and until now the counter typed each one out. Typing them is slow and, worse,
+inconsistent: the same finding reaches two reports in two wordings, and a doctor comparing this
+month's smear with last month's cannot tell whether anything actually changed.
+
+**Result entry** now shows a **Phrases** button beside a descriptive analyte that has any, and
+picking one fills the box. Nothing is constrained - the box is still free text, a finding nobody
+wrote a phrase for is still reportable, and a picked phrase can be edited afterwards. The input is
+also wider for a descriptive analyte: 8rem showed a tenth of a smear's sentence.
+
+**A phrase can name a guide**: another analyte and a band of it. Enter the haemoglobin on an order
+and the red-cell phrase that goes with it is marked **"Fits this patient"** - which is how the
+laboratory's own sheet is laid out, each red-cell wording against the haemoglobin it belongs to.
+It is only ever a suggestion, never a default and never a filter; the slide in front of the
+counter decides. The guide is read from the order being typed into, so one patient's numbers never
+mark another's phrases.
+
+**Masters > Lab analytes** gains a **Standard phrases** section beside Reference ranges, with the
+same shape: saved one at a time, on an analyte that already exists. A clinic can reword, reorder,
+deactivate or delete any of them.
+
+The seed ships the three smear groups from the laboratory that asked for this -
+**RBC Morphology** (4 phrases, each guided by haemoglobin), **WBC Morphology** (6) and
+**Platelets on Smear** (3) - in their wording, their capitals and their order. Phrases are matched
+on their text, so re-running the seed never undoes a clinic's edits.
+
+- **Migration `LabResultPhrases` - DATABASE CHANGE.** New table `LabResultPhrases`
+  (AnalyteId, Text, GuideAnalyteId, GuideLow, GuideHigh, SequenceOrder, Active), FK cascading from
+  `LabAnalytes`, indexed `(TenantId, AnalyteId, SequenceOrder)`.
+- Endpoints: `GET  /api/lab/analytes/{id}/phrases?orderId=` (the order is what marks a phrase),
+  `POST /api/lab/analytes/{id}/phrases`, `POST /api/lab/phrases/{id}/remove`. A phrase always
+  belongs to the analyte in the route, never one named in the body.
+- `GET /api/lab/orders/{id}/result-rows` gained `hasPhrases`, so the button appears only where it
+  leads somewhere. It costs one more query for the whole order, not one a row.
+- Files: `Core/Entities.cs`, `Data/AppDbContext.cs`, `Data/PathologyLabService.cs`,
+  `Data/PathologyLabSeeder.cs`, `Api/Controllers/PathologyLabController.cs`,
+  `frontend/src/lab/PhrasePicker.tsx` (new), `frontend/src/lab/ResultEntry.tsx`,
+  `frontend/src/lab/resultProgress.ts`, `frontend/src/masters/LabAnalyteEditorDialog.tsx`,
+  `frontend/src/api/types.ts`, `frontend/src/index.css`, `deploy/sql/lab-catalogue.sql`.
+- Tests: `LabResultPhraseTests.cs` (25) - the bounds are inclusive and either may be left open, a
+  phrase with no guide or no bounds is never marked, `"< 4"` reads as 4, an inactive phrase is not
+  offered, and seeding twice adds nothing twice.
+
+### A lab report can print in a third format, Format C
+
+A second outside laboratory's sheets arrived (11 PDFs). Reading them first was worth it: **four of
+them are already Format B** - the same layout the product reproduced from the first lab - and one
+is a blank export. Five are a genuinely different layout, which is what this adds.
+
+**Format C**, pickable in Settings > Document branding beside A and B:
+
+- A **ruled box** at the top carrying patient and billing details in two columns -
+  `PATIENT ID`, `NAME`, `GENDER / AGE`, `MOBILE NO`, `REF DR.` on the left;
+  `BILL NO`, `BILL DATE`, `COLLECTED ON`, `REPORTED ON`, `PRINTED ON` on the right. Unlike
+  Format B's sample, the box repeats on continuation pages, so no sheet is anonymous.
+- One ruled column header - `Investigation` / `Result` / `Units` /
+  `Biological Reference Range` - then each test under a centred department and name.
+- Set in a **serif face** throughout. That is the sample's most obvious signature and the thing a
+  lab notices first, so it is fixed rather than taken from the clinic's print font.
+- Sub-headings inside a panel (`PT WITH INR`, `ACTIVATED PARTIAL THROMBOPLASTIN`), an
+  out-of-range value in **bold** and nothing else marking it, then
+  `****** END OF REPORT ******` and a technician/pathologist sign-off.
+
+Three things it deliberately does not copy, all in `docs/PARITY_PATHOLOGY_LAB.md`:
+
+- The sample's own department names disagree with each other - one sheet reads
+  `DEPARTMENT OF BIO CHEMISTRY` where the rest read `BIOCHEMISTRY`. Here the heading comes from
+  the test master's Department field, so every sheet from one clinic agrees.
+- Its `Note :` line is the same sentence typed onto every report. Here it is the report's own
+  note, printed only when there is one.
+- A billed test the lab could not report is listed rather than passed over, as in A and B.
+
+**The grouping rule now lives in one place.** Deciding when a panel earns sub-headings was private
+to Format B; Format C needs the identical rule, so it moved to `LabReportDocument.Grouped` and both
+formats call it. Two formats can no longer drift into disagreeing about what one panel looks like -
+`A_sub_heading_is_grouped_exactly_as_format_B_groups_it` fails if that sharing is undone. Format
+B's own 13 tests passed unchanged across the move.
+
+- Files: `Printing/LabReportFormatC.cs` (new), `Printing/LabReportDocument.cs` (the shared
+  `Grouped` / `AnalyteOf` helpers and the `LabGroupedLine` record), `Printing/LabReportFormatB.cs`
+  (now calls the shared rule), `Printing/LabReportPrinter.cs`, `Core/Enums.cs`,
+  `frontend/src/pages/SettingsPage.tsx`, `frontend/src/api/types.ts`.
+- No migration: the setting is the same `docs.lab.format` key, which now also accepts `C`. A value
+  a build does not recognise still falls back to Format A.
+- Tests: `LabReportFormatCTests.cs` (15). The bold-is-abnormal check could not reuse Format B's
+  font-resource trick - Format C prints every investigation name bold at the row size, so the
+  counts come out equal either way - so it varies the flag alone and asserts the documents differ.
+
 ### A test master names its department, and the seeded ones come with proper names
 
 Format B prints a `DEPARTMENT OF ...` heading above each test, and it was reading that from the

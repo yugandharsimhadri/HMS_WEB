@@ -389,6 +389,29 @@ JOIN "LabAnalytes" a ON a."Name" = v.analyte AND NOT a."IsDeleted"
 JOIN lab_catalogue_clinics t ON t."Id" = a."TenantId"
 WHERE NOT EXISTS (SELECT 1 FROM "LabAnalyteReferenceRanges" r WHERE r."AnalyteId" = a."Id" AND NOT r."IsDeleted");
 
+-- Standard phrases the clinic has no row for, under that text.
+INSERT INTO "LabResultPhrases" ("Id", "TenantId", "AnalyteId", "Text", "GuideAnalyteId", "GuideLow", "GuideHigh", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")
+SELECT gen_random_uuid(), a."TenantId", a."Id", v.text, g."Id", v.low, v.high, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false
+FROM (VALUES
+    ('RBC Morphology'::text, 'NORMOCYTIC NORMOCHROMIC RBCS.'::text, 'Hemoglobin'::text, 11.0::numeric, 17.5::numeric, 0),
+    ('RBC Morphology'::text, 'NORMOCYTIC MILDLY HYPOCHROMIC RBCS.'::text, 'Hemoglobin'::text, 8.0::numeric, 10.5::numeric, 1),
+    ('RBC Morphology'::text, 'NORMOCYTIC MILDLY HYPOCHROMIC RBCS WITH FEW MICROCYTES.'::text, 'Hemoglobin'::text, 8.0::numeric, 10.5::numeric, 2),
+    ('RBC Morphology'::text, 'ANISOPOIKILOCYTOSIS, MICROCYTIC HYPOCHROMIC RBC''S ALONG WITH PENCIL FORMS, TEAR DROP CELLS AND TARGET CELLS SEEN.'::text, 'Hemoglobin'::text, 3.5::numeric, 7.9::numeric, 3),
+    ('WBC Morphology'::text, 'LEUCOPENIA WITH LYMPHOCYTIC PREDOMINANCE.'::text, NULL::text, NULL::numeric, NULL::numeric, 4),
+    ('WBC Morphology'::text, 'LEUCOPENIA WITH NORMAL DISTRIBUTION.'::text, NULL::text, NULL::numeric, NULL::numeric, 5),
+    ('WBC Morphology'::text, 'NEUTROPHILIC LEUCOCYTOSIS'::text, NULL::text, NULL::numeric, NULL::numeric, 6),
+    ('WBC Morphology'::text, 'NORMAL TOTAL COUNT WITH LYMPHOCYTIC PREDOMINANCE'::text, NULL::text, NULL::numeric, NULL::numeric, 7),
+    ('WBC Morphology'::text, 'NORMAL TOTAL COUNT WITH NEUTROPHILIC PREDOMINANCE'::text, NULL::text, NULL::numeric, NULL::numeric, 8),
+    ('WBC Morphology'::text, 'WITHIN NORMAL LIMITS'::text, NULL::text, NULL::numeric, NULL::numeric, 9),
+    ('Platelets on Smear'::text, 'ADEQUATE.'::text, NULL::text, NULL::numeric, NULL::numeric, 10),
+    ('Platelets on Smear'::text, 'INCREASED.'::text, NULL::text, NULL::numeric, NULL::numeric, 11),
+    ('Platelets on Smear'::text, 'REDUCED.'::text, NULL::text, NULL::numeric, NULL::numeric, 12)
+) AS v(analyte, text, guide, low, high, seq)
+JOIN "LabAnalytes" a ON a."Name" = v.analyte AND NOT a."IsDeleted"
+JOIN lab_catalogue_clinics t ON t."Id" = a."TenantId"
+LEFT JOIN "LabAnalytes" g ON g."TenantId" = a."TenantId" AND g."Name" = v.guide AND NOT g."IsDeleted"
+WHERE NOT EXISTS (SELECT 1 FROM "LabResultPhrases" p WHERE p."AnalyteId" = a."Id" AND p."Text" = v.text);
+
 -- Reports the clinic has no row for, under that name (a deleted one counts).
 INSERT INTO "LabReports" ("Id", "TenantId", "Name", "Category", "Department", "Price", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")
 SELECT gen_random_uuid(), t."Id", v.name, v.category, v.department, v.price, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false

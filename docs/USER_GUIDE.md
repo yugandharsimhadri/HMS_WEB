@@ -2502,6 +2502,26 @@ or cancelled; **Print report** stays greyed out until the order is verified.
 > as you enter it. A result outside its range flags itself automatically,
 > H or L beside the value, the moment it is saved.
 
+### Results that are words, not numbers
+
+A peripheral smear, a platelet comment, a blood group — these are reported in
+sentences. Where the laboratory has written its standard sentences down, the
+row shows a **Phrases** button: click it, pick the one that matches the slide,
+and it fills the box. You can edit it afterwards, and you can ignore the list
+entirely and type whatever the slide actually shows — the box is ordinary text.
+
+> One phrase in the list may be marked **"Fits this patient"**. That means the
+> laboratory paired it with a band of another result — the red-cell wordings
+> are paired with haemoglobin — and the value already entered on **this order**
+> falls in that band. It is a prompt, not an answer. The slide decides.
+>
+> So enter the numbers on a blood count before the smear and the list arrives
+> already narrowed. Enter them afterwards and nothing is marked, which costs
+> you nothing but the hint.
+
+The phrases themselves are edited in **Masters → Lab analytes** → pick the
+analyte → **Standard phrases** — see [Master](#master) below.
+
 ### When the analyser could not read a number
 
 Some results come off the machine as a limit rather than a figure: **< 148**
@@ -2589,8 +2609,21 @@ catalogue does not crowd the patient screen above.
 | | Control | What it is for |
 |---|---|---|
 | 1 | **Search** | By name or category |
-| 2 | **+ New analyte** | Name, category, units, **method**, result type (numeric or text) and reference range |
+| 2 | **+ New analyte** | Name, category, units, **method**, result type (numeric or text), reference ranges and **standard phrases** |
 | 3 | **The grid** | A set of common analytes is preloaded — hematology, biochemistry, thyroid, infection screens and more, editable from here |
+
+**Standard phrases** sits below the reference ranges, for an analyte reported in
+words. Each phrase is the exact sentence that should reach the report. **Suggested
+when** is optional: name another analyte and a band of it, and the phrase is
+marked as the likely one once that analyte has been entered on the same order —
+which is how a laboratory's own sheet pairs each red-cell wording with the
+haemoglobin it belongs to. Leave it on **Always offered** for a phrase nothing
+predicts, such as a platelet comment. Reorder them with **Sort order**, retire
+one with **Active**, and the counter sees the result straight away.
+
+> The preloaded smear phrases came from a working laboratory, capitals and all.
+> Reword them to match your own reporting — your wording is kept when the
+> catalogue is reloaded.
 
 **Method** is how the analyte is measured — "Diazonium", "Dipstick/Peroxidase". It prints
 under the analyte's name on **Format B** reports (Settings → Document branding → Lab report
@@ -2603,6 +2636,13 @@ numbers for the same sample.
 `DEPARTMENT OF ...` heading, and the analytes' own categories become sub-headings inside a
 panel whose analytes span more than one (the physical and chemical halves of a urine
 examination). A panel whose analytes all share one category prints as a flat list.
+
+**Format C** is a third choice, taken from another laboratory's sheets: a ruled box of patient
+and billing details at the top, one ruled column header, each test under a centred department
+heading, and `****** END OF REPORT ******` above the technician and pathologist sign-off. It is
+set in a serif typeface throughout. Pick it in **Settings → Document branding → Lab report
+format**. The doctor who signs it comes from the lab signatory you set in Settings; leave that
+blank and the report is not signed.
 
 **Department** on a report is the laboratory section it is reported from — Biochemistry,
 Hematology, Clinical Pathology, Immunology and so on. **Format B** prints it as the

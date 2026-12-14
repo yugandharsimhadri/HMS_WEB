@@ -1268,7 +1268,7 @@ export type LabResultFlag = 'Normal' | 'Low' | 'High' | 'Abnormal';
  * until the clinic-facing names are settled — the stored value is the letter,
  * so renaming them is a label change and not a migration.
  */
-export type LabReportFormat = 'A' | 'B';
+export type LabReportFormat = 'A' | 'B' | 'C';
 
 export interface LabAnalyte {
   id: string;
@@ -1301,6 +1301,30 @@ export interface LabAnalyteReferenceRange {
   textRange: string | null;
   /** What a human reads on the report — "Adult male", "Child 1–5y". */
   label: string;
+}
+
+/**
+ * A standard phrase a lab reports a descriptive result in - "NORMOCYTIC
+ * NORMOCHROMIC RBCS.", "ADEQUATE." - kept so it is not typed again, and so the
+ * same finding reaches two reports in the same words.
+ */
+export interface LabResultPhrase {
+  id: string;
+  analyteId: string;
+  text: string;
+  /** The analyte whose value marks this phrase as the likely one, if any. */
+  guideAnalyteId: string | null;
+  guideAnalyteName: string | null;
+  guideLow: number | null;
+  guideHigh: number | null;
+  sequenceOrder: number;
+  active: boolean;
+  /**
+   * True when this order's own results put the guide analyte inside this
+   * phrase's band. A suggestion and never a rule - the technician is looking
+   * down a microscope, and the slide wins over the arithmetic.
+   */
+  suggested: boolean;
 }
 
 export interface LabReport {
@@ -1374,6 +1398,8 @@ export interface LabResultRow {
   value: string;
   referenceRange: string;
   flag: LabResultFlag | null;
+  /** This analyte has standard phrases to offer instead of typing. */
+  hasPhrases: boolean;
 }
 
 export interface LabOrderReport {

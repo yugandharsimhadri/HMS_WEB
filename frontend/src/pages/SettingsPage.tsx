@@ -734,6 +734,7 @@ function BrandingTab() {
         >
           <option value="A">Format A — boxed panels, abnormal summary, H/L marks</option>
           <option value="B">Format B — one column per test under a department heading</option>
+          <option value="C">Format C — ruled detail box, serif type, signed END OF REPORT</option>
         </select>
       </label>
       <p className="hint span-2">
@@ -742,7 +743,10 @@ function BrandingTab() {
         results in red with an H or an L. <strong>Format B</strong> is the sheet most reference labs
         here send out: each test under its department heading, the reference range in the last
         column, an out-of-range value simply in bold, and room at the top for pre-printed
-        letterhead. Only the report changes - the lab receipt prints the same either way.
+        letterhead. <strong>Format C</strong> opens with a ruled box of patient and billing
+        details, is set in a serif face throughout, and closes each report with END OF REPORT above
+        the technician and pathologist sign-off. Only the report changes - the lab receipt prints
+        the same either way.
       </p>
 
       <label className="span-2">

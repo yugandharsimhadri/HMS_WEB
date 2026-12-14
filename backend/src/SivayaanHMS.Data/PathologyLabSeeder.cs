@@ -30,6 +30,49 @@ public static class PathologyLabSeeder
 
     public sealed record Report(string Name, string Category, decimal Price, string[] Analytes);
 
+    /// <summary>
+    /// A standard phrase for a descriptive analyte.
+    /// </summary>
+    /// <param name="Guide">
+    /// The analyte whose value marks this phrase as the likely one, with the
+    /// band it belongs to. Null for a phrase that is simply always offered.
+    /// </param>
+    public sealed record Phrase(string Analyte, string Text, string? Guide = null,
+                                decimal? Low = null, decimal? High = null);
+
+    /// <summary>
+    /// The peripheral smear phrases, as a working laboratory keeps them beside
+    /// the microscope. Their wording and their order are the laboratory's, not
+    /// ours - a clinic that reports differently edits them, and a clinic that
+    /// reports a finding nobody wrote a phrase for still types it, because the
+    /// box is free text either way.
+    ///
+    /// The red-cell phrases carry the haemoglobin they go with, which is how
+    /// the sheet they came from is arranged: what the cells look like follows
+    /// from how low the haemoglobin has gone. The white-cell and platelet
+    /// phrases carry none, because nothing predicts them.
+    /// </summary>
+    public static readonly Phrase[] Phrases =
+    [
+        new("RBC Morphology", "NORMOCYTIC NORMOCHROMIC RBCS.", "Hemoglobin", 11.0m, 17.5m),
+        new("RBC Morphology", "NORMOCYTIC MILDLY HYPOCHROMIC RBCS.", "Hemoglobin", 8.0m, 10.5m),
+        new("RBC Morphology", "NORMOCYTIC MILDLY HYPOCHROMIC RBCS WITH FEW MICROCYTES.", "Hemoglobin", 8.0m, 10.5m),
+        new("RBC Morphology",
+            "ANISOPOIKILOCYTOSIS, MICROCYTIC HYPOCHROMIC RBC'S ALONG WITH PENCIL FORMS, "
+            + "TEAR DROP CELLS AND TARGET CELLS SEEN.", "Hemoglobin", 3.5m, 7.9m),
+
+        new("WBC Morphology", "LEUCOPENIA WITH LYMPHOCYTIC PREDOMINANCE."),
+        new("WBC Morphology", "LEUCOPENIA WITH NORMAL DISTRIBUTION."),
+        new("WBC Morphology", "NEUTROPHILIC LEUCOCYTOSIS"),
+        new("WBC Morphology", "NORMAL TOTAL COUNT WITH LYMPHOCYTIC PREDOMINANCE"),
+        new("WBC Morphology", "NORMAL TOTAL COUNT WITH NEUTROPHILIC PREDOMINANCE"),
+        new("WBC Morphology", "WITHIN NORMAL LIMITS"),
+
+        new("Platelets on Smear", "ADEQUATE."),
+        new("Platelets on Smear", "INCREASED."),
+        new("Platelets on Smear", "REDUCED.")
+    ];
+
     // ── Range helpers ──────────────────────────────────────────────────────
 
     private static Range All(decimal low, decimal high) => new("All", null, null, null, low, high);
@@ -455,6 +498,23 @@ public static class PathologyLabSeeder
         sql.AppendLine("""JOIN "LabAnalytes" a ON a."Name" = v.analyte AND NOT a."IsDeleted" """.TrimEnd());
         sql.AppendLine($"JOIN {targets} t ON t.\"Id\" = a.\"TenantId\"");
         sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabAnalyteReferenceRanges" r WHERE r."AnalyteId" = a."Id" AND NOT r."IsDeleted");""");
+        sql.AppendLine();
+
+        // Phrases are matched on their text, not on the analyte having none, so
+        // a clinic that wrote its own keeps them and still gains any we add
+        // later. The guide analyte is looked up by name in the same clinic; a
+        // clinic without one simply gets a phrase that is never marked.
+        sql.AppendLine("-- Standard phrases the clinic has no row for, under that text.");
+        sql.AppendLine("""INSERT INTO "LabResultPhrases" ("Id", "TenantId", "AnalyteId", "Text", "GuideAnalyteId", "GuideLow", "GuideHigh", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")""");
+        sql.AppendLine("""SELECT gen_random_uuid(), a."TenantId", a."Id", v.text, g."Id", v.low, v.high, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false""");
+        sql.AppendLine("FROM (VALUES");
+        sql.AppendLine(string.Join(",\n", Phrases.Select((p, i) =>
+            $"    ({S(p.Analyte)}, {S(p.Text)}, {S(p.Guide)}, {D(p.Low)}, {D(p.High)}, {i})")));
+        sql.AppendLine(") AS v(analyte, text, guide, low, high, seq)");
+        sql.AppendLine("""JOIN "LabAnalytes" a ON a."Name" = v.analyte AND NOT a."IsDeleted" """.TrimEnd());
+        sql.AppendLine($"JOIN {targets} t ON t.\"Id\" = a.\"TenantId\"");
+        sql.AppendLine("""LEFT JOIN "LabAnalytes" g ON g."TenantId" = a."TenantId" AND g."Name" = v.guide AND NOT g."IsDeleted" """.TrimEnd());
+        sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabResultPhrases" p WHERE p."AnalyteId" = a."Id" AND p."Text" = v.text);""");
         sql.AppendLine();
 
         // The department comes from the category rather than from eighty-nine

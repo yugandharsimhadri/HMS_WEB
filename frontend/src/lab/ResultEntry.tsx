@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { LabOrder } from '../api/types';
 import { orderSummary, testLabel, type TestProgress } from './resultProgress';
+import { PhrasePicker } from './PhrasePicker';
 
 interface Props {
   order: LabOrder;
@@ -30,6 +32,8 @@ interface Props {
 export function ResultEntry({
   order, tests, activeId, onPick, onChange, onSave, onCancelTest, released,
 }: Props) {
+  const [phrasesFor, setPhrasesFor] = useState<{ key: string; analyteId: string; name: string } | null>(null);
+
   const active = tests.find((t) => t.orderReportId === activeId) ?? tests[0] ?? null;
   if (!active) return <p className="hint">Nothing to enter on this order.</p>;
 
@@ -109,8 +113,23 @@ export function ResultEntry({
                       : undefined}
                     disabled={active.cancelled}
                     onChange={(e) => onChange(row.key, e.target.value)}
-                    style={{ width: '8rem' }}
+                    // A descriptive result is a sentence, not a number: a
+                    // peripheral smear's phrase runs to a hundred characters,
+                    // and 8rem shows a tenth of it.
+                    style={{ width: row.resultType === 'Numeric' ? '8rem' : '22rem' }}
                   />
+                  {row.hasPhrases && !active.cancelled && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      title={`Pick one of the standard phrases for ${row.analyteName}`}
+                      onClick={() => setPhrasesFor({
+                        key: row.key, analyteId: row.analyteId, name: row.analyteName,
+                      })}
+                    >
+                      Phrases
+                    </button>
+                  )}
                 </td>
                 <td>{row.units}</td>
                 <td>{row.referenceRange || '—'}</td>
@@ -123,6 +142,16 @@ export function ResultEntry({
             ))}
           </tbody>
         </table>
+
+        {phrasesFor && (
+          <PhrasePicker
+            analyteId={phrasesFor.analyteId}
+            analyteName={phrasesFor.name}
+            orderId={order.id}
+            onPick={(text) => onChange(phrasesFor.key, text)}
+            onClose={() => setPhrasesFor(null)}
+          />
+        )}
 
         {!active.cancelled && (
           <p className="hint">

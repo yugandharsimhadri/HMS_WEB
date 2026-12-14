@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Gender, LabAnalyte, LabAnalyteReferenceRange } from '../api/types';
+import type { Gender, LabAnalyte, LabAnalyteReferenceRange, LabResultPhrase } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
@@ -10,6 +10,15 @@ interface Props {
   onClose: () => void;
   onSaved: (message: string) => void;
 }
+
+const BLANK_PHRASE = {
+  text: '',
+  guideAnalyteId: '',
+  guideLow: '',
+  guideHigh: '',
+  sequenceOrder: '0',
+  active: true,
+};
 
 const BLANK_RANGE = {
   gender: '' as Gender | '',
@@ -33,6 +42,15 @@ function describeRange(r: LabAnalyteReferenceRange): string {
   if (r.lowValue !== null) return `> ${r.lowValue}`;
   if (r.highValue !== null) return `< ${r.highValue}`;
   return '—';
+}
+
+/** "Hemoglobin 8 – 10.5", or "Always" for a phrase nothing predicts. */
+function describeGuide(p: LabResultPhrase): string {
+  if (!p.guideAnalyteName) return 'Always';
+  if (p.guideLow !== null && p.guideHigh !== null) return `${p.guideAnalyteName} ${p.guideLow} – ${p.guideHigh}`;
+  if (p.guideLow !== null) return `${p.guideAnalyteName} ${p.guideLow} and above`;
+  if (p.guideHigh !== null) return `${p.guideAnalyteName} up to ${p.guideHigh}`;
+  return 'Always';
 }
 
 function describeApplies(r: LabAnalyteReferenceRange): string {
@@ -65,9 +83,15 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
   const [active, setActive] = useState(existing?.active ?? true);
 
   const [categories, setCategories] = useState<string[]>([]);
+  const [numericAnalytes, setNumericAnalytes] = useState<LabAnalyte[]>([]);
   const [ranges, setRanges] = useState<LabAnalyteReferenceRange[]>([]);
   const [draft, setDraft] = useState({ ...BLANK_RANGE });
   const [editingRangeId, setEditingRangeId] = useState<string | null>(null);
+
+  const [phrases, setPhrases] = useState<LabResultPhrase[]>([]);
+  const [phraseDraft, setPhraseDraft] = useState({ ...BLANK_PHRASE });
+  const [editingPhraseId, setEditingPhraseId] = useState<string | null>(null);
+  const [confirmRemovePhrase, setConfirmRemovePhrase] = useState<string | null>(null);
 
   const [nameMissing, setNameMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,6 +102,12 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
+
+    // Only numeric analytes can guide a phrase - a band like "haemoglobin 8
+    // to 10.5" means nothing against a worded result.
+    void api.get<LabAnalyte[]>('/api/lab/analytes')
+      .then((all) => setNumericAnalytes(all.filter((a) => a.resultType === 'Numeric' && a.active)))
+      .catch(() => { /* the phrase still saves without a guide */ });
   }, []);
 
   const loadRanges = useCallback(async () => {
@@ -88,6 +118,60 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
   }, [existing]);
 
   useLoad(loadRanges);
+
+  const loadPhrases = useCallback(async () => {
+    if (!existing) return;
+    try {
+      setPhrases(await api.get<LabResultPhrase[]>(`/api/lab/analytes/${existing.id}/phrases`));
+    } catch { /* the analyte is still editable without them */ }
+  }, [existing]);
+
+  useLoad(loadPhrases);
+
+  const savePhrase = async () => {
+    if (!existing) return;
+    setError(null);
+    try {
+      await api.post(`/api/lab/analytes/${existing.id}/phrases`, {
+        id: editingPhraseId,
+        text: phraseDraft.text.trim(),
+        guideAnalyteId: phraseDraft.guideAnalyteId || null,
+        guideLow: num(phraseDraft.guideLow),
+        guideHigh: num(phraseDraft.guideHigh),
+        sequenceOrder: Number(phraseDraft.sequenceOrder) || 0,
+        active: phraseDraft.active,
+      });
+      setPhraseDraft({ ...BLANK_PHRASE });
+      setEditingPhraseId(null);
+      await loadPhrases();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save the phrase.');
+    }
+  };
+
+  const editPhrase = (p: LabResultPhrase) => {
+    setEditingPhraseId(p.id);
+    setConfirmRemovePhrase(null);
+    setPhraseDraft({
+      text: p.text,
+      guideAnalyteId: p.guideAnalyteId ?? '',
+      guideLow: p.guideLow?.toString() ?? '',
+      guideHigh: p.guideHigh?.toString() ?? '',
+      sequenceOrder: p.sequenceOrder.toString(),
+      active: p.active,
+    });
+  };
+
+  const removePhrase = async (p: LabResultPhrase) => {
+    setError(null);
+    try {
+      await api.post(`/api/lab/phrases/${p.id}/remove`);
+      setConfirmRemovePhrase(null);
+      await loadPhrases();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete the phrase.');
+    }
+  };
 
   /**
    * Back to how this opened — empty for a new record, the saved values for
@@ -395,6 +479,145 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
                     type="button"
                     className="ghost"
                     onClick={() => { setEditingRangeId(null); setDraft({ ...BLANK_RANGE }); }}
+                  >
+                    Cancel edit
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Phrases, for an analyte reported in words rather than numbers. Like
+            the ranges above, they save on their own, so they sit outside the
+            form. */}
+        <div className="overlay-body settings-form">
+          <h3 className="sub-heading">Standard phrases</h3>
+
+          {!existing ? (
+            <p className="hint">Save this analyte first.</p>
+          ) : (
+            <>
+              <p className="hint">
+                The set sentences this result is reported in — a peripheral smear's
+                "NORMOCYTIC NORMOCHROMIC RBCS.", a platelet count's "ADEQUATE." The counter picks
+                one instead of typing it, so the same finding reaches two reports in the same
+                words. Nothing is forced: the result box stays free text, and a picked phrase can
+                still be edited.
+              </p>
+
+              <table>
+                <thead><tr><th>Phrase</th><th>Suggested when</th><th></th></tr></thead>
+                <tbody>
+                  {phrases.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.text}{!p.active && ' (inactive)'}</td>
+                      <td>{describeGuide(p)}</td>
+                      <td className="row-actions">
+                        <button type="button" className="ghost" onClick={() => editPhrase(p)}>Edit</button>
+                        {confirmRemovePhrase === p.id ? (
+                          <>
+                            <button type="button" className="ghost" onClick={() => void removePhrase(p)}>
+                              Really delete
+                            </button>
+                            <button
+                              type="button"
+                              className="ghost"
+                              onClick={() => setConfirmRemovePhrase(null)}
+                            >
+                              Keep
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="ghost"
+                            onClick={() => setConfirmRemovePhrase(p.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {phrases.length === 0 && (
+                    <tr><td colSpan={3}>No phrases — this result is typed out each time.</td></tr>
+                  )}
+                </tbody>
+              </table>
+
+              <h4 className="sub-heading">{editingPhraseId ? 'Edit phrase' : 'Add a phrase'}</h4>
+
+              <div className="settings-row">
+                <label>Phrase</label>
+                <input
+                  value={phraseDraft.text}
+                  onChange={(e) => setPhraseDraft({ ...phraseDraft, text: e.target.value })}
+                  placeholder="NORMOCYTIC NORMOCHROMIC RBCS."
+                />
+                <p className="hint">Exactly as it should read on the report.</p>
+              </div>
+
+              <div className="settings-row">
+                <label>Suggested when</label>
+                <div className="inline-form">
+                  <select
+                    value={phraseDraft.guideAnalyteId}
+                    onChange={(e) => setPhraseDraft({ ...phraseDraft, guideAnalyteId: e.target.value })}
+                  >
+                    <option value="">Always offered</option>
+                    {numericAnalytes.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number" step="0.01" placeholder="from"
+                    value={phraseDraft.guideLow}
+                    onChange={(e) => setPhraseDraft({ ...phraseDraft, guideLow: e.target.value })}
+                  />
+                  <input
+                    type="number" step="0.01" placeholder="to"
+                    value={phraseDraft.guideHigh}
+                    onChange={(e) => setPhraseDraft({ ...phraseDraft, guideHigh: e.target.value })}
+                  />
+                </div>
+                <p className="hint">
+                  Pick another analyte and a band of it, and this phrase is marked as the likely one
+                  once that analyte has been entered on the same order — which is how a laboratory's
+                  own sheet pairs each red-cell phrase with the haemoglobin it goes with. It stays a
+                  suggestion; the slide decides. Leave it on "Always offered" for a phrase nothing
+                  predicts.
+                </p>
+              </div>
+
+              <div className="settings-row">
+                <label>Sort order</label>
+                <input
+                  type="number"
+                  value={phraseDraft.sequenceOrder}
+                  onChange={(e) => setPhraseDraft({ ...phraseDraft, sequenceOrder: e.target.value })}
+                />
+                <p className="hint">Where it sits in the list the counter picks from.</p>
+              </div>
+
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={phraseDraft.active}
+                  onChange={() => setPhraseDraft({ ...phraseDraft, active: !phraseDraft.active })}
+                />
+                <span>Active</span>
+              </label>
+
+              <div className="overlay-actions">
+                <button type="button" onClick={() => void savePhrase()}>
+                  {editingPhraseId ? 'Save phrase' : 'Add phrase'}
+                </button>
+                {editingPhraseId && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => { setEditingPhraseId(null); setPhraseDraft({ ...BLANK_PHRASE }); }}
                   >
                     Cancel edit
                   </button>

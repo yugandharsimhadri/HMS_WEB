@@ -87,53 +87,19 @@ public static class LabReportFormatB
             : $"DEPARTMENT OF {department.Trim().ToUpperInvariant()}";
 
     /// <summary>
-    /// A section's rows, with a heading inserted before each run of analytes
-    /// that share a category.
-    ///
-    /// The headings appear only where they carry information - when a panel's
-    /// analytes span more than one category. A complete blood count, whose
-    /// analytes are all Haematology, prints as the flat list it should be;
-    /// a urine examination gets its PHYSICAL and CHEMICAL headings. Without
-    /// that condition every single-category panel would gain a heading that
-    /// repeated the department immediately above it.
+    /// A section's rows, with the sub-headings the shared rule puts in - see
+    /// <see cref="LabReportDocument.Grouped"/>, which owns the decision so that
+    /// Formats B and C cannot come to disagree about what one panel looks like.
+    /// All this adds is the method line, which only this format prints.
     /// </summary>
     private static IReadOnlyList<FormatBRow> RowsOf(
-        LabReportSection section, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes)
-    {
-        var rows = new List<FormatBRow>();
-        var grouped = section.Lines.Count > 0 && DistinctCategories(section, analytes) > 1;
-        string? current = null;
-
-        foreach (var line in section.Lines)
-        {
-            var info = Info(line, analytes);
-
-            if (grouped)
-            {
-                var category = string.IsNullOrWhiteSpace(info?.Category) ? "OTHER" : info.Category.Trim().ToUpperInvariant();
-                if (category != current)
-                {
-                    rows.Add(FormatBRow.Heading(category));
-                    current = category;
-                }
-            }
-
-            rows.Add(new FormatBRow(line.Test, Method(info), line.Value, line.Units, line.Reference, line.Abnormal, false));
-        }
-
-        return rows;
-    }
-
-    private static int DistinctCategories(LabReportSection section, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes) =>
-        section.Lines
-            .Select(l => Info(l, analytes)?.Category)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Select(c => c!.Trim().ToUpperInvariant())
-            .Distinct()
-            .Count();
-
-    private static LabAnalyteInfo? Info(LabReportLine line, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes) =>
-        line.AnalyteId is { } id && analytes.TryGetValue(id, out var info) ? info : null;
+        LabReportSection section, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes) =>
+        LabReportDocument.Grouped(section, analytes)
+            .Select(l => l.Heading is { } heading
+                ? FormatBRow.Heading(heading)
+                : new FormatBRow(l.Line!.Test, Method(l.Info), l.Line.Value, l.Line.Units,
+                                 l.Line.Reference, l.Line.Abnormal, false))
+            .ToList();
 
     private static string? Method(LabAnalyteInfo? info) =>
         string.IsNullOrWhiteSpace(info?.Method) ? null : info.Method.Trim();

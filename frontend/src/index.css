@@ -2651,3 +2651,20 @@ button.link { background: none; border: 0; padding: 0; box-shadow: none; color: 
 .report-choice-name { display: block; font-size: var(--fs-base); font-weight: 600; color: var(--c-text); }
 .report-choice.current .report-choice-name { color: var(--c-accent); }
 .report-choice-about { display: block; font-size: var(--fs-sm); color: var(--c-text-2); margin-top: 1px; }
+
+/* A standard phrase to pick instead of typing a descriptive result. Full
+   width and left-aligned because the text is a sentence, not a label, and a
+   smear's phrase runs to a hundred characters. */
+.phrase-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  height: auto;
+  white-space: normal;
+}
+.phrase-option:hover { border-color: var(--c-accent); }
+.phrase-text { flex: 1; color: var(--c-text); }

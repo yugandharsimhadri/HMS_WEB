@@ -272,6 +272,25 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   - One transaction per test; a rejected value leaves the panel unwritten.
   - A value whose analyte is not on the test is refused, and a cancelled test takes none.
 
+- **Standard phrases for a descriptive result** (Dec 2026, a laboratory's request): a peripheral
+  smear is reported in set sentences, not numbers. `LabResultPhrases` holds them per analyte and
+  the entry screen offers them behind a **Phrases** button; the seed ships the three smear groups
+  in that laboratory's own wording and capitals. The desktop had nothing like this - it is an
+  extension.
+  - A phrase may name a **guide**: another analyte and a band of it. Enter the haemoglobin and the
+    red-cell phrase for that band is marked as the likely one, which is how the laboratory's paper
+    sheet pairs them. It is a suggestion only - never a default, never a filter, and it never
+    writes anything. The result box stays free text, so an unusual finding is still reportable.
+  - The guide is read from the ORDER being typed into, so one patient's numbers cannot mark
+    another's phrases.
+  - Bounds are inclusive and either may be left open. A phrase with a guide analyte but no bounds
+    is never marked - otherwise naming an analyte and leaving the boxes empty would mark it for
+    every patient who had that test.
+  - `"< 4"` from an analyser reads as 4 for the purpose of picking a band: a haemoglobin below the
+    detection limit is in the same band as one of 4.
+  - Phrases are matched on their text when seeding, so a clinic that rewords one keeps its wording
+    when the catalogue script is re-run.
+
 - **A verified report can still be corrected** (Dec 2026, a clinic's request): the screen
   locked on Verify, so a value typed into the wrong row could never be fixed - and that is
   the mistake a counter notices after the print. Editing is allowed again, but as an
@@ -297,6 +316,28 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   separate on purpose: a category is how the ordering screen is organised and is as detailed as a
   clinic wants (Thyroid, Vitamins, Cardiac), while a department is where the sample is worked.
   Reading the heading from the category is what printed "DEPARTMENT OF VITAMINS".
+
+  **Format C** is a second outside layout, from a different laboratory: a ruled box of patient and
+  billing details, one ruled column header, each test under a centred department and name, set in
+  a serif face, closed with `****** END OF REPORT ******` and a technician/pathologist sign-off.
+  It departs from its own samples in four places, all deliberate:
+
+  - **The department heading comes from the test master, not from the sheet.** The samples
+    disagree with each other - one reads `DEPARTMENT OF BIO CHEMISTRY` where the rest read
+    `BIOCHEMISTRY`. That is what a free-text heading with no master behind it produces; here every
+    sheet from one clinic agrees with every other.
+  - **The `Note :` line is the report's own.** On the samples it is the same sentence typed onto
+    every sheet ("Please Correlate Clinically if necessary kindly discuss."), so it tells a reader
+    nothing. Here it prints only when the report has a note.
+  - **A split panel repeats its department and test name.** The department and name are a table
+    header, so a twenty-seven-analyte panel running onto a second page still says what the results
+    are. No sample is long enough to split, so there was nothing to copy.
+  - **A billed test the lab could not report is listed**, as in Formats A and B, rather than
+    passed over in silence.
+
+  The patient box repeats on continuation pages, which is the same decision taken for Format B's
+  continuation strip and for the same reason: a sheet that comes apart from the first must still
+  be matchable to a patient.
 
   Format B departs from the sheet it copies in exactly two places, both deliberate:
 

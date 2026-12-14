@@ -73,6 +73,20 @@ public record SaveReferenceRangeRequest(
     decimal? LowValue, decimal? HighValue, string? TextRange, string? Label);
 
 /// <summary>
+/// One standard phrase for a descriptive analyte, as the masters screen edits
+/// it. <paramref name="GuideAnalyteId"/> with a bound or two marks the phrase
+/// as the likely one while that analyte's result sits in the band.
+/// </summary>
+public record SaveLabResultPhraseRequest(
+    Guid? Id, string Text, Guid? GuideAnalyteId, decimal? GuideLow, decimal? GuideHigh,
+    int SequenceOrder, bool Active);
+
+/// <summary>A phrase as a screen reads it, with the mark the order earned it.</summary>
+public record LabResultPhraseDto(
+    Guid Id, Guid AnalyteId, string Text, Guid? GuideAnalyteId, string? GuideAnalyteName,
+    decimal? GuideLow, decimal? GuideHigh, int SequenceOrder, bool Active, bool Suggested);
+
+/// <summary>
 /// A report is a panel of analytes at a price — "Complete Blood Count" is one
 /// report holding a dozen. <paramref name="AnalyteIds"/> is ordered, and that
 /// order is the order results are entered and printed in, which is why it is
@@ -238,6 +252,80 @@ public class PathologyLabController(
     public async Task<IActionResult> DeleteReferenceRange(Guid rangeId)
     {
         await lab.DeleteReferenceRangeAsync(rangeId);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// One analyte's standard phrases. Pass the order being typed into and
+    /// each phrase comes back marked as suggested or not from what is already
+    /// entered on it; leave it off, as the masters screen does, and nothing is
+    /// marked.
+    /// </summary>
+    [HttpGet("analytes/{id:guid}/phrases")]
+    public async Task<ActionResult<List<LabResultPhraseDto>>> Phrases(Guid id, [FromQuery] Guid? orderId = null)
+    {
+        var phrases = await lab.GetPhrasesAsync(id, orderId);
+
+        await using var db = await factory.CreateDbContextAsync();
+        var guideIds = phrases.Select(p => p.Phrase.GuideAnalyteId).OfType<Guid>().Distinct().ToList();
+        var guideNames = guideIds.Count == 0
+            ? []
+            : await db.LabAnalytes.AsNoTracking()
+                .Where(a => guideIds.Contains(a.Id))
+                .ToDictionaryAsync(a => a.Id, a => a.Name);
+
+        return Ok(phrases.Select(p => new LabResultPhraseDto(
+            p.Phrase.Id, p.Phrase.AnalyteId, p.Phrase.Text, p.Phrase.GuideAnalyteId,
+            p.Phrase.GuideAnalyteId is { } g && guideNames.TryGetValue(g, out var name) ? name : null,
+            p.Phrase.GuideLow, p.Phrase.GuideHigh, p.Phrase.SequenceOrder, p.Phrase.Active,
+            p.Suggested)).ToList());
+    }
+
+    [HttpPost("analytes/{id:guid}/phrases")]
+    public async Task<ActionResult<LabResultPhrase>> SavePhrase(Guid id, SaveLabResultPhraseRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Text))
+            return BadRequest("A phrase needs some text.");
+
+        await using var db = await factory.CreateDbContextAsync();
+
+        var phrase = request.Id is { } phraseId
+            ? await db.LabResultPhrases.AsNoTracking().FirstOrDefaultAsync(p => p.Id == phraseId)
+            : null;
+
+        // A phrase always belongs to the analyte in the route, never to one
+        // named in the body - otherwise editing the red-cell phrases could
+        // rewrite the platelet ones. An edit cannot move one between analytes
+        // either: a stale id from another analyte's list is refused rather
+        // than quietly reassigned.
+        if (phrase is not null && phrase.AnalyteId != id)
+            return BadRequest("That phrase belongs to a different analyte.");
+
+        phrase ??= new LabResultPhrase();
+        phrase.AnalyteId = id;
+
+        phrase.Text = request.Text.Trim();
+        phrase.GuideAnalyteId = request.GuideAnalyteId;
+        phrase.GuideLow = request.GuideLow;
+        phrase.GuideHigh = request.GuideHigh;
+        phrase.SequenceOrder = request.SequenceOrder;
+        phrase.Active = request.Active;
+
+        try
+        {
+            await lab.SavePhraseAsync(phrase);
+            return Ok(phrase);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("phrases/{phraseId:guid}/remove")]
+    public async Task<IActionResult> DeletePhrase(Guid phraseId)
+    {
+        await lab.DeletePhraseAsync(phraseId);
         return NoContent();
     }
 

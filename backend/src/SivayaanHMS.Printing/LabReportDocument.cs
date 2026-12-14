@@ -45,6 +45,20 @@ public sealed record LabReportData(
 }
 
 /// <summary>One printed result row.</summary>
+/// <summary>
+/// One line of a panel as a format should lay it out: either a sub-heading
+/// that groups the results beneath it, or a result together with the analyte
+/// information a format may want to print alongside it.
+/// </summary>
+/// <param name="Heading">The sub-heading, upper-cased, or null on a result line.</param>
+/// <param name="Line">The result, or null on a heading line.</param>
+/// <param name="Info">The analyte's category and method, where either is known.</param>
+public sealed record LabGroupedLine(string? Heading, LabReportLine? Line, LabAnalyteInfo? Info)
+{
+    /// <summary>True when this line is a sub-heading rather than a result.</summary>
+    public bool IsHeading => Heading is not null;
+}
+
 /// <summary>An ordered test with nothing to print: cancelled in the lab, or
 /// left unreported. Shown on the report so every billed test is accounted for.</summary>
 public sealed record LabReportOmission(string Test, string? Category, string Reason);
@@ -124,6 +138,64 @@ public static class LabReportDocument
                     r.ReportId is { } cid && data.Categories.TryGetValue(cid, out var cat) ? cat : null)))
             .Where(s => s.Lines.Count > 0)
             .ToList();
+
+    /// <summary>
+    /// A panel's lines with sub-headings inserted where they earn their place.
+    ///
+    /// The rule, and the reason it lives here rather than in a format: a
+    /// heading goes in only when the panel's analytes span more than one
+    /// category. A urine examination then gets its PHYSICAL and CHEMICAL
+    /// headings and a coagulation panel its PT and APTT ones, while a CBC -
+    /// whose analytes all share one category - prints flat. Without that
+    /// condition every single-category panel would gain a heading repeating
+    /// the department immediately above it.
+    ///
+    /// Every format that groups does it this way, so two of them cannot drift
+    /// into disagreeing about what the same panel looks like. What a format
+    /// does with the lines afterwards is its own business.
+    /// </summary>
+    public static IReadOnlyList<LabGroupedLine> Grouped(
+        LabReportSection section, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes)
+    {
+        var lines = new List<LabGroupedLine>();
+        var grouped = section.Lines.Count > 0 && DistinctCategories(section, analytes) > 1;
+        string? current = null;
+
+        foreach (var line in section.Lines)
+        {
+            var info = AnalyteOf(line, analytes);
+
+            if (grouped)
+            {
+                var category = string.IsNullOrWhiteSpace(info?.Category)
+                    ? "OTHER" : info.Category.Trim().ToUpperInvariant();
+                if (category != current)
+                {
+                    lines.Add(new LabGroupedLine(category, null, null));
+                    current = category;
+                }
+            }
+
+            lines.Add(new LabGroupedLine(null, line, info));
+        }
+
+        return lines;
+    }
+
+    /// <summary>How many distinct, non-blank analyte categories a panel spans.</summary>
+    private static int DistinctCategories(
+        LabReportSection section, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes) =>
+        section.Lines
+            .Select(l => AnalyteOf(l, analytes)?.Category)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!.Trim().ToUpperInvariant())
+            .Distinct()
+            .Count();
+
+    /// <summary>The analyte a result came from, where the print knows it.</summary>
+    public static LabAnalyteInfo? AnalyteOf(
+        LabReportLine line, IReadOnlyDictionary<Guid, LabAnalyteInfo> analytes) =>
+        line.AnalyteId is { } id && analytes.TryGetValue(id, out var info) ? info : null;
 
     /// <summary>
     /// Every ordered test that produced no printable result, with why. A test

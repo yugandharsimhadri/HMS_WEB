@@ -20,6 +20,8 @@ export interface ResultRow {
   savedValue: string;
   referenceRange: string;
   flag: string;
+  /** This analyte has standard phrases, so the row offers them. */
+  hasPhrases: boolean;
 }
 
 /** One ordered test, with enough about its state to pick it from a list. */
@@ -50,6 +52,7 @@ export const rowFrom = (r: LabResultRow): ResultRow => ({
   savedValue: r.value,
   referenceRange: r.referenceRange,
   flag: r.flag ?? '',
+  hasPhrases: r.hasPhrases,
 });
 
 /**

@@ -340,7 +340,12 @@ public enum LabReportFormat
 
     /// <summary>One column per test under a department heading, abnormal
     /// values in bold, room at the top for pre-printed letterhead.</summary>
-    B = 1
+    B = 1,
+
+    /// <summary>A ruled box of patient and billing details, one ruled column
+    /// header, each test under a centred department, set in a serif face and
+    /// closed with END OF REPORT and a signature.</summary>
+    C = 2
 }
 
 /// <summary>Whether one result falls inside its matched reference range.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 
@@ -134,6 +135,129 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         if (range is null) return;
 
         db.LabAnalyteReferenceRanges.Remove(range);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// One analyte's standard phrases, in the order they are offered.
+    /// </summary>
+    /// <param name="orderId">
+    /// The order the technician is typing into, when there is one. Given it,
+    /// each phrase is marked as suggested or not from what has already been
+    /// entered on that order - see <see cref="PhraseSuggested"/>. Omitted, as
+    /// on the masters screen, nothing is suggested and every phrase comes back
+    /// plainly.
+    /// </param>
+    public async Task<List<(LabResultPhrase Phrase, bool Suggested)>> GetPhrasesAsync(
+        Guid analyteId, Guid? orderId = null)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var phrases = await db.LabResultPhrases.AsNoTracking()
+            .Where(p => p.AnalyteId == analyteId && p.Active)
+            .OrderBy(p => p.SequenceOrder).ThenBy(p => p.Text)
+            .ToListAsync();
+
+        if (orderId is not { } id || phrases.Count == 0)
+            return phrases.Select(p => (p, false)).ToList();
+
+        // Only the guide analytes actually referenced, and only from this
+        // order: a phrase is suggested by this patient's numbers or not at all.
+        var guides = phrases.Select(p => p.GuideAnalyteId).OfType<Guid>().Distinct().ToList();
+        if (guides.Count == 0)
+            return phrases.Select(p => (p, false)).ToList();
+
+        var entered = await db.LabResults.AsNoTracking()
+            .Where(r => r.OrderReport!.OrderId == id && !r.IsDeleted
+                        && r.AnalyteId != null && guides.Contains(r.AnalyteId.Value))
+            .Select(r => new { r.AnalyteId, r.ResultValue })
+            .ToListAsync();
+
+        var values = new Dictionary<Guid, decimal>();
+        foreach (var e in entered)
+            if (e.AnalyteId is { } aid && ParseResult(e.ResultValue) is { } value)
+                values[aid] = value;
+
+        return phrases
+            .Select(p => (p, PhraseSuggested(p, p.GuideAnalyteId is { } g && values.TryGetValue(g, out var v) ? v : null)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Whether a phrase is the likely one for a guide value.
+    ///
+    /// False whenever there is nothing to go on - a phrase that names no guide
+    /// analyte, or a guide the technician has not entered yet. Suggesting
+    /// everything is the same as suggesting nothing, and a phrase wrongly
+    /// marked is worse than one not marked, because a technician who learns to
+    /// trust the mark stops reading the others.
+    ///
+    /// Bounds are inclusive, and either may be open: "below 8" is a real band
+    /// on a laboratory's sheet.
+    /// </summary>
+    public static bool PhraseSuggested(LabResultPhrase phrase, decimal? guideValue)
+    {
+        if (phrase.GuideAnalyteId is null) return false;
+        if (phrase.GuideLow is null && phrase.GuideHigh is null) return false;
+        if (guideValue is not { } value) return false;
+
+        return (phrase.GuideLow is not { } low || value >= low)
+            && (phrase.GuideHigh is not { } high || value <= high);
+    }
+
+    /// <summary>
+    /// A typed result as a number, or null when it is not one.
+    ///
+    /// An analyser reports "&lt; 148" below its detection limit and "&gt; 1000"
+    /// above its range, and those are kept as typed elsewhere in this module.
+    /// Here the bound is taken as the value: a haemoglobin of "&lt; 4" is a
+    /// haemoglobin of 4 for the purpose of guessing what the red cells look
+    /// like, which is near enough to pick a phrase by.
+    /// </summary>
+    public static decimal? ParseResult(string? value)
+    {
+        var text = (value ?? "").Trim().TrimStart('<', '>', '=').Trim();
+        return decimal.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : null;
+    }
+
+    public async Task<LabResultPhrase> SavePhraseAsync(LabResultPhrase phrase)
+    {
+        if (string.IsNullOrWhiteSpace(phrase.Text))
+            throw new InvalidOperationException("A phrase needs some text.");
+
+        if (phrase.GuideLow is { } low && phrase.GuideHigh is { } high && low > high)
+            throw new InvalidOperationException("The guide range starts above where it ends.");
+
+        await using var db = await factory.CreateDbContextAsync();
+        var existing = await db.LabResultPhrases.FirstOrDefaultAsync(p => p.Id == phrase.Id);
+
+        if (existing is null)
+        {
+            phrase.Text = phrase.Text.Trim();
+            db.LabResultPhrases.Add(phrase);
+            await db.SaveChangesAsync();
+            return phrase;
+        }
+
+        existing.Text = phrase.Text.Trim();
+        existing.GuideAnalyteId = phrase.GuideAnalyteId;
+        existing.GuideLow = phrase.GuideLow;
+        existing.GuideHigh = phrase.GuideHigh;
+        existing.SequenceOrder = phrase.SequenceOrder;
+        existing.Active = phrase.Active;
+        await db.SaveChangesAsync();
+        return existing;
+    }
+
+    public async Task DeletePhraseAsync(Guid phraseId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var phrase = await db.LabResultPhrases.FirstOrDefaultAsync(p => p.Id == phraseId);
+        if (phrase is null) return;
+
+        db.LabResultPhrases.Remove(phrase);
         await db.SaveChangesAsync();
     }
 
@@ -574,7 +698,14 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         LabResultType ResultType,
         string Value,
         string ReferenceRange,
-        LabResultFlag? Flag);
+        LabResultFlag? Flag,
+        /// <summary>
+        /// Whether this analyte has standard phrases to offer. Sent so the
+        /// screen can show the button only where it leads somewhere - most
+        /// descriptive analytes have none, and a button that usually opens an
+        /// empty list is worse than no button.
+        /// </summary>
+        bool HasPhrases = false);
 
     /// <summary>
     /// Every row of an order's result-entry screen, in one pass.
@@ -614,6 +745,15 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .Where(r => analyteIds.Contains(r.AnalyteId))
             .ToListAsync();
 
+        // Which analytes have phrases at all, in one query rather than one a
+        // row - the ids, not the phrases, because the picker fetches those
+        // only when it is opened.
+        var withPhrases = (await db.LabResultPhrases.AsNoTracking()
+            .Where(p => analyteIds.Contains(p.AnalyteId) && p.Active)
+            .Select(p => p.AnalyteId)
+            .Distinct()
+            .ToListAsync()).ToHashSet();
+
         // Matched here rather than per analyte: the rows are already in hand,
         // and one round trip each would be the very thing this method exists
         // to stop.
@@ -635,7 +775,8 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                     // edit to the master later does not rewrite history. Only an
                     // unsaved row asks the master what it says today.
                     saved is not null ? saved.ReferenceRangeDisplay : RangeFor(entry.Analyte.Id),
-                    saved?.Flag));
+                    saved?.Flag,
+                    withPhrases.Contains(entry.Analyte.Id)));
             }
         }
 

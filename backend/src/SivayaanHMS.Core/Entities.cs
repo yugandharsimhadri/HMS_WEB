@@ -1683,6 +1683,59 @@ public class LabAnalyte : BaseEntity
 /// <summary>One reference range for an analyte — by sex, by age band, or
 /// both. Several rows can exist for the same analyte; the matching one is
 /// picked by the patient's own age and sex at result-entry time.</summary>
+/// <summary>
+/// A phrase a lab reports a descriptive result in, kept so it does not have to
+/// be typed again.
+///
+/// A peripheral smear is the case this was built for. Its three analytes - red
+/// cells, white cells, platelets - are reported not as numbers but as set
+/// sentences, and a laboratory keeps the sentences on a sheet beside the
+/// microscope: "NORMOCYTIC NORMOCHROMIC RBCS.", "LEUCOPENIA WITH LYMPHOCYTIC
+/// PREDOMINANCE.", "ADEQUATE." Typing those by hand is slow and, worse,
+/// inconsistent - the same finding reaches two reports in two wordings, and a
+/// doctor comparing them cannot tell whether anything changed.
+///
+/// Phrases belong to one analyte, which is also what groups them: the smear's
+/// RBC phrases hang off RBC Morphology, its platelet phrases off Platelets on
+/// Smear. Nothing is constrained by them - the box stays free text, because a
+/// finding nobody wrote a phrase for still has to be reportable.
+/// </summary>
+public class LabResultPhrase : BaseEntity
+{
+    public Guid AnalyteId { get; set; }
+
+    public LabAnalyte Analyte { get; set; } = null!;
+
+    /// <summary>The sentence, as it should read on the report.</summary>
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The analyte whose value decides when this phrase is the likely one, and
+    /// the range of it this phrase belongs to.
+    ///
+    /// The laboratory's own sheet does this: each red-cell phrase carries the
+    /// haemoglobin it goes with, because what the cells look like follows from
+    /// how low the haemoglobin is. Set them and the phrase is marked as
+    /// suggested once that analyte has been entered on the same order; leave
+    /// them null - as every white-cell and platelet phrase does - and the
+    /// phrase is simply always offered.
+    ///
+    /// A suggestion and never a rule: the technician is looking down a
+    /// microscope and the slide wins over the arithmetic.
+    /// </summary>
+    public Guid? GuideAnalyteId { get; set; }
+
+    /// <summary>Low bound of the guide range, inclusive. Null means unbounded below.</summary>
+    public decimal? GuideLow { get; set; }
+
+    /// <summary>High bound of the guide range, inclusive. Null means unbounded above.</summary>
+    public decimal? GuideHigh { get; set; }
+
+    public int SequenceOrder { get; set; }
+
+    public bool Active { get; set; } = true;
+}
+
 public class LabAnalyteReferenceRange : BaseEntity
 {
     public Guid AnalyteId { get; set; }

@@ -30,6 +30,7 @@ public static class LabReportPrinter
         format switch
         {
             LabReportFormat.B => LabReportFormatB.Generate(data, clinic, theme, printedAt, letterhead),
+            LabReportFormat.C => LabReportFormatC.Generate(data, clinic, theme, printedAt, letterhead),
 
             // Format A is the default in both senses: it is what the product
             // printed before the choice existed, and it is what a value this

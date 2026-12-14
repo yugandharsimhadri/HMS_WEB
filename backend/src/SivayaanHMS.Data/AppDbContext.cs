@@ -86,6 +86,7 @@ public class AppDbContext : DbContext
 
     public DbSet<LabAnalyte> LabAnalytes => Set<LabAnalyte>();
     public DbSet<LabAnalyteReferenceRange> LabAnalyteReferenceRanges => Set<LabAnalyteReferenceRange>();
+    public DbSet<LabResultPhrase> LabResultPhrases => Set<LabResultPhrase>();
     public DbSet<LabReport> LabReports => Set<LabReport>();
     public DbSet<LabReportAnalyte> LabReportAnalytes => Set<LabReportAnalyte>();
     public DbSet<LabPackageMaster> LabPackageMasters => Set<LabPackageMaster>();
@@ -739,6 +740,17 @@ public class AppDbContext : DbContext
         {
             e.HasOne(x => x.Analyte).WithMany()
                 .HasForeignKey(x => x.AnalyteId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<LabResultPhrase>(e =>
+        {
+            e.HasOne(x => x.Analyte).WithMany()
+                .HasForeignKey(x => x.AnalyteId).OnDelete(DeleteBehavior.Cascade);
+
+            // Read one analyte's phrases at a time, in the order they are
+            // offered, so the index leads with the clinic as every clinic
+            // table's must.
+            e.HasIndex(x => new { x.TenantId, x.AnalyteId, x.SequenceOrder });
         });
 
         b.Entity<LabReport>(e => e.HasIndex(x => new { x.TenantId, x.Name }));

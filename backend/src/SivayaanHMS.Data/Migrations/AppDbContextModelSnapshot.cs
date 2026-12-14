@@ -3460,6 +3460,68 @@ namespace SivayaanHMS.Data.Migrations
                     b.ToTable("LabResults");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.LabResultPhrase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("AnalyteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("GuideAnalyteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("GuideHigh")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("GuideLow")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("SequenceOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnalyteId");
+
+                    b.HasIndex("TenantId", "AnalyteId", "SequenceOrder");
+
+                    b.ToTable("LabResultPhrases");
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.PasswordResetCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5944,6 +6006,17 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("OrderReport");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.LabResultPhrase", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.LabAnalyte", "Analyte")
+                        .WithMany()
+                        .HasForeignKey("AnalyteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Analyte");
                 });
 
             modelBuilder.Entity("SivayaanHMS.Core.PatientMedicalHistory", b =>
