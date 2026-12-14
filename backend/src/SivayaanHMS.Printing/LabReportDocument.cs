@@ -6,22 +6,44 @@ using SivayaanHMS.Data;
 
 namespace SivayaanHMS.Printing;
 
+/// <summary>What an analyte adds to a printed row beyond the result itself.</summary>
+/// <param name="Category">Groups analytes inside a panel - "PHYSICAL EXAMINATION".</param>
+/// <param name="Method">How it is measured, printed under the name. Null prints nothing.</param>
+public sealed record LabAnalyteInfo(string? Category, string? Method);
+
 /// <summary>What the lab report is printed from, beyond the order itself.</summary>
 /// <param name="AnalyteOrder">Each report's analytes in the order the report master lists them,
 /// keyed by (report, analyte); results not in it print after, in the order they were entered.</param>
 /// <param name="Categories">The report master's category per report, printed beside its name.</param>
+/// <param name="AnalyteInfo">
+/// Each analyte's category and method, for the formats that print them.
+/// Optional, so a caller that needs neither - and every test of Format A -
+/// builds the data exactly as it did before.
+/// </param>
 public sealed record LabReportData(
     LabOrder Order,
     Patient? Patient,
     IReadOnlyDictionary<(Guid ReportId, Guid AnalyteId), int> AnalyteOrder,
-    IReadOnlyDictionary<Guid, string> Categories);
+    IReadOnlyDictionary<Guid, string> Categories,
+    IReadOnlyDictionary<Guid, LabAnalyteInfo>? AnalyteInfo = null)
+{
+    private static readonly Dictionary<Guid, LabAnalyteInfo> None = [];
+
+    /// <summary>The analyte lookup, empty rather than null when none was supplied.</summary>
+    public IReadOnlyDictionary<Guid, LabAnalyteInfo> Analytes => AnalyteInfo ?? None;
+}
 
 /// <summary>One printed result row.</summary>
 /// <summary>An ordered test with nothing to print: cancelled in the lab, or
 /// left unreported. Shown on the report so every billed test is accounted for.</summary>
 public sealed record LabReportOmission(string Test, string? Category, string Reason);
 
-public sealed record LabReportLine(string Test, string Value, string Units, string Reference, LabResultFlag Flag)
+/// <param name="AnalyteId">
+/// Null for a free-text result typed against no master analyte. Formats that
+/// print a method or group by category look the analyte up by this.
+/// </param>
+public sealed record LabReportLine(string Test, string Value, string Units, string Reference, LabResultFlag Flag,
+                                   Guid? AnalyteId = null)
 {
     public bool Abnormal => Flag != LabResultFlag.Normal;
 
@@ -77,7 +99,7 @@ public static class LabReportDocument
                     .Where(x => !x.IsDeleted && !string.IsNullOrWhiteSpace(x.ResultValue))
                     .OrderBy(x => r.ReportId is { } rid && x.AnalyteId is { } aid && data.AnalyteOrder.TryGetValue((rid, aid), out var seq) ? seq : int.MaxValue)
                     .ThenBy(x => x.EnteredOn)
-                    .Select(x => new LabReportLine(x.AnalyteName, x.ResultValue.Trim(), x.Units, x.ReferenceRangeDisplay, x.Flag))
+                    .Select(x => new LabReportLine(x.AnalyteName, x.ResultValue.Trim(), x.Units, x.ReferenceRangeDisplay, x.Flag, x.AnalyteId))
                     .ToList(),
                 string.IsNullOrWhiteSpace(r.Notes) ? null : r.Notes.Trim()))
             .Where(s => s.Lines.Count > 0)

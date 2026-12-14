@@ -63,12 +63,25 @@ public class PrintController(
             .Select(r => new { r.Id, r.Category })
             .ToDictionaryAsync(r => r.Id, r => r.Category);
 
+        // Each analyte's own category and method, for the formats that group
+        // rows under a heading or print how a result was measured. Loaded for
+        // the analytes on this order only, not the whole master list.
+        var analyteIds = analyteOrder.Select(x => x.AnalyteId)
+            .Concat(order.Reports.SelectMany(r => r.Results).Where(r => r.AnalyteId != null).Select(r => r.AnalyteId!.Value))
+            .Distinct().ToList();
+        var analytes = await db.LabAnalytes.AsNoTracking()
+            .Where(a => analyteIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.Category, a.Method })
+            .ToDictionaryAsync(a => a.Id, a => new LabAnalyteInfo(a.Category, a.Method));
+
         var data = new LabReportData(
             order, patient,
             analyteOrder.GroupBy(x => (x.ReportId, x.AnalyteId)).ToDictionary(g => g.Key, g => g.Min(x => x.SequenceOrder)),
-            categories);
+            categories,
+            analytes);
 
-        return Inline(LabReportDocument.Generate(data, clinic, theme, DateTime.Now, header), $"lab-report-{order.OrderNo}.pdf");
+        return Inline(LabReportPrinter.Generate(theme.LabReportFormat, data, clinic, theme, DateTime.Now, header),
+                      $"lab-report-{order.OrderNo}.pdf");
     }
 
     /// <summary>

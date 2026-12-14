@@ -12,6 +12,59 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Pathology lab reports can print in a second format, picked in Settings
+
+A clinic coming off paper wants the report sheet its own doctors already read, and every
+laboratory's looks different. The layout is now a setting rather than a decision taken in the
+code: **Settings > Document branding > Lab report format**.
+
+**Format A** is everything the product printed before this change - boxed REFERRED BY / PATIENT /
+SAMPLE panels, a summary of every abnormal result at the top, and those results in red with an H or
+an L. It is the default, so a clinic that never opens the setting sees no difference at all.
+
+**Format B** reproduces the sheet a diagnostic centre sent us, which is the shape most reference
+labs here use: a tall band at the top of every page left clear for pre-printed letterhead, a Code
+128 barcode of the order number at its foot, the patient on one line and the four timestamps
+(registered, collected, received, reported) on another, then each test under a centred
+`DEPARTMENT OF HAEMATOLOGY` heading with TEST / RESULT / UNIT / REFERENCE RANGE columns that repeat
+on every page the table runs onto, and a QR code of the order number under it. **An out-of-range
+value is marked by weight alone** - no letter beside it and no colour, which is the only marking
+that survives the mono laser these are printed on.
+
+Both formats obey the Header switch, and both decide what is abnormal, which results print and
+which tests went unreported through the same shared code - so that can never mean one thing on one
+format and another on the other.
+
+Two places where Format B deliberately does **not** copy the sample, both recorded in
+`docs/PARITY_PATHOLOGY_LAB.md`:
+
+- The sample's second page identifies nobody - no name, no case number, no page number. Format B
+  repeats a one-line strip (`name` / `Case No`) on continuation pages and numbers every page.
+- A billed test the lab could not report still appears, under NOT REPORTED, as it does on Format A.
+  The receipt lists every test, so silence there reads as a lost page.
+
+**Analytes gain a Method** (Masters > Tests): "Diazonium", "Dipstick/Peroxidase". It prints under
+the analyte name on formats that show it and is left out entirely when blank, so no existing
+report changes until a clinic fills it in. An accredited lab has to state its method, and two labs
+measuring the same analyte different ways can report different numbers for the same sample.
+
+- Migration: `LabAnalyteMethod` - one nullable `Method` column on `LabAnalytes`. **DATABASE CHANGE.**
+- New setting: `docs.lab.format` (`A` by default). New enum `LabReportFormat` in `Enums.cs`.
+- New package: **QRCoder** 1.9.0 (MIT, no dependencies) in `SivayaanHMS.Printing`, for the QR code.
+  Code 128 is implemented here in `Code128.cs`.
+- Files: `Printing/LabReportPrinter.cs` (picks the layout - the only thing callers touch),
+  `Printing/LabReportFormatB.cs`, `Printing/Code128.cs`, `Printing/LabReportDocument.cs` (now
+  Format A, and still the home of the projection both share), `Data/SettingsService.cs`,
+  `Api/Controllers/PrintController.cs`, `frontend/src/pages/SettingsPage.tsx`,
+  `frontend/src/masters/LabAnalyteEditorDialog.tsx`.
+- Adding the next lab's format is one new document, one enum member and one line in
+  `LabReportPrinter` - no edit to the formats already there.
+- Tests: `LabReportFormatBTests.cs` (11), `LabReportFormatTests.cs` (5), `Code128Tests.cs` (9).
+  `PdfContent` gained `Fonts`/`FontsAtSize` - how "abnormal is bold" is asserted without a text
+  extractor - and `PageCount`. `Code128.TableIsWellFormed()` checks the 107-symbol pattern table
+  against the symbology's own rules, because a wrong digit in it prints bars that look right and
+  scan as nothing.
+
 ### A verified lab report can be corrected, and a Header switch for every document
 
 No database change. New setting key `docs.print.letterhead`; new query parameter

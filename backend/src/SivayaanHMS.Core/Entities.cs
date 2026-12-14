@@ -1657,6 +1657,19 @@ public class LabAnalyte : BaseEntity
     public string Category { get; set; } = string.Empty;
     public string Units { get; set; } = string.Empty;
 
+    /// <summary>
+    /// How the analyte is measured - "Diazonium", "IFCC without P5P/Kinetic",
+    /// "Dipstick/Peroxidase". Printed under the analyte by report formats
+    /// that show it; blank prints nothing, so a clinic that never fills this
+    /// in sees no change to its reports.
+    ///
+    /// An accredited lab has to state its method on the report, and two labs
+    /// measuring the same analyte by different methods can report different
+    /// numbers for the same sample - which is why it belongs beside the
+    /// result rather than in a procedures folder.
+    /// </summary>
+    public string? Method { get; set; }
+
     /// <summary>Drives which control the result-entry form shows.</summary>
     public LabResultType ResultType { get; set; } = LabResultType.Numeric;
 

@@ -59,6 +59,7 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
   const [name, setName] = useState(existing?.name ?? '');
   const [category, setCategory] = useState(existing?.category ?? '');
   const [units, setUnits] = useState(existing?.units ?? '');
+  const [method, setMethod] = useState(existing?.method ?? '');
   const [decimalPlaces, setDecimalPlaces] = useState(String(existing?.decimalPlaces ?? 1));
   const [sequenceOrder, setSequenceOrder] = useState(String(existing?.sequenceOrder ?? 0));
   const [active, setActive] = useState(existing?.active ?? true);
@@ -97,6 +98,7 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
     setName(existing?.name ?? '');
     setCategory(existing?.category ?? '');
     setUnits(existing?.units ?? '');
+    setMethod(existing?.method ?? '');
     setDecimalPlaces(String(existing?.decimalPlaces ?? 1));
     setSequenceOrder(String(existing?.sequenceOrder ?? 0));
     setActive(existing?.active ?? true);
@@ -124,6 +126,7 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
         name: name.trim(),
         category: category.trim(),
         units: units.trim(),
+        method: method.trim() || null,
         decimalPlaces: Number(decimalPlaces) || 0,
         sequenceOrder: Number(sequenceOrder) || 0,
         active,
@@ -229,6 +232,17 @@ export function LabAnalyteEditorDialog({ existing, onClose, onSaved }: Props) {
           <div className="settings-row">
             <label>Units</label>
             <input value={units} onChange={(e) => setUnits(e.target.value)} placeholder="g/dL" />
+          </div>
+
+          <div className="settings-row">
+            <label>Method</label>
+            <input value={method} onChange={(e) => setMethod(e.target.value)} placeholder="Diazonium" />
+            <p className="hint">
+              How this analyte is measured. Printed under its name on report formats that show it,
+              and left out entirely when blank. Two labs measuring the same analyte by different
+              methods can report different numbers for the same sample, which is why an accredited
+              lab states it on the report.
+            </p>
           </div>
 
           <div className="settings-row">

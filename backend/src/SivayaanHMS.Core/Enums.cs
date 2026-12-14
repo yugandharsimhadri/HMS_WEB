@@ -318,6 +318,31 @@ public enum LabOrderStatus
     Completed
 }
 
+/// <summary>
+/// Which layout a lab report prints in, chosen once per clinic in Settings.
+///
+/// Every lab's own report looks different, and a clinic moving off paper
+/// wants the sheet its doctors already read rather than ours. So the layout
+/// is a setting, not a design decision taken here: each value is one
+/// document, and <see cref="LabReportFormat.A"/> is what the product printed
+/// before the choice existed, so a clinic that never visits the setting sees
+/// no change.
+///
+/// The members are letters on purpose. The names shown in Settings are
+/// "Format A" and "Format B" until the clinic-facing names are settled;
+/// keeping the stored value a letter means renaming them later is a label
+/// change and not a data migration.
+/// </summary>
+public enum LabReportFormat
+{
+    /// <summary>Boxed panels, an abnormal summary, red H/L marks. The original.</summary>
+    A = 0,
+
+    /// <summary>One column per test under a department heading, abnormal
+    /// values in bold, room at the top for pre-printed letterhead.</summary>
+    B = 1
+}
+
 /// <summary>Whether one result falls inside its matched reference range.
 /// Computed automatically for a numeric result; editable for a qualitative
 /// one, since "Reactive" has no numeric range to compare against.</summary>

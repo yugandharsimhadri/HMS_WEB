@@ -139,6 +139,18 @@ public class DocumentTheme
     public bool PrintLetterhead { get; set; } = true;
 
     /// <summary>
+    /// Which of the lab report layouts this clinic prints. Format A is the
+    /// original, so a clinic that never visits the setting keeps printing
+    /// exactly what it always did.
+    ///
+    /// This sits on the document theme rather than in the lab's own settings
+    /// because it is a choice about how a document looks, like the letterhead
+    /// switch and the font sizes around it - and it is where the clinic was
+    /// already sent to change how its paperwork prints.
+    /// </summary>
+    public LabReportFormat LabReportFormat { get; set; } = LabReportFormat.A;
+
+    /// <summary>
     /// The typeface every printed document uses. Null/blank means the
     /// compiled-in default rather than a literal font name baked in here, so
     /// a clinic that never visits this field keeps printing exactly what it
@@ -416,6 +428,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     // ── Document branding ─────────────────────────────────────────────────
     private const string KeyDocsFooter = "docs.footer";
     private const string KeyDocsPrintLetterhead = "docs.print.letterhead";
+    private const string KeyDocsLabReportFormat = "docs.lab.format";
     private const string KeyDocsLogoBase64 = "docs.logo.base64";
     private const string KeyDocsLogoContentType = "docs.logo.contenttype";
     private const string KeyDocsPrintFontFamily = "docs.print.fontfamily";
@@ -558,6 +571,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         {
             Footer = Get(map, KeyDocsFooter, fallback.Footer),
             PrintLetterhead = BoolDefault(map, KeyDocsPrintLetterhead, fallback.PrintLetterhead),
+            LabReportFormat = EnumDefault(map, KeyDocsLabReportFormat, fallback.LabReportFormat),
             LogoBase64 = map.TryGetValue(KeyDocsLogoBase64, out var b64) && !string.IsNullOrWhiteSpace(b64) ? b64 : null,
             LogoContentType = map.TryGetValue(KeyDocsLogoContentType, out var ct) && !string.IsNullOrWhiteSpace(ct) ? ct : null,
             PrintFontFamily = map.TryGetValue(KeyDocsPrintFontFamily, out var font) && !string.IsNullOrWhiteSpace(font) ? font : null,
@@ -588,6 +602,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
 
         await SetAsync(db, KeyDocsFooter, theme.Footer);
         await SetAsync(db, KeyDocsPrintLetterhead, theme.PrintLetterhead.ToString());
+        await SetAsync(db, KeyDocsLabReportFormat, theme.LabReportFormat.ToString());
         await SetAsync(db, KeyDocsLogoBase64, theme.LogoBase64 ?? "");
         await SetAsync(db, KeyDocsLogoContentType, theme.LogoContentType ?? "");
         await SetAsync(db, KeyDocsPrintFontFamily, theme.PrintFontFamily ?? "");
@@ -701,6 +716,20 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     /// <c>true</c> rather than <c>false</c> when the row does not exist yet —
     /// see <see cref="GeneralSettings.OpdEnabled"/> and
     /// <see cref="GeneralSettings.PharmacyEnabled"/>.</summary>
+    /// <summary>
+    /// A stored enum, falling back when the key was never written or no
+    /// longer names a member. A value saved by a later version of the product
+    /// and read back by an earlier one must not throw - the clinic gets the
+    /// fallback layout and can pick again, which beats a settings screen that
+    /// will not load.
+    /// </summary>
+    private static TEnum EnumDefault<TEnum>(Dictionary<string, string> map, string key, TEnum fallback)
+        where TEnum : struct, Enum =>
+        map.TryGetValue(key, out var raw) && Enum.TryParse<TEnum>(raw, ignoreCase: true, out var parsed)
+        && Enum.IsDefined(parsed)
+            ? parsed
+            : fallback;
+
     private static bool BoolDefault(Dictionary<string, string> map, string key, bool fallback)
         => bool.TryParse(Get(map, key, ""), out var value) ? value : fallback;
 

@@ -26,6 +26,53 @@ internal static class PdfContent
         return sizes.Distinct().OrderBy(s => s).ToList();
     }
 
+    /// <summary>
+    /// Every (font resource, size) pair a text-showing operator used -
+    /// "/F2 8.2 Tf" becomes ("F2", 8.2).
+    ///
+    /// This is how a claim about *weight* gets checked without a text
+    /// extractor. QuestPDF gives a bold run and a regular run of the same
+    /// typeface different font resources, so a page that sets some rows bold
+    /// names two resources at that size and one that sets none names a
+    /// single resource. Asserting on the DocumentTheme or on the code that
+    /// chose the weight would prove neither.
+    /// </summary>
+    public static IReadOnlyList<(string Font, double Size)> Fonts(byte[] pdf)
+    {
+        var fonts = new List<(string, double)>();
+        foreach (var stream in Streams(pdf))
+            foreach (Match m in Regex.Matches(stream, @"/([A-Za-z0-9_+\-]+)\s+([0-9.]+)\s+Tf"))
+                fonts.Add((m.Groups[1].Value,
+                           double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture)));
+
+        return fonts.Distinct().ToList();
+    }
+
+    /// <summary>
+    /// How many distinct font resources were used at (or very near) one point
+    /// size - the number a weight assertion actually turns on.
+    /// </summary>
+    public static int FontsAtSize(byte[] pdf, double size) =>
+        Fonts(pdf).Where(f => Math.Abs(f.Size - size) < 0.05).Select(f => f.Font).Distinct().Count();
+
+    /// <summary>The page count, read from the document catalogue.</summary>
+    public static int PageCount(byte[] pdf)
+    {
+        var latin1 = Encoding.GetEncoding(28591);
+        var text = latin1.GetString(pdf);
+
+        // The page tree's root carries the total. Several /Count entries can
+        // appear in a nested tree, and the largest is the root's.
+        var counts = Regex.Matches(text, @"/Type\s*/Pages\b[^>]*?/Count\s+(\d+)")
+            .Select(m => int.Parse(m.Groups[1].Value))
+            .ToList();
+
+        if (counts.Count > 0) return counts.Max();
+
+        // Fall back to counting the page objects themselves.
+        return Regex.Matches(text, @"/Type\s*/Page[^s]").Count;
+    }
+
     private static IEnumerable<string> Streams(byte[] pdf)
     {
         // Latin-1 maps every byte to exactly one char, so string offsets and

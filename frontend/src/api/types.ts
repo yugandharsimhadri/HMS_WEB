@@ -368,6 +368,7 @@ export interface DocumentTheme {
    *  Off for a clinic feeding pre-printed letterhead paper through the
    *  printer; the space stays reserved either way. */
   printLetterhead: boolean;
+  labReportFormat: LabReportFormat;
   logoBase64: string | null;
   logoContentType: string | null;
   printFontFamily: string | null;
@@ -1262,11 +1263,20 @@ export type LabOrderStatus =
 
 export type LabResultFlag = 'Normal' | 'Low' | 'High' | 'Abnormal';
 
+/**
+ * Which layout the lab report prints in. Shown as "Format A" and "Format B"
+ * until the clinic-facing names are settled — the stored value is the letter,
+ * so renaming them is a label change and not a migration.
+ */
+export type LabReportFormat = 'A' | 'B';
+
 export interface LabAnalyte {
   id: string;
   name: string;
   category: string;
   units: string;
+  /** How it is measured, printed under the name by formats that show it. */
+  method: string | null;
   resultType: LabResultType;
   decimalPlaces: number;
   sequenceOrder: number;

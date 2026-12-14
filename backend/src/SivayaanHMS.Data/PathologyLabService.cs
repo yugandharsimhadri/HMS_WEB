@@ -61,6 +61,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             existing.Name = analyte.Name.Trim();
             existing.Category = analyte.Category.Trim();
             existing.Units = analyte.Units.Trim();
+            existing.Method = string.IsNullOrWhiteSpace(analyte.Method) ? null : analyte.Method.Trim();
             existing.ResultType = analyte.ResultType;
             existing.DecimalPlaces = analyte.DecimalPlaces;
             existing.SequenceOrder = analyte.SequenceOrder;

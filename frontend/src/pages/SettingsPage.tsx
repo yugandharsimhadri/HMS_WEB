@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
-  ClinicProfile, ClinicUser, Doctor, DoctorSpeciality, DocumentTheme, GeneralSettings,
+  ClinicProfile, ClinicUser, Doctor, DoctorSpeciality, DocumentTheme, GeneralSettings, LabReportFormat,
   PharmacyProfile, TemporaryPasswordResponse,
 } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
@@ -724,6 +724,25 @@ function BrandingTab() {
         when you print on your own pre-printed letterhead paper - the space is left blank for it, so
         nothing below moves. The document's own title ("CASH RECEIPT", "LABORATORY REPORT") still
         prints either way.
+      </p>
+
+      <label className="span-2">
+        Lab report format
+        <select
+          value={theme.labReportFormat}
+          onChange={(e) => setTheme({ ...theme, labReportFormat: e.target.value as LabReportFormat })}
+        >
+          <option value="A">Format A — boxed panels, abnormal summary, H/L marks</option>
+          <option value="B">Format B — one column per test under a department heading</option>
+        </select>
+      </label>
+      <p className="hint span-2">
+        Which layout a pathology report prints in. <strong>Format A</strong> groups the patient and
+        sample details into boxes, opens with a summary of every abnormal result, and marks those
+        results in red with an H or an L. <strong>Format B</strong> is the sheet most reference labs
+        here send out: each test under its department heading, the reference range in the last
+        column, an out-of-range value simply in bold, and room at the top for pre-printed
+        letterhead. Only the report changes - the lab receipt prints the same either way.
       </p>
 
       <label className="span-2">

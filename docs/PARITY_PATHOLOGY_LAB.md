@@ -282,3 +282,22 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   print bar. Off, the clinic's identity does not print and its space is left blank for
   pre-printed letterhead paper; the patient and sample panels and the "LABORATORY REPORT"
   title always print. The desktop had no such switch - this is an extension, not parity.
+- **Lab report format** (Dec 2026): Settings > Document branding picks the layout a pathology
+  report prints in. **Format A** is the original - boxed panels, an abnormal summary, red H/L
+  marks. **Format B** reproduces a local diagnostic centre's own sheet: a band left clear for
+  pre-printed letterhead, a Code 128 barcode and a QR code of the order number, each test under a
+  `DEPARTMENT OF ...` heading, TEST / RESULT / UNIT / REFERENCE RANGE columns, the analyte's method
+  under its name, and an out-of-range value marked by **weight alone** - no H/L letter and no
+  colour. Sub-headings group a panel whose analytes span more than one category (a urine
+  examination); a panel whose analytes share one prints flat. The desktop had one fixed layout -
+  this is an extension, not parity.
+
+  Format B departs from the sheet it copies in exactly two places, both deliberate:
+
+  - **Continuation pages identify the patient.** The sample's second page carries column headings,
+    two results and a QR code - no name, no case number, no page number. A sheet that comes apart
+    from the first then cannot be matched back to a patient. Format B repeats a one-line strip
+    (patient name, case number) on pages after the first and numbers every page.
+  - **A test the lab could not report still appears**, under NOT REPORTED with the reason, as on
+    Format A. The samples had no such case to copy, but the receipt lists every billed test, so a
+    test missing from the report reads as a lost page rather than an unreported result.

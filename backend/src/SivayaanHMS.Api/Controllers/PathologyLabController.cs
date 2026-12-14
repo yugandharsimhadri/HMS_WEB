@@ -50,9 +50,13 @@ public record SaveLabResultsResponse(int Saved, int Cleared);
 /// none. Getting it wrong makes a report look wrong to a clinician even when
 /// the number itself is right.
 /// </summary>
+/// <param name="Method">
+/// How the analyte is measured. Printed under its name by report formats that
+/// show it; blank prints nothing.
+/// </param>
 public record SaveLabAnalyteRequest(
     Guid? Id, string Name, string? Category, string? Units,
-    int DecimalPlaces, int SequenceOrder, bool Active);
+    int DecimalPlaces, int SequenceOrder, bool Active, string? Method = null);
 
 /// <summary>
 /// One reference range for an analyte. Every bound is optional because real
@@ -149,6 +153,7 @@ public class PathologyLabController(
         analyte.Name = request.Name.Trim();
         analyte.Category = string.IsNullOrWhiteSpace(request.Category) ? "Others" : request.Category.Trim();
         analyte.Units = (request.Units ?? string.Empty).Trim();
+        analyte.Method = string.IsNullOrWhiteSpace(request.Method) ? null : request.Method.Trim();
 
         // Clamped: a negative place count is meaningless, and beyond about
         // four the printed value is noise rather than precision.

@@ -726,6 +726,7 @@ bill.
 | Control | What it does |
 |---|---|
 | **Header** | Whether the clinic's name, address, phone and logo print at the top of every document. Turn it **off** if you print on your own pre-printed letterhead paper, or the identity prints twice. The space is left blank for it, so nothing below moves; the document's own title ("CASH RECEIPT", "LABORATORY REPORT") still prints. On by default |
+| **Lab report format** | Which layout a pathology report prints in. **Format A** is the original: the patient and sample details in boxes, a summary of every abnormal result at the top, and those results in red with an **H** or an **L**. **Format B** is the sheet most reference laboratories here send out: each test under a centred `DEPARTMENT OF ...` heading, the reference range in the last column, a barcode and a QR code of the order number, a tall band at the top left clear for pre-printed letterhead, and an out-of-range value simply in **bold** — no letter and no colour. Only the report changes; the lab receipt prints the same either way. Format A by default |
 | **Logo** | Printed at the left of the header, beside the clinic or pharmacy name. PNG or JPEG, under 1 MB, wide rather than square works best. No logo prints the name centred in text only |
 | **Upload logo** / **Remove logo** | |
 | **Bottom message** | Printed at the foot of every document — a returns policy, a thank-you |
@@ -2588,8 +2589,20 @@ catalogue does not crowd the patient screen above.
 | | Control | What it is for |
 |---|---|---|
 | 1 | **Search** | By name or category |
-| 2 | **+ New analyte** | Name, category, units, result type (numeric or text) and reference range |
+| 2 | **+ New analyte** | Name, category, units, **method**, result type (numeric or text) and reference range |
 | 3 | **The grid** | A set of common analytes is preloaded — hematology, biochemistry, thyroid, infection screens and more, editable from here |
+
+**Method** is how the analyte is measured — "Diazonium", "Dipstick/Peroxidase". It prints
+under the analyte's name on **Format B** reports (Settings → Document branding → Lab report
+format) and is left out entirely when blank, so filling it in changes nothing until you
+choose that format. Worth setting if you are accredited: the method has to appear on the
+report, and two laboratories measuring the same analyte different ways can report different
+numbers for the same sample.
+
+**Category** does double duty on Format B: a test's category becomes its
+`DEPARTMENT OF ...` heading, and the analytes' own categories become sub-headings inside a
+panel whose analytes span more than one (the physical and chemical halves of a urine
+examination). A panel whose analytes all share one category prints as a flat list.
 
 **Report Master** bundles analytes into one billable report — the CBC seen
 above, for instance, bundles Hemoglobin, Total Leukocyte Count and more.
