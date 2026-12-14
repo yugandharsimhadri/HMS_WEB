@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
+  DocumentTheme,
   LabOrder,
   LabOrderStatus,
   LabPackageConsultationStatus,
@@ -65,6 +66,16 @@ export function PathologyLabPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   /** The ordered test the counter is about to cancel, or null. */
   const [cancelling, setCancelling] = useState<{ id: string; name: string } | null>(null);
+  /** The test being corrected after its report went out, awaiting a reason. */
+  const [amending, setAmending] = useState<string | null>(null);
+  /** Whether this print carries the clinic's letterhead. Null until the
+   *  counter touches it, which means "whatever Settings says" - the server
+   *  then decides, so the two cannot disagree. Flipping it covers the one
+   *  print where the paper in the tray is not the usual. */
+  const [printHeader, setPrintHeader] = useState<boolean | null>(null);
+  /** The clinic's own Header setting, so the box starts ticked where they
+   *  print a letterhead and clear where they do not. */
+  const [clinicHeader, setClinicHeader] = useState(true);
 
   // ── New order builder ──────────────────────────────────────────────────
   const [lines, setLines] = useState<OrderLine[]>([]);
@@ -145,6 +156,19 @@ export function PathologyLabPage() {
     }
   }, []);
   useLoad(loadRequested);
+
+  // Only to start the Header tick where the clinic set it. A failure leaves
+  // it ticked, which is the default a clinic that never opened the setting
+  // prints with; the print itself still asks the server, not this.
+  const loadHeaderDefault = useCallback(async () => {
+    try {
+      const theme = await api.get<DocumentTheme>('/api/settings/document-theme');
+      setClinicHeader(theme.printLetterhead);
+    } catch {
+      setClinicHeader(true);
+    }
+  }, []);
+  useLoad(loadHeaderDefault);
 
   /** Opens a doctor's request: its patient, with the order picked for sample and results. */
   const openRequest = async (o: LabOrder) => {
@@ -356,7 +380,7 @@ export function PathologyLabPage() {
    * One test, not the whole order: that is the unit the counter works in, and
    * a blank box now clears its stored result rather than being skipped.
    */
-  const saveTest = () => {
+  const saveTest = (reason?: string) => {
     if (!selectedOrder || !activeTest) return;
     const test = activeTest;
 
@@ -371,6 +395,9 @@ export function PathologyLabPage() {
             resultValue: r.value,
             resultType: r.resultType,
           })),
+          // Only set when the report has already gone out: the server
+          // requires it then, and logs the amendment with it.
+          reason,
         });
 
       // Worked out before the reload, from the rows as just saved, so the
@@ -381,15 +408,36 @@ export function PathologyLabPage() {
       const next = nextUnfinished(after, test.orderReportId);
       setActiveTestId(next);
 
+      // The server counts what moved, not what was sent - the screen posts
+      // every analyte on the panel and most of them are blank, so "6 saved,
+      // 16 cleared" was the shape of the request rather than of the work.
       const what = [
         saved > 0 ? `${saved} saved` : null,
         cleared > 0 ? `${cleared} cleared` : null,
-      ].filter(Boolean).join(', ') || 'nothing to save';
+      ].filter(Boolean).join(', ') || 'nothing changed';
 
-      return next
-        ? `${test.reportName}: ${what}. On to ${after.find((t) => t.orderReportId === next)?.reportName ?? 'the next test'}.`
-        : `${test.reportName}: ${what}. Every test is entered — verify when you are ready.`;
+      const head = `${test.reportName}: ${what}.`;
+
+      if (next === null) return `${head} Every test is entered — verify when you are ready.`;
+      // nextUnfinished stays on the test just saved when it is the only one
+      // still wanting results; "On to" it would be nonsense.
+      if (next === test.orderReportId) return `${head} Still the only test waiting for results.`;
+      return `${head} On to ${after.find((t) => t.orderReportId === next)?.reportName ?? 'the next test'}.`;
     });
+  };
+
+  /**
+   * Save, asking why first when the report has already been verified.
+   *
+   * A verified report is with the patient, so correcting it is an amendment
+   * to a released record rather than ordinary data entry - the clinic's rule
+   * for anything irreversible is a reason and an audit entry, and the server
+   * refuses the save without one. Before verification this is just Save.
+   */
+  const saveOrAmend = () => {
+    if (!activeTest) return;
+    if (releasedOrder) setAmending(activeTest.reportName);
+    else saveTest();
   };
 
   const verify = () => {
@@ -414,7 +462,7 @@ export function PathologyLabPage() {
     if (!selectedOrder) return;
     setError(null);
     try {
-      await openPdf(`/api/print/lab-report/${selectedOrder.id}`);
+      await openPdf(`/api/print/lab-report/${selectedOrder.id}${printHeader === null ? '' : `?header=${printHeader}`}`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not open the report.');
     }
@@ -432,6 +480,9 @@ export function PathologyLabPage() {
   };
 
   const canPrint = selectedOrder?.status === 'Verified' || selectedOrder?.status === 'Completed';
+  /** Its report has gone to the patient. Results can still be corrected, with
+   *  a reason that is logged - they are no longer simply being entered. */
+  const releasedOrder = canPrint;
 
   // The order's tests, each with its own progress - what the dropdown shows
   // and what "save and continue" walks through.
@@ -472,7 +523,7 @@ export function PathologyLabPage() {
   useHotkey('f7', 'Apply a package', G, () => { if (patient) void applyPackage(); });
   useHotkey('f4', 'Save the order', G, () => { if (patient) void saveOrder(); });
   useHotkey('f6', 'Mark sample collected', G, () => markCollected());
-  useHotkey('f8', 'Save this test and continue', G, () => saveTest());
+  useHotkey('f8', 'Save this test and continue', G, () => saveOrAmend());
 
   return (
     <div className="page">
@@ -718,6 +769,16 @@ export function PathologyLabPage() {
             <button type="button" className="ghost" onClick={() => void printReceipt()}>
               Print receipt
             </button>
+            {canPrint && (
+              <label className="checkbox-label" title="The clinic's name and logo at the top of the printed report. Untick it when the paper already has them.">
+                <input
+                  type="checkbox"
+                  checked={printHeader ?? clinicHeader}
+                  onChange={(e) => setPrintHeader(e.target.checked)}
+                />
+                Header
+              </label>
+            )}
             {!canPrint && <span className="hint">The report prints once the order is verified.</span>}
           </div>
 
@@ -728,9 +789,9 @@ export function PathologyLabPage() {
             onPick={setActiveTestId}
             onChange={(key, value) =>
               setResultRows((current) => current.map((r) => (r.key === key ? { ...r, value } : r)))}
-            onSave={saveTest}
+            onSave={saveOrAmend}
             onCancelTest={(id, name) => setCancelling({ id, name })}
-            readOnly={canPrint}
+            released={releasedOrder}
           />
         </section>
       )}
@@ -759,6 +820,17 @@ export function PathologyLabPage() {
             setTimeout(() => document.querySelector<HTMLInputElement>('.page input[placeholder]')?.focus(), 0);
           }}
           onClose={() => setSavedBill(null)}
+        />
+      )}
+
+      {amending && (
+        <ReasonDialog
+          title="Change a report that has gone out"
+          question={`${amending} was already verified, so its report has been given to the patient. Say why it is being changed — it goes into the audit log with your name and the time, and the corrected report will need printing again.`}
+          confirmLabel="Save the correction"
+          placeholder="Result read off the wrong analyser tape, sample mixed up..."
+          onConfirm={async (reason) => { setAmending(null); saveTest(reason); }}
+          onClose={() => setAmending(null)}
         />
       )}
 

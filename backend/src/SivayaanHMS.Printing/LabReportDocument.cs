@@ -57,6 +57,14 @@ public static class LabReportDocument
     private const string Zebra = "#F7F7F7";
     private const string AbnormalRed = "#C62828";
 
+    /// <summary>
+    /// The height the letterhead row keeps whether or not the clinic's
+    /// identity prints in it - the logo's own box. Reserved rather than
+    /// closed up so a page printed on pre-printed stationery lines up with
+    /// one printed on a plain sheet.
+    /// </summary>
+    private const float LetterheadHeight = 50;
+
     /// <summary>The sections in print order, rows in the report master's order, blank results left out.</summary>
     public static IReadOnlyList<LabReportSection> Sections(LabReportData data) =>
         data.Order.Reports
@@ -113,7 +121,15 @@ public static class LabReportDocument
     public static IReadOnlyList<LabReportLine> AbnormalSummary(IReadOnlyList<LabReportSection> sections) =>
         sections.SelectMany(s => s.Lines).Where(l => l.Abnormal).ToList();
 
-    public static byte[] Generate(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt)
+    /// <param name="letterhead">
+    /// Whether the clinic's identity prints at the top. Null follows the
+    /// clinic's own setting; true or false is the counter overriding it for
+    /// this one print, which is how a clinic with letterhead paper in the
+    /// tray prints one copy on a plain sheet (or the other way round) without
+    /// going to Settings and back.
+    /// </param>
+    public static byte[] Generate(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt,
+                                  bool? letterhead = null)
     {
         QuestPDF.Settings.License = LicenseType.Community;
 
@@ -124,6 +140,7 @@ public static class LabReportDocument
         var family = string.IsNullOrWhiteSpace(theme.PrintFontFamily) ? "Segoe UI" : theme.PrintFontFamily!;
         var delta = (float)theme.PrintFontSizeDelta;
         float Size(float s) => Math.Max(5, s + delta);
+        var showLetterhead = letterhead ?? theme.PrintLetterhead;
         var logo = Wpf.DecodeLogo(theme);
 
         var results = order.Reports.SelectMany(r => r.Results).Where(r => !r.IsDeleted).ToList();
@@ -140,13 +157,23 @@ public static class LabReportDocument
             // ── Every page: letterhead and the three panels ───────────────────
             page.Header().Column(head =>
             {
+                // The clinic's identity comes off when the clinic prints on its
+                // own pre-printed letterhead, or it would print twice. The row
+                // keeps its height either way (MinHeight, the logo's own box),
+                // so the panels below land where they do on a plain sheet and
+                // the pre-printed heading has room. LABORATORY REPORT stays: it
+                // is not on the stationery, and a page of results with no word
+                // saying what it is belongs to no one.
                 head.Item().Row(row =>
                 {
-                    if (logo is not null)
+                    if (showLetterhead && logo is not null)
                         row.ConstantItem(110).MaxHeight(50).AlignMiddle().Image(logo).FitArea();
 
-                    row.RelativeItem().PaddingLeft(logo is null ? 0 : 8).Column(c =>
+                    row.RelativeItem().MinHeight(LetterheadHeight)
+                       .PaddingLeft(showLetterhead && logo is not null ? 8 : 0).Column(c =>
                     {
+                        if (!showLetterhead) return;
+
                         c.Item().Text(clinic.Name).FontSize(Size(15)).Bold();
                         var address = string.Join(", ", new[] { clinic.AddressLine, clinic.AddressLine2 }.Where(a => !string.IsNullOrWhiteSpace(a)));
                         if (address.Length > 0) c.Item().Text(address).FontSize(Size(8)).FontColor(Muted);

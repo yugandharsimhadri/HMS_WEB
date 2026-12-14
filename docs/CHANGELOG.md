@@ -12,6 +12,54 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A verified lab report can be corrected, and a Header switch for every document
+
+No database change. New setting key `docs.print.letterhead`; new query parameter
+`?header=` on `GET api/print/lab-report/{orderId}`; `POST api/lab/orders/{id}/reports/{orderReportId}/results`
+now takes an optional `reason`.
+
+**Correcting a verified report.** The results screen used to lock the moment an order was
+verified, which left no way to fix a value typed into the wrong row - the mistake a counter
+usually notices *after* the print, not before. It is editable again, with the one condition the
+clinic already applies to anything irreversible: the save asks why, and writes an `AuditEntry`
+naming what changed (`Hemoglobin = 11.2`, `ESR cleared`) with the user, the time and the reason.
+Saving a verified test unchanged asks nothing and logs nothing. Before verification nothing
+changes - entering results is just the job. The order stays Verified; an amendment does not drop
+it back into the lab's queue. Cancelling a test is still refused once the report is out, so that
+button now goes rather than failing on the click. Amendments appear in Reports > Cancellations,
+which is the audit log ("Cancellations (audit log)") rather than a list of cancellations only.
+
+**What a save reports.** The screen posts every analyte on the panel and most of them are blank,
+and the counts came from what was *sent*: a save that corrected one value announced "6 saved, 16
+cleared", and the first audit entry listed sixteen analytes as cleared that had never been filled
+in. Both the count the screen reports and the audit entry now come from the rows that actually
+moved - one changed value says "1 saved", pressing Save having typed nothing says "nothing
+changed", and an analyte that was blank before and after is not reported at all. The message also
+no longer reads "On to Complete Blood Picture (CBC)" while leaving you on that very test: when it
+is the only one still wanting results it now says so.
+
+**Header.** Settings > Document branding gains a **Header** checkbox: the clinic's name, address,
+phone and logo at the top of every printed document. A clinic feeding its own pre-printed
+letterhead stationery through the printer turns it off, or the identity prints twice. The space
+it occupied is **left blank rather than closed up**, so everything below lands exactly where it
+does on a plain sheet. The document's own title - "CASH RECEIPT", "LABORATORY REPORT" - keeps
+printing either way, and so do the lab report's patient and sample panels: a report that does not
+name its patient is not safe to hand over. Defaults to on, so a clinic that never opens the
+setting prints exactly what it always did.
+
+The Pathology Lab's print bar carries the same **Header** box for one print, starting from the
+clinic's setting - for the copy that goes on different paper from the usual. Untouched, the
+request carries no override and the server follows the clinic's setting, so the two cannot
+disagree.
+
+- Files: `Data/SettingsService.cs` (`DocumentTheme.PrintLetterhead`), `Printing/WpfBuilder.cs`
+  (the shared letterhead, used by every desktop-ported document), `Printing/LabReportDocument.cs`,
+  `Api/Controllers/PrintController.cs`, `Data/PathologyLabService.cs`,
+  `Api/Controllers/PathologyLabController.cs`, `pages/SettingsPage.tsx`,
+  `pages/PathologyLabPage.tsx`, `lab/ResultEntry.tsx`, `api/types.ts`.
+- Tests: `LabVerifiedAmendmentTests.cs` (8), `DocumentLetterheadTests.cs` (5), and
+  `LabPerTestSaveTests.The_counts_report_what_changed_not_what_was_sent`.
+
 ### Pathology Lab: the step bar and counter tidied
 
 No database change. Frontend only.

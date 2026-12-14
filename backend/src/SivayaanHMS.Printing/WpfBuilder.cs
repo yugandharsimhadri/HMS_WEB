@@ -210,17 +210,32 @@ internal static class Wpf
     private static Sec IdentityBlock(string name, string? contactLine1, string? contactLine2, string? licenceLine,
                                      string? documentTitle, DocumentTheme theme, bool boxed, double nameFontSize)
     {
+        // A clinic printing on its own pre-printed letterhead stationery turns
+        // the header off, or the identity prints twice. The block keeps its
+        // paragraphs, sizes and margins and simply empties them, so the space
+        // stays reserved for the pre-printed heading instead of closing up.
+        // The border goes, because a box around nothing reads as a printing
+        // fault; its padding is kept as the section's own.
+        var show = theme.PrintLetterhead;
+
         var section = new Sec
         {
-            Boxed = boxed,
+            Boxed = boxed && show,
             PadLeft = boxed ? 6 : 0, PadTop = boxed ? 4 : 0, PadRight = boxed ? 6 : 0, PadBottom = boxed ? 4 : 0,
-            Logo = DecodeLogo(theme)
+            Logo = show ? DecodeLogo(theme) : null
         };
+
+        // A non-breaking space rather than an empty string, so a line that is
+        // present but blanked still measures as a line. Measured on the lab
+        // receipt, the body below the header lands on the same rule either
+        // way; the document's own title sits about one line higher inside the
+        // reserved space, which is the band the pre-printed heading occupies.
+        string Shown(string text) => show ? text : "\u00A0";
 
         // Name: both margins unset, so it sits one line of its own size away from its neighbours.
         section.Blocks.Add(new Para
         {
-            Runs = [new Run(name)],
+            Runs = [new Run(Shown(name))],
             Size = nameFontSize + theme.TitleFontSizeDelta, Weight = Weight.Bold, Align = Align.Center, Color = Ink,
             MarginTop = null, MarginBottom = null,
             Family = string.IsNullOrWhiteSpace(theme.TitleFontFamily) ? null : theme.TitleFontFamily,
@@ -230,21 +245,21 @@ internal static class Wpf
         if (contactLine1 is not null)
             section.Blocks.Add(new Para
             {
-                Runs = [new Run(contactLine1)], Size = 8, Align = Align.Center, Color = Muted, Role = SizeRole.Contact,
+                Runs = [new Run(Shown(contactLine1))], Size = 8, Align = Align.Center, Color = Muted, Role = SizeRole.Contact,
                 MarginTop = 1, MarginBottom = 0
             });
 
         if (contactLine2 is not null)
             section.Blocks.Add(new Para
             {
-                Runs = [new Run(contactLine2)], Size = 8, Align = Align.Center, Color = Muted, Role = SizeRole.Contact,
+                Runs = [new Run(Shown(contactLine2))], Size = 8, Align = Align.Center, Color = Muted, Role = SizeRole.Contact,
                 MarginTop = null, MarginBottom = null
             });
 
         if (licenceLine is not null)
             section.Blocks.Add(new Para
             {
-                Runs = [new Run(licenceLine)], Size = 8, Align = Align.Center, Color = Muted, Role = SizeRole.Contact,
+                Runs = [new Run(Shown(licenceLine))], Size = 8, Align = Align.Center, Color = Muted, Role = SizeRole.Contact,
                 MarginTop = null, MarginBottom = null
             });
 
@@ -252,7 +267,7 @@ internal static class Wpf
             section.Blocks.Add(new Para
             {
                 Runs = [new Run(documentTitle)], Size = 8.6, Weight = Weight.Bold, Align = Align.Center,
-                Underline = boxed, Color = Ink, Role = SizeRole.Kind, MarginTop = 4, MarginBottom = 0
+                Underline = boxed && show, Color = Ink, Role = SizeRole.Kind, MarginTop = 4, MarginBottom = 0
             });
 
         return section;

@@ -108,7 +108,11 @@ public sealed class LabPerTestSaveTests : IAsyncLifetime
 
         var (saved, cleared) = await _lab.SaveReportResultsAsync(cbc, CbcRows("", "30"), "tech@clinic");
 
-        Assert.Equal(1, saved);
+        // Only haemoglobin moved. ESR was sent again at the value it already
+        // held, and counting what was *sent* rather than what changed is what
+        // made the screen say "6 saved, 16 cleared" for a save that touched
+        // one value.
+        Assert.Equal(0, saved);
         Assert.Equal(1, cleared);
 
         var rows = await ResultsOfAsync(cbc);
@@ -144,9 +148,41 @@ public sealed class LabPerTestSaveTests : IAsyncLifetime
         var (saved, cleared) = await _lab.SaveReportResultsAsync(cbc, CbcRows("", ""), "tech@clinic");
 
         // The controller only advances the order when something was written;
-        // these counts are what it decides on.
+        // these counts are what it decides on. Nothing was written and nothing
+        // was taken back either - these analytes never held a value - so the
+        // screen says so rather than claiming two were cleared.
         Assert.Equal(0, saved);
-        Assert.Equal(2, cleared);
+        Assert.Equal(0, cleared);
+    }
+
+    /// <summary>
+    /// What the screen reports is what moved, not what it sent. The counter
+    /// fills in one analyte of a twenty-two analyte panel and presses Save;
+    /// the panel's other twenty-one go to the server blank, as they must, and
+    /// reporting them as saved or cleared told the operator that twenty-two
+    /// things happened when one did.
+    /// </summary>
+    [Fact]
+    public async Task The_counts_report_what_changed_not_what_was_sent()
+    {
+        var order = await OrderAsync();
+        var cbc = LineId(order, "Complete Blood Count");
+
+        // One of the two analytes filled in, the other left blank as the
+        // screen always sends it.
+        var (saved, cleared) = await _lab.SaveReportResultsAsync(cbc, CbcRows("11.2", ""), "tech@clinic");
+        Assert.Equal(1, saved);
+        Assert.Equal(0, cleared);
+
+        // Pressing Save again having typed nothing changes nothing.
+        (saved, cleared) = await _lab.SaveReportResultsAsync(cbc, CbcRows("11.2", ""), "tech@clinic");
+        Assert.Equal(0, saved);
+        Assert.Equal(0, cleared);
+
+        // Taking the one value back is one clearing, not two.
+        (saved, cleared) = await _lab.SaveReportResultsAsync(cbc, CbcRows("", ""), "tech@clinic");
+        Assert.Equal(0, saved);
+        Assert.Equal(1, cleared);
     }
 
     [Fact]

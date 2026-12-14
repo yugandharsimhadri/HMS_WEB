@@ -711,6 +711,21 @@ function BrandingTab() {
         <p className="hint">PNG or JPG, up to 200 KB. Remember to Save.</p>
       </div>
 
+      <label className="checkbox-label span-2">
+        <input
+          type="checkbox"
+          checked={theme.printLetterhead}
+          onChange={(e) => setTheme({ ...theme, printLetterhead: e.target.checked })}
+        />
+        Header
+      </label>
+      <p className="hint span-2">
+        The clinic's name, address, phone and logo at the top of every printed document. Turn it off
+        when you print on your own pre-printed letterhead paper - the space is left blank for it, so
+        nothing below moves. The document's own title ("CASH RECEIPT", "LABORATORY REPORT") still
+        prints either way.
+      </p>
+
       <label className="span-2">
         Shared footer (used when a clinic/pharmacy footer is blank)
         <input value={theme.footer} onChange={(e) => setTheme({ ...theme, footer: e.target.value })} />

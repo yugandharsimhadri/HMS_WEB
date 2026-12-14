@@ -9,8 +9,14 @@ interface Props {
   onChange: (rowKey: string, value: string) => void;
   onSave: () => void;
   onCancelTest: (orderReportId: string, reportName: string) => void;
-  /** A verified or completed order has had its report released. */
-  readOnly: boolean;
+  /**
+   * The order's report has already gone to the patient. Results can still be
+   * corrected - the counter usually spots a mistyped value after the print,
+   * not before - but it is an amendment: it asks why, and it is logged. A
+   * test can no longer be cancelled, which the server refuses outright, so
+   * that button goes rather than failing on the click.
+   */
+  released: boolean;
 }
 
 /**
@@ -22,7 +28,7 @@ interface Props {
  * saves that test on its own.
  */
 export function ResultEntry({
-  order, tests, activeId, onPick, onChange, onSave, onCancelTest, readOnly,
+  order, tests, activeId, onPick, onChange, onSave, onCancelTest, released,
 }: Props) {
   const active = tests.find((t) => t.orderReportId === activeId) ?? tests[0] ?? null;
   if (!active) return <p className="hint">Nothing to enter on this order.</p>;
@@ -41,9 +47,9 @@ export function ResultEntry({
             ))}
           </select>
         </label>
-        {!readOnly && !active.cancelled && (
+        {!active.cancelled && (
           <button type="button" className="primary" onClick={onSave}>
-            Save and continue
+            {released ? 'Correct this result' : 'Save and continue'}
           </button>
         )}
       </div>
@@ -56,7 +62,7 @@ export function ResultEntry({
           <h3 className="sub-heading">{active.reportName}</h3>
           {active.cancelled
             ? <span className="badge">Not reported</span>
-            : !readOnly && (
+            : !released && (
                 <button
                   type="button"
                   className="ghost"
@@ -101,7 +107,7 @@ export function ResultEntry({
                     title={row.resultType === 'Numeric'
                       ? 'A number, or "< 148" / "> 1000" when the analyser could not read past its limit'
                       : undefined}
-                    disabled={active.cancelled || readOnly}
+                    disabled={active.cancelled}
                     onChange={(e) => onChange(row.key, e.target.value)}
                     style={{ width: '8rem' }}
                   />
@@ -118,10 +124,11 @@ export function ResultEntry({
           </tbody>
         </table>
 
-        {!readOnly && !active.cancelled && (
+        {!active.cancelled && (
           <p className="hint">
-            Clearing a box and saving takes that result back — which is how a test that was
-            entered by mistake becomes cancellable.
+            {released
+              ? 'This report has been given to the patient. A change here is recorded in the audit log with your name and the reason, and the report needs printing again.'
+              : 'Clearing a box and saving takes that result back — which is how a test that was entered by mistake becomes cancellable.'}
           </p>
         )}
       </div>

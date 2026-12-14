@@ -820,8 +820,15 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     ///
     /// Returns how many values were written and how many were cleared.
     /// </summary>
+    /// <param name="reason">
+    /// Why a report that has already been verified is being changed. Required
+    /// once the order is Verified or Completed and the save actually changes
+    /// something: that report has gone to the patient, so the correction is
+    /// an amendment to a released record and is logged as one. Ignored before
+    /// verification, where entering results is simply the job.
+    /// </param>
     public async Task<(int Saved, int Cleared)> SaveReportResultsAsync(
-        Guid orderReportId, IReadOnlyList<LabResultEntry> entries, string? by)
+        Guid orderReportId, IReadOnlyList<LabResultEntry> entries, string? by, string? reason = null)
     {
         foreach (var entry in entries) RequireNumberOrBlank(entry);
 
@@ -856,14 +863,59 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .Where(r => analyteIds.Contains(r.AnalyteId)).ToListAsync();
         var existing = await db.LabResults.Where(r => r.OrderReportId == orderReportId).ToListAsync();
 
+        // What the stored values were before this save, so an amendment to a
+        // released report can say what actually changed rather than just that
+        // somebody pressed Save.
+        var before = existing.Where(r => !r.IsDeleted)
+            .ToDictionary(r => r.Id, r => r.ResultValue ?? "");
+
         foreach (var entry in entries)
             ApplyResult(db, orderReportId, existing, patient, ranges, entry, by);
+
+        var order = orderReport.Order;
+        var released = order.Status is LabOrderStatus.Verified or LabOrderStatus.Completed;
+
+        // What this save actually moved. The screen sends every analyte on the
+        // panel, most of them blank, and a blank analyte with no row yet is
+        // written as a blank row - so counting what was *sent* reported "6
+        // saved, 16 cleared" for a save that changed one value and cleared
+        // nothing. Both the count the screen reports and the audit entry come
+        // from here, so they cannot disagree.
+        var changes = db.ChangeTracker.Entries<LabResult>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            .Select(e => new { e.State, Row = e.Entity })
+            .Where(x => x.State == EntityState.Added
+                ? !string.IsNullOrWhiteSpace(x.Row.ResultValue)
+                : before.TryGetValue(x.Row.Id, out var was) && was != (x.Row.ResultValue ?? ""))
+            .Select(x => x.Row)
+            .ToList();
+
+        if (released)
+        {
+            if (changes.Count > 0)
+            {
+                // The report is already with the patient. Changing it is not
+                // undoable, which is exactly what this clinic's audit rule is
+                // for - the same reason-and-entry every cancellation writes.
+                var why = AuditLog.RequireReason(reason, $"{orderReport.ReportName} is being changed after its report was verified");
+
+                var what = string.Join(", ", changes
+                    .OrderBy(r => r.AnalyteName)
+                    .Select(r => string.IsNullOrWhiteSpace(r.ResultValue)
+                        ? $"{r.AnalyteName} cleared"
+                        : $"{r.AnalyteName} = {r.ResultValue.Trim()}"));
+
+                AuditLog.Cancelled(db, clock.Now, by, "Pathology Lab",
+                    $"Verified result amended — {what}",
+                    order.Id, order.OrderNo, order.PatientId, order.PatientName, 0m, why);
+            }
+        }
 
         await db.SaveChangesAsync();
         await tx.CommitAsync();
 
-        var saved = entries.Count(e => !string.IsNullOrWhiteSpace(e.ResultValue));
-        return (saved, entries.Count - saved);
+        var saved = changes.Count(r => !string.IsNullOrWhiteSpace(r.ResultValue));
+        return (saved, changes.Count - saved);
     }
 
     // ── Cancelling a test ──────────────────────────────────────────────────

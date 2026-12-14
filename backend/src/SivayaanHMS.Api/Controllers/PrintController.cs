@@ -33,7 +33,12 @@ public class PrintController(
     /// document builder.
     /// </summary>
     [HttpGet("lab-report/{orderId:guid}")]
-    public async Task<IActionResult> LabReport(Guid orderId)
+    /// <param name="header">
+    /// Whether the clinic's letterhead prints at the top of this one copy.
+    /// Omitted, the clinic's own setting decides; the counter sends it when
+    /// the paper in the tray differs from the usual.
+    /// </param>
+    public async Task<IActionResult> LabReport(Guid orderId, [FromQuery] bool? header = null)
     {
         var order = await lab.GetOrderAsync(orderId);
         if (order is null) return NotFound();
@@ -63,7 +68,7 @@ public class PrintController(
             analyteOrder.GroupBy(x => (x.ReportId, x.AnalyteId)).ToDictionary(g => g.Key, g => g.Min(x => x.SequenceOrder)),
             categories);
 
-        return Inline(LabReportDocument.Generate(data, clinic, theme, DateTime.Now), $"lab-report-{order.OrderNo}.pdf");
+        return Inline(LabReportDocument.Generate(data, clinic, theme, DateTime.Now, header), $"lab-report-{order.OrderNo}.pdf");
     }
 
     /// <summary>

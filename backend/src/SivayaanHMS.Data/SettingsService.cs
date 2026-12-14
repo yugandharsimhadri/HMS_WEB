@@ -124,6 +124,21 @@ public class DocumentTheme
     public bool HasLogo => !string.IsNullOrWhiteSpace(LogoBase64);
 
     /// <summary>
+    /// Whether the clinic's own identity - logo, name, address, phone, GSTIN -
+    /// prints at the top of every document. True by default, so a clinic that
+    /// never visits this setting keeps printing exactly what it always did.
+    ///
+    /// A clinic that puts its own pre-printed letterhead stationery through
+    /// the printer wants that block off, or it prints twice. The space it
+    /// occupied is still reserved rather than closed up, so the rest of the
+    /// page lands where it does on a plain sheet and the pre-printed
+    /// letterhead has somewhere to sit. The document's own title - "CASH
+    /// RECEIPT", "LABORATORY REPORT" - keeps printing either way: that is not
+    /// on the stationery.
+    /// </summary>
+    public bool PrintLetterhead { get; set; } = true;
+
+    /// <summary>
     /// The typeface every printed document uses. Null/blank means the
     /// compiled-in default rather than a literal font name baked in here, so
     /// a clinic that never visits this field keeps printing exactly what it
@@ -400,6 +415,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
 
     // ── Document branding ─────────────────────────────────────────────────
     private const string KeyDocsFooter = "docs.footer";
+    private const string KeyDocsPrintLetterhead = "docs.print.letterhead";
     private const string KeyDocsLogoBase64 = "docs.logo.base64";
     private const string KeyDocsLogoContentType = "docs.logo.contenttype";
     private const string KeyDocsPrintFontFamily = "docs.print.fontfamily";
@@ -541,6 +557,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         return new DocumentTheme
         {
             Footer = Get(map, KeyDocsFooter, fallback.Footer),
+            PrintLetterhead = BoolDefault(map, KeyDocsPrintLetterhead, fallback.PrintLetterhead),
             LogoBase64 = map.TryGetValue(KeyDocsLogoBase64, out var b64) && !string.IsNullOrWhiteSpace(b64) ? b64 : null,
             LogoContentType = map.TryGetValue(KeyDocsLogoContentType, out var ct) && !string.IsNullOrWhiteSpace(ct) ? ct : null,
             PrintFontFamily = map.TryGetValue(KeyDocsPrintFontFamily, out var font) && !string.IsNullOrWhiteSpace(font) ? font : null,
@@ -570,6 +587,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await using var db = await factory.CreateDbContextAsync();
 
         await SetAsync(db, KeyDocsFooter, theme.Footer);
+        await SetAsync(db, KeyDocsPrintLetterhead, theme.PrintLetterhead.ToString());
         await SetAsync(db, KeyDocsLogoBase64, theme.LogoBase64 ?? "");
         await SetAsync(db, KeyDocsLogoContentType, theme.LogoContentType ?? "");
         await SetAsync(db, KeyDocsPrintFontFamily, theme.PrintFontFamily ?? "");

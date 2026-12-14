@@ -271,3 +271,14 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
     dead end, so this restores parity as much as it extends it.
   - One transaction per test; a rejected value leaves the panel unwritten.
   - A value whose analyte is not on the test is refused, and a cancelled test takes none.
+
+- **A verified report can still be corrected** (Dec 2026, a clinic's request): the screen
+  locked on Verify, so a value typed into the wrong row could never be fixed - and that is
+  the mistake a counter notices after the print. Editing is allowed again, but as an
+  amendment to a released record: the save asks why and writes an `AuditEntry` naming what
+  changed. The order stays Verified. Cancelling a test is still refused once the report is
+  out (unchanged), so that button is hidden rather than left to fail.
+- **Header** (Dec 2026): Settings > Document branding, and a per-print box on the lab's
+  print bar. Off, the clinic's identity does not print and its space is left blank for
+  pre-printed letterhead paper; the patient and sample panels and the "LABORATORY REPORT"
+  title always print. The desktop had no such switch - this is an extension, not parity.

@@ -364,6 +364,10 @@ export interface PharmacyProfile {
 
 export interface DocumentTheme {
   footer: string;
+  /** Whether the clinic's own identity prints at the top of every document.
+   *  Off for a clinic feeding pre-printed letterhead paper through the
+   *  printer; the space stays reserved either way. */
+  printLetterhead: boolean;
   logoBase64: string | null;
   logoContentType: string | null;
   printFontFamily: string | null;

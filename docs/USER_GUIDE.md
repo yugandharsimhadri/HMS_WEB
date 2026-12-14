@@ -725,6 +725,7 @@ bill.
 
 | Control | What it does |
 |---|---|
+| **Header** | Whether the clinic's name, address, phone and logo print at the top of every document. Turn it **off** if you print on your own pre-printed letterhead paper, or the identity prints twice. The space is left blank for it, so nothing below moves; the document's own title ("CASH RECEIPT", "LABORATORY REPORT") still prints. On by default |
 | **Logo** | Printed at the left of the header, beside the clinic or pharmacy name. PNG or JPEG, under 1 MB, wide rather than square works best. No logo prints the name centred in text only |
 | **Upload logo** / **Remove logo** | |
 | **Bottom message** | Printed at the foot of every document — a returns policy, a thank-you |
@@ -2474,6 +2475,7 @@ Pharmacy.
 | **Test** dropdown | Which test you are entering, and where each one stands |
 | **Save and continue** | Saves the test on screen and moves to the next one still waiting |
 | **Verify** | Releases the report, once every test is filled in or cancelled (gone once verified) |
+| **Header** | Whether the clinic's letterhead prints on this one copy. Starts where **Settings → Document branding → Header** is set; untick it for a copy going onto pre-printed letterhead paper. Shown once the order is verified |
 
 The screen works in three steps, shown across the top: **Patient**, then
 **Order**, then **Results**. Tests ordered from Diagnostics, the Dentist or a
@@ -2536,6 +2538,20 @@ back: clear the boxes, press **Save and continue** to store that, and the
 result typed against the wrong test. Once an order is **verified** its report has gone out, so
 nothing on it can be cancelled any more. Tests a dentist ordered are cancelled
 on the dental case instead, not here.
+
+### Correcting a report that has already gone out
+
+A verified report can still be corrected — a value read off the wrong line is
+usually spotted after the print, not before. Open the order, pick the test,
+change what is wrong and press **Correct this result**. Because the patient
+already has that report, the screen asks **why**: the reason, your name, the
+time and exactly what changed are written to the audit log, where you can
+read them under **Reports → Cancellations**. Print the report again
+afterwards — the copy the patient is holding is the old one.
+
+The order stays **Verified**; correcting it does not put it back in the lab's
+queue. A test still cannot be *cancelled* once the report is out, so that
+button is not offered.
 
 > An order will not verify while a test is neither filled in nor cancelled —
 > it names the ones still waiting. A report that quietly leaves out a test the

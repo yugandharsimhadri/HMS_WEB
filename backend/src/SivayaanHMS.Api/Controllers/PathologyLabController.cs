@@ -39,7 +39,7 @@ public record LabResultRequest(
 
 /// <summary>One ordered test's results, saved together. The lab counter works
 /// a test at a time, so that is the unit that is sent and saved.</summary>
-public record SaveLabResultsRequest(List<LabResultRequest> Results);
+public record SaveLabResultsRequest(List<LabResultRequest> Results, string? Reason = null);
 
 /// <summary>What the per-test save did, so the screen can say it.</summary>
 public record SaveLabResultsResponse(int Saved, int Cleared);
@@ -484,7 +484,7 @@ public class PathologyLabController(
         int saved, cleared;
         try
         {
-            (saved, cleared) = await lab.SaveReportResultsAsync(orderReportId, entries, User.Identity?.Name);
+            (saved, cleared) = await lab.SaveReportResultsAsync(orderReportId, entries, User.Identity?.Name, request.Reason);
         }
         catch (InvalidOperationException ex)
         {
