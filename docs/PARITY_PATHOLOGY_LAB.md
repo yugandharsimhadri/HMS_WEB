@@ -291,6 +291,11 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   - Phrases are matched on their text when seeding, so a clinic that rewords one keeps its wording
     when the catalogue script is re-run.
 
+- **Every ordered test is on the results screen** (Dec 2026, after a clinic's order of seven tests
+  showed three). A report with no analytes reads "not set up" with what to do about it; saving an
+  active one is refused; Masters marks those already there. A result whose analyte has since left
+  the report stays on the screen and can be corrected.
+
 - **A summary at the end of each test** (Dec 2026, a clinic's request; not on the desktop).
   Stored in `LabOrderReport.Notes`, saved with the test's results, printed as "Summary" by all
   three formats, optional at Verify.
@@ -307,9 +312,10 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   changed. The order stays Verified. Cancelling a test is still refused once the report is
   out (unchanged), so that button is hidden rather than left to fail.
 - **Header** (Dec 2026): Settings > Document branding, and a per-print box on the lab's
-  print bar. Off, the clinic's identity does not print and its space is left blank for
-  pre-printed letterhead paper; the patient and sample panels and the "LABORATORY REPORT"
-  title always print. The desktop had no such switch - this is an extension, not parity.
+  print bar. Off, neither the clinic's identity nor the report's footer prints, and the space
+  for both is left blank for pre-printed letterhead paper (5.2cm or more at the top, 3.5cm at
+  the foot, every page); the patient, sample and referrer always print. No format prints a
+  "LABORATORY REPORT" title. The desktop had no such switch - an extension, not parity.
 - **Lab report format** (Dec 2026): Settings > Document branding picks the layout a pathology
   report prints in. **Format A** is the original - boxed panels, red H/L marks, an abnormal
   summary (below the readings since Dec 2026, a clinic's request; it used to open the report). **Format B** reproduces a local diagnostic centre's own sheet: a band left clear for

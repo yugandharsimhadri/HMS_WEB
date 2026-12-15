@@ -59,6 +59,7 @@ export function MastersPage() {
   const [anesthesia, setAnesthesia] = useState<AnesthesiaTypeMaster[]>([]);
   const [analytes, setAnalytes] = useState<LabAnalyte[]>([]);
   const [labReports, setLabReports] = useState<LabReport[]>([]);
+  const [withoutAnalytes, setWithoutAnalytes] = useState<string[]>([]);
   const [labPackages, setLabPackages] = useState<LabPackageMaster[]>([]);
 
   // `undefined` = closed, `null` = new, a row = editing that row.
@@ -130,6 +131,7 @@ export function MastersPage() {
           break;
         case 'lab-reports':
           setLabReports(await api.get<LabReport[]>(`/api/lab/reports?term=${term}`));
+          setWithoutAnalytes(await api.get<string[]>('/api/lab/reports/without-analytes'));
           break;
         case 'lab-packages':
           setLabPackages(await api.get<LabPackageMaster[]>(`/api/lab/packages?term=${term}`));
@@ -381,7 +383,10 @@ export function MastersPage() {
             <tbody>
               {labReports.map((r) => (
                 <tr key={r.id} className={r.active ? undefined : 'row-inactive'}>
-                  <td>{r.name}{!r.active && <span className="hint"> · inactive</span>}</td>
+                  <td>
+                    {r.name}{!r.active && <span className="hint"> · inactive</span>}
+                    {withoutAnalytes.includes(r.id) && <span className="hint warn"> · no analytes, so no result can be entered</span>}
+                  </td>
                   <td>{r.category}</td>
                   <td>{r.price.toFixed(2)}</td>
                   <td>{r.sequenceOrder}</td>

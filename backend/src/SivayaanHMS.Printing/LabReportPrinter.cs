@@ -20,10 +20,25 @@ namespace SivayaanHMS.Printing;
 /// </summary>
 public static class LabReportPrinter
 {
+    /// <summary>
+    /// Five lines, in points: how much further down every format starts its first box than the
+    /// heading alone needs. A pre-printed letterhead's own heading runs to about 4.9cm (138pt),
+    /// and all three formats now start below that.
+    /// </summary>
+    internal const float FirstBoxDrop = 60;
+
+    /// <summary>
+    /// What stays clear at the foot of every page when the header is off, page margin included -
+    /// about 3.5cm. Letterhead paper that prints its own heading prints its own address at the
+    /// bottom too (3.2cm on the sheet this was measured from), and results must not run over it.
+    /// </summary>
+    internal const float StationeryFooter = 100;
+
     /// <param name="format">The clinic's choice, from <see cref="DocumentTheme.LabReportFormat"/>.</param>
     /// <param name="letterhead">
     /// Null follows the clinic's own setting; true or false is one print
-    /// overriding it. Every format honours it.
+    /// overriding it. Every format honours it, for the footer as well as the
+    /// heading: off, neither prints and the space for both is left clear.
     /// </param>
     public static byte[] Generate(LabReportFormat format, LabReportData data, ClinicProfile clinic,
                                   DocumentTheme theme, DateTime printedAt, bool? letterhead = null) =>

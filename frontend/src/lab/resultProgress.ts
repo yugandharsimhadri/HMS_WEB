@@ -34,6 +34,8 @@ export interface TestProgress {
   /** How many analytes carry a value. */
   entered: number;
   total: number;
+  /** Its report has no analytes in the master, so there is nothing to type into. */
+  notSetUp: boolean;
   /** Every analyte entered. The summary is optional and does not count. */
   done: boolean;
   /** The test's summary as it stands on screen, and as last saved. */
@@ -65,6 +67,9 @@ export const rowFrom = (r: LabResultRow): ResultRow => ({
  *
  * `summaries` holds the summaries typed on this screen, by ordered line; a
  * test without one shows what the server has.
+ *
+ * Every test on the order comes back, those with no rows too: a billed test
+ * left off this list looks lost, and the order cannot be verified without it.
  */
 export function groupTests(
   rows: ResultRow[], order: LabOrder | null, summaries: Record<string, string>,
@@ -75,20 +80,25 @@ export function groupTests(
     list.push(row);
     groups.set(row.orderReportId, list);
   }
+  for (const line of order?.reports ?? []) {
+    if (!groups.has(line.id)) groups.set(line.id, []);
+  }
 
   return [...groups.entries()].map(([orderReportId, testRows]) => {
     const line = order?.reports.find((r) => r.id === orderReportId) ?? null;
     const entered = testRows.filter((r) => r.value.trim() !== '').length;
     const savedSummary = line?.notes ?? '';
     const summary = summaries[orderReportId] ?? savedSummary;
+    const cancelled = Boolean(line?.cancelledOn);
     return {
       orderReportId,
-      reportName: testRows[0].reportName,
+      reportName: testRows[0]?.reportName ?? line?.reportName ?? '',
       rows: testRows,
-      cancelled: Boolean(line?.cancelledOn),
+      cancelled,
+      notSetUp: !cancelled && testRows.length === 0,
       entered,
       total: testRows.length,
-      done: entered === testRows.length,
+      done: testRows.length > 0 && entered === testRows.length,
       summary,
       savedSummary,
       // Compared trimmed: the server stores it trimmed, so a trailing space
@@ -101,6 +111,7 @@ export function groupTests(
 /** What the dropdown says about a test, so it is picked with eyes open. */
 export function testLabel(t: TestProgress): string {
   const state = t.cancelled ? 'not reported'
+    : t.notSetUp ? 'not set up'
     : t.done ? 'done'
     : t.entered === 0 ? 'not started'
     : `${t.entered} of ${t.total}`;

@@ -50,9 +50,10 @@ public static class LabReportFormatC
     /// <summary>
     /// The band at the top of every page that the pre-printed stationery's
     /// heading occupies. Shorter than Format B's, because this sample's own
-    /// letterhead is shallower and the boxed patient block starts higher.
+    /// letterhead is shallower and the boxed patient block starts higher. Both
+    /// carry the five lines every format adds.
     /// </summary>
-    private const float LetterheadHeight = 108;
+    private const float LetterheadHeight = 108 + LabReportPrinter.FirstBoxDrop;
 
     /// <summary>
     /// A serif face throughout: the sample is set in one, and it is the
@@ -141,6 +142,7 @@ public static class LabReportFormatC
         {
             page.Size(PageSizes.A4);
             page.Margin(30);
+            if (!showLetterhead) page.MarginBottom(LabReportPrinter.StationeryFooter);
             page.DefaultTextStyle(t => t.FontFamily(Serif).FontSize(Size((float)theme.BodyTextSize)).FontColor(Ink));
 
             page.Header().Column(head =>
@@ -204,7 +206,8 @@ public static class LabReportFormatC
                 col.Item().PaddingTop(26).Element(e => SignOff(e, clinic, Size));
             });
 
-            page.Footer().PaddingTop(4).AlignRight().Text(t =>
+            // Not with the header off: the stationery has its own footer there.
+            if (showLetterhead) page.Footer().PaddingTop(4).AlignRight().Text(t =>
             {
                 t.DefaultTextStyle(s => s.FontSize(Size((float)theme.ContactLineSize)).FontColor(Muted));
                 t.Span("Page ");

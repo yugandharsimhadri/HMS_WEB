@@ -93,8 +93,8 @@ public sealed record LabReportSection(string Title, string? Category, IReadOnlyL
 
 /// <summary>
 /// The laboratory report: clinical only, laid out like a reference lab's.
-/// Every page carries the letterhead, three boxed panels (referred by,
-/// patient, sample) and a page count; each report prints as a band with Test,
+/// Every page carries the letterhead, three boxed panels (patient, sample,
+/// referred by) and a page count; each report prints as a band with Test,
 /// Result, Abnormal, Reference and Units columns, abnormal values in red with
 /// H or L, and its own summary under it; after the last one comes a summary of
 /// every abnormal result. The bill is a separate document, <see cref="LabReceiptDocument"/>.
@@ -288,6 +288,7 @@ public static class LabReportDocument
         {
             page.Size(PageSizes.A4);
             page.Margin(26);
+            if (!showLetterhead) page.MarginBottom(LabReportPrinter.StationeryFooter);
             page.DefaultTextStyle(t => t.FontFamily(family).FontSize(Size(8.5f)).FontColor(Ink));
 
             // ── Every page: letterhead and the three panels ───────────────────
@@ -297,15 +298,17 @@ public static class LabReportDocument
                 // own pre-printed letterhead, or it would print twice. The row
                 // keeps its height either way (MinHeight, the logo's own box),
                 // so the panels below land where they do on a plain sheet and
-                // the pre-printed heading has room. LABORATORY REPORT stays: it
-                // is not on the stationery, and a page of results with no word
-                // saying what it is belongs to no one.
-                head.Item().Row(row =>
+                // the pre-printed heading has room. Nothing else prints up here:
+                // no title, and with the header off no rule either, since both
+                // would land on the stationery's own heading.
+                // The height is the row's own: kept on the text inside it, it was
+                // lost with the header off, because an empty cell takes no room.
+                head.Item().MinHeight(LetterheadHeight).Row(row =>
                 {
                     if (showLetterhead && logo is not null)
                         row.ConstantItem(110).MaxHeight(50).AlignMiddle().Image(logo).FitArea();
 
-                    row.RelativeItem().MinHeight(LetterheadHeight)
+                    row.RelativeItem()
                        .PaddingLeft(showLetterhead && logo is not null ? 8 : 0).Column(c =>
                     {
                         if (!showLetterhead) return;
@@ -315,25 +318,13 @@ public static class LabReportDocument
                         if (address.Length > 0) c.Item().Text(address).FontSize(Size(8)).FontColor(Muted);
                         if (!string.IsNullOrWhiteSpace(clinic.Phone)) c.Item().Text($"Phone: {clinic.Phone}").FontSize(Size(8)).FontColor(Muted);
                     });
-
-                    row.ConstantItem(150).AlignRight().AlignMiddle().Column(c =>
-                    {
-                        c.Item().AlignRight().Text("LABORATORY REPORT").FontSize(Size(11)).Bold();
-                        c.Item().AlignRight().Text(order.Status is LabOrderStatus.Verified or LabOrderStatus.Completed ? "Final report" : "Provisional report")
-                            .FontSize(Size(8)).FontColor(Muted);
-                    });
                 });
 
-                head.Item().PaddingVertical(6).LineHorizontal(1).LineColor(Band);
+                head.Item().PaddingVertical(6).LineHorizontal(1).LineColor(showLetterhead ? Band : Colors.Transparent);
+                head.Item().Height(LabReportPrinter.FirstBoxDrop);
 
                 head.Item().Row(row =>
                 {
-                    PanelBox(row.RelativeItem(1f), "REFERRED BY", c =>
-                    {
-                        c.Item().Text(string.IsNullOrWhiteSpace(order.ReferredBy) ? "Self" : order.ReferredBy).Bold();
-                        if (order.PackageName is { Length: > 0 } package) Field(c, "Package", package);
-                    });
-                    row.ConstantItem(6);
                     PanelBox(row.RelativeItem(1.35f), "PATIENT", c =>
                     {
                         c.Item().Text(order.PatientName).Bold();
@@ -352,6 +343,12 @@ public static class LabReportDocument
                         Field(c, "Collected", order.CollectedOn is { } col ? $"{col:dd/MM/yyyy HH:mm}" : $"{order.OrderDate:dd/MM/yyyy HH:mm}");
                         if (order.ReceivedOn is { } rec) Field(c, "Received", $"{rec:dd/MM/yyyy HH:mm}");
                         Field(c, "Reported", $"{verifiedOn ?? printedAt:dd/MM/yyyy HH:mm}");
+                    });
+                    row.ConstantItem(6);
+                    PanelBox(row.RelativeItem(1f), "REFERRED BY", c =>
+                    {
+                        c.Item().Text(string.IsNullOrWhiteSpace(order.ReferredBy) ? "Self" : order.ReferredBy).Bold();
+                        if (order.PackageName is { Length: > 0 } package) Field(c, "Package", package);
                     });
                 });
 
@@ -536,7 +533,8 @@ public static class LabReportDocument
             });
 
             // ── Every page: who, and which page ───────────────────────────────
-            page.Footer().PaddingTop(6).Column(foot =>
+            // Not with the header off: the stationery has its own footer there.
+            if (showLetterhead) page.Footer().PaddingTop(6).Column(foot =>
             {
                 foot.Item().LineHorizontal(0.5f).LineColor(Rule);
                 foot.Item().PaddingTop(3).Row(row =>

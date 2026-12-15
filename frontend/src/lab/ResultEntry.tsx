@@ -12,6 +12,8 @@ interface Props {
   onChange: (rowKey: string, value: string) => void;
   onSave: () => void;
   onCancelTest: (orderReportId: string, reportName: string) => void;
+  /** Read the order's tests again, after one was set up in Masters. */
+  onReload: () => void;
   /** The summary box was typed in. */
   onSummaryChange: (orderReportId: string, text: string) => void;
   /** A ready summary was picked: added to the box, never over what is typed. */
@@ -37,7 +39,7 @@ interface Props {
  * saves that test on its own.
  */
 export function ResultEntry({
-  order, tests, activeId, onPick, onChange, onSave, onCancelTest,
+  order, tests, activeId, onPick, onChange, onSave, onCancelTest, onReload,
   onSummaryChange, onSummaryAdd, onSuggestSummary, released,
 }: Props) {
   const [pickingSummary, setPickingSummary] = useState(false);
@@ -60,7 +62,7 @@ export function ResultEntry({
             ))}
           </select>
         </label>
-        {!active.cancelled && (
+        {!active.cancelled && !active.notSetUp && (
           <button type="button" className="primary" onClick={onSave}>
             {released ? 'Correct this result' : 'Save and continue'}
           </button>
@@ -98,7 +100,18 @@ export function ResultEntry({
           </p>
         )}
 
-        <table>
+        {active.notSetUp && (
+          <>
+            <p className="hint warn">
+              {active.reportName} has no analytes set up, so there is nowhere to type its result. Add them
+              in Masters → Lab reports → {active.reportName}, then press Check again. The test stays on this
+              order and its bill meanwhile.
+            </p>
+            <button type="button" onClick={onReload}>Check again</button>
+          </>
+        )}
+
+        {active.rows.length > 0 && <table>
           <thead>
             <tr><th>Analyte</th><th>Result</th><th>Units</th><th>Reference range</th><th>Flag</th></tr>
           </thead>
@@ -150,7 +163,7 @@ export function ResultEntry({
               </tr>
             ))}
           </tbody>
-        </table>
+        </table>}
 
         {phrasesFor && (
           <PhrasePicker
@@ -162,7 +175,7 @@ export function ResultEntry({
           />
         )}
 
-        {!active.cancelled && (
+        {!active.cancelled && !active.notSetUp && (
           <div className="test-summary">
             <div className="sub-head">
               <label className="field-label" htmlFor={`summary-${active.orderReportId}`}>Summary</label>
@@ -201,7 +214,7 @@ export function ResultEntry({
           />
         )}
 
-        {!active.cancelled && (
+        {!active.cancelled && !active.notSetUp && (
           <p className="hint">
             {released
               ? 'This report has been given to the patient. A change here is recorded in the audit log with your name and the reason, and the report needs printing again.'

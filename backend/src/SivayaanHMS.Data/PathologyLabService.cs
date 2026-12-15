@@ -337,6 +337,17 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         return await query.OrderBy(r => r.SequenceOrder).ThenBy(r => r.Name).ToListAsync();
     }
 
+    /// <summary>Active reports with no analytes, for Masters to point out: made before
+    /// <see cref="SaveReportAsync"/> refused them.</summary>
+    public async Task<List<Guid>> GetReportsWithoutAnalytesAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.LabReports.AsNoTracking()
+            .Where(r => r.Active && !db.LabReportAnalytes.Any(x => x.ReportId == r.Id))
+            .Select(r => r.Id)
+            .ToListAsync();
+    }
+
     public async Task<List<LabAnalyte>> GetReportAnalytesAsync(Guid reportId)
     {
         await using var db = await factory.CreateDbContextAsync();
@@ -354,6 +365,11 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         if (string.IsNullOrWhiteSpace(report.Name))
             throw new InvalidOperationException("Report name is required.");
+        // Ordered and billed, it would reach the results screen with no boxes to type in,
+        // and the order could then never be verified. An inactive one cannot be ordered.
+        if (report.Active && analyteIds.Count == 0)
+            throw new InvalidOperationException(
+                $"Add at least one analyte to {report.Name.Trim()}. Without one there is nowhere to enter its result.");
 
         await using var db = await factory.CreateDbContextAsync();
         var existing = report.Id == Guid.Empty ? null : await db.LabReports.FirstOrDefaultAsync(r => r.Id == report.Id);
@@ -757,6 +773,15 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         // Matched here rather than per analyte: the rows are already in hand,
         // and one round trip each would be the very thing this method exists
         // to stop.
+        // A result entered before its analyte was taken off the report still prints, so it
+        // stays on the screen where it can be seen and corrected.
+        bool OffReport(LabOrderReport line, LabResult r) =>
+            !r.IsDeleted && r.AnalyteId is { } id && !string.IsNullOrWhiteSpace(r.ResultValue)
+            && !membership.Any(m => m.ReportId == line.ReportId!.Value && m.Analyte.Id == id);
+        var offIds = lines.SelectMany(l => l.Results.Where(r => OffReport(l, r))).Select(r => r.AnalyteId!.Value).Distinct().ToList();
+        var offTypes = offIds.Count == 0 ? [] : await db.LabAnalytes.AsNoTracking()
+            .Where(a => offIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.ResultType);
+
         string RangeFor(Guid analyteId) => patient is null
             ? ""
             : RangeDisplay(MatchRange(ranges, analyteId, patient.Gender, patient.Age));
@@ -778,6 +803,12 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                     saved?.Flag,
                     withPhrases.Contains(entry.Analyte.Id)));
             }
+
+            foreach (var off in line.Results.Where(r => OffReport(line, r)).OrderBy(r => r.AnalyteName))
+                rows.Add(new LabResultRow(
+                    line.Id, line.ReportName, line.IsCancelled, off.AnalyteId!.Value, off.AnalyteName, off.Units,
+                    offTypes.GetValueOrDefault(off.AnalyteId.Value, LabResultType.Text),
+                    off.ResultValue, off.ReferenceRangeDisplay, off.Flag));
         }
 
         return rows;
@@ -1013,6 +1044,9 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         {
             var onPanel = await db.LabReportAnalytes.AsNoTracking()
                 .Where(x => x.ReportId == reportId).Select(x => x.AnalyteId).ToListAsync();
+            // One already resulted here stays correctable after it leaves the report's master.
+            onPanel.AddRange(await db.LabResults.AsNoTracking()
+                .Where(r => r.OrderReportId == orderReportId && r.AnalyteId != null).Select(r => r.AnalyteId!.Value).ToListAsync());
             var stray = entries.FirstOrDefault(e => e.AnalyteId is { } a && !onPanel.Contains(a));
             if (stray is not null)
                 throw new InvalidOperationException($"{stray.AnalyteName} is not part of {orderReport.ReportName}.");

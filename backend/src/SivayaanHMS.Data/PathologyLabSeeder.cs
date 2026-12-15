@@ -20,7 +20,10 @@ namespace SivayaanHMS.Data;
 ///     (a deleted one counts, so nothing the clinic removed comes back);
 ///   - reference ranges are added only to an analyte that has none yet;
 ///   - a report gets the catalogue analytes it does not already list, after
-///     its own; nothing already on it is moved, removed or repriced.
+///     its own; nothing already on it is moved, removed or repriced;
+///   - a report with no analytes at all, under another usual name for a
+///     catalogue test (<see cref="OtherNames"/>) or the name of an analyte,
+///     gets that test's analytes. Empty, it has nowhere to enter a result.
 /// </summary>
 public static class PathologyLabSeeder
 {
@@ -357,6 +360,7 @@ public static class PathologyLabSeeder
         Txt("Malaria Antigen (P. falciparum)", "Serology", "", "Negative"),
         Txt("Malaria Antigen (P. vivax)", "Serology", "", "Negative"),
         Txt("Typhoid IgM", "Serology", "", "Negative"),
+        Txt("Typhoid IgG", "Serology", "", "Negative"),
 
         // Tumour markers
         Num("PSA (Total)", "Tumour Markers", "ng/mL", 2, Male(null, 4.0m)),
@@ -385,6 +389,9 @@ public static class PathologyLabSeeder
         Txt("Urine Bacteria", "Urine", "", "Nil"),
         Txt("Urine Pregnancy Test", "Urine", ""),
         Num("Urine Albumin/Creatinine Ratio", "Urine", "mg/g", 0, Below(30)),
+        Txt("Urine Culture - Organism Isolated", "Urine", "", "No growth"),
+        Txt("Urine Culture - Colony Count", "Urine", "CFU/mL"),
+        Txt("Urine Culture - Antibiotic Sensitivity", "Urine", ""),
 
         // Stool
         Txt("Stool Colour", "Stool", "", "Brown"),
@@ -543,6 +550,7 @@ public static class PathologyLabSeeder
         new("Dengue IgG & IgM", "Serology", 700, ["Dengue IgM", "Dengue IgG"]),
         new("Malaria Antigen (Rapid)", "Serology", 300, ["Malaria Antigen (P. falciparum)", "Malaria Antigen (P. vivax)"]),
         new("Typhoid IgM (Rapid)", "Serology", 500, ["Typhoid IgM"]),
+        new("Typhi Dot", "Serology", 500, ["Typhoid IgM", "Typhoid IgG"]),
 
         // Tumour markers
         new("PSA (Total)", "Tumour Markers", 700, ["PSA (Total)"]),
@@ -553,6 +561,8 @@ public static class PathologyLabSeeder
         // Urine, stool, semen
         new("Urine Pregnancy Test", "Urine", 100, ["Urine Pregnancy Test"]),
         new("Urine Microalbumin (ACR)", "Urine", 500, ["Urine Albumin/Creatinine Ratio"]),
+        new("Urine Culture", "Urine", 500,
+            ["Urine Culture - Organism Isolated", "Urine Culture - Colony Count", "Urine Culture - Antibiotic Sensitivity"]),
         new("Stool Routine", "Stool", 150,
             ["Stool Colour", "Stool Consistency", "Stool Mucus", "Stool Blood", "Stool Ova", "Stool Cysts", "Stool Pus Cells"]),
         new("Stool Occult Blood", "Stool", 200, ["Stool Occult Blood"]),
@@ -562,6 +572,55 @@ public static class PathologyLabSeeder
             "Progressive Motility", "Normal Morphology", "Semen Pus Cells"
         ])
     ];
+
+    /// <summary>
+    /// Other usual names for the catalogue's tests, the Diagnostics Test Master's own among
+    /// them. No report is added under these names. They only say which analytes belong on a
+    /// report a clinic made under one and left empty - on the results screen such a test had
+    /// no boxes to type in. Matched ignoring case.
+    /// </summary>
+    public static readonly (string Name, string[] Analytes)[] OtherNames =
+    [
+        .. Same(Cbc, "Complete Blood Picture (CBP/CBC)", "Complete Blood Picture", "Complete Blood Count",
+            "Complete Blood Count (CBC)", "CBC", "CBP", "Hemogram"),
+        .. Same(["Hemoglobin"], "Hb", "Haemoglobin"),
+        .. Same(["ESR"], "Erythrocyte Sedimentation Rate (ESR)"),
+        .. Same(["Smear for Malaria Parasite"], "Malaria Parasite", "Malarial Parasite", "MP", "Smear for MP"),
+        .. Same(["RBC Morphology", "WBC Morphology", "Platelets on Smear"], "Peripheral Smear"),
+        .. Same(["ABO Blood Group", "Rh Factor"], "Blood Group", "Blood Grouping", "Blood Grouping & Rh Typing"),
+
+        .. Same(["Fasting Blood Glucose"], "Fasting Blood Sugar", "FBS", "Glucose (Fasting)"),
+        .. Same(["Post Prandial Blood Glucose"], "Post Prandial Blood Sugar", "PPBS", "Glucose (PP)"),
+        .. Same(["Random Blood Sugar"], "Random Blood Sugar (RBS)", "Random Blood Glucose", "RBS"),
+        .. Same(["HbA1c", "Estimated Average Glucose"], "HbA1c", "Glycated Hemoglobin", "Glycosylated Hemoglobin"),
+
+        .. Same(Lft, "LFT", "Liver Function Test", "Liver Function Tests"),
+        .. Same(Kft, "KFT", "RFT", "Kidney Function Test", "Renal Function Test", "Renal Function Test (RFT)"),
+        .. Same(Lipids, "Lipid Profile Test"),
+        .. Same(["Serum Creatinine"], "Creatinine"),
+        .. Same(["Serum Calcium"], "Calcium"),
+        .. Same(["Serum Sodium", "Serum Potassium", "Serum Chloride", "Serum Bicarbonate"], "Electrolytes"),
+        .. Same(["Vitamin D (25-OH)"], "Vitamin D", "Vitamin D3"),
+
+        .. Same(["T3", "T4", "TSH"], "Thyroid Profile", "Thyroid Function Test", "TFT"),
+        .. Same(["T3"], "Thyroid Profile T3"),
+        .. Same(["T4"], "Thyroid Profile T4"),
+        .. Same(["TSH"], "Thyroid Profile TSH"),
+
+        .. Same(["CRP (Quantitative)"], "CRP", "C-Reactive Protein"),
+        .. Same(["S. Typhi O", "S. Typhi H", "S. Paratyphi AH", "S. Paratyphi BH"], "Widal"),
+        .. Same(["Typhoid IgM", "Typhoid IgG"], "Typhidot", "Typhoid IgG & IgM"),
+        .. Same(["Dengue NS1 Antigen"], "Dengue NS1"),
+        .. Same(["Dengue IgM", "Dengue IgG"], "Dengue IgM & IgG", "Dengue Antibodies"),
+        .. Same(["Dengue NS1 Antigen", "Dengue IgM", "Dengue IgG"], "Dengue Profile"),
+
+        .. Same(["Urine Pregnancy Test"], "UPT", "Pregnancy Test"),
+        .. Same(["Urine Culture - Organism Isolated", "Urine Culture - Colony Count", "Urine Culture - Antibiotic Sensitivity"],
+            "Urine Culture & Sensitivity", "Urine C/S")
+    ];
+
+    private static (string Name, string[] Analytes)[] Same(string[] analytes, params string[] names) =>
+        [.. names.Select(n => (n, analytes))];
 
     /// <summary>Adds the catalogue to the clinic this context belongs to.</summary>
     public static async Task SeedAsync(AppDbContext db, CancellationToken ct = default)
@@ -653,6 +712,30 @@ public static class PathologyLabSeeder
         sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabReportAnalytes" x WHERE x."ReportId" = r."Id" AND x."AnalyteId" = a."Id" AND NOT x."IsDeleted");""");
         sql.AppendLine();
 
+        // Only a report that lists nothing: one the clinic has put analytes on is
+        // its own business, whatever it is called.
+        sql.AppendLine("-- Reports with no analytes at all, under another usual name for a catalogue test.");
+        sql.AppendLine("""INSERT INTO "LabReportAnalytes" ("Id", "TenantId", "ReportId", "AnalyteId", "SequenceOrder", "RowVersion", "CreatedAt", "IsDeleted")""");
+        sql.AppendLine("""SELECT gen_random_uuid(), r."TenantId", r."Id", a."Id", v.pos, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false""");
+        sql.AppendLine("FROM (VALUES");
+        sql.AppendLine(string.Join(",\n", OtherNames.SelectMany(o => o.Analytes.Select((a, i) =>
+            $"    ({S(o.Name.ToLowerInvariant())}, {S(a)}, {i})"))));
+        sql.AppendLine(") AS v(report, analyte, pos)");
+        sql.AppendLine("""JOIN "LabReports" r ON lower(btrim(r."Name")) = v.report AND NOT r."IsDeleted" """.TrimEnd());
+        sql.AppendLine($"JOIN {targets} t ON t.\"Id\" = r.\"TenantId\"");
+        sql.AppendLine("""CROSS JOIN LATERAL (SELECT a."Id" FROM "LabAnalytes" a WHERE a."TenantId" = r."TenantId" AND a."Name" = v.analyte AND NOT a."IsDeleted" ORDER BY a."CreatedAt" LIMIT 1) a""");
+        sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabReportAnalytes" x WHERE x."ReportId" = r."Id" AND NOT x."IsDeleted");""");
+        sql.AppendLine();
+
+        sql.AppendLine("-- Reports still with no analytes, named exactly as one of the clinic's analytes: that one.");
+        sql.AppendLine("""INSERT INTO "LabReportAnalytes" ("Id", "TenantId", "ReportId", "AnalyteId", "SequenceOrder", "RowVersion", "CreatedAt", "IsDeleted")""");
+        sql.AppendLine("""SELECT gen_random_uuid(), r."TenantId", r."Id", a."Id", 0, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false""");
+        sql.AppendLine("""FROM "LabReports" r""");
+        sql.AppendLine($"JOIN {targets} t ON t.\"Id\" = r.\"TenantId\"");
+        sql.AppendLine("""CROSS JOIN LATERAL (SELECT a."Id" FROM "LabAnalytes" a WHERE a."TenantId" = r."TenantId" AND lower(btrim(a."Name")) = lower(btrim(r."Name")) AND NOT a."IsDeleted" ORDER BY a."CreatedAt" LIMIT 1) a""");
+        sql.AppendLine("""WHERE NOT r."IsDeleted" AND NOT EXISTS (SELECT 1 FROM "LabReportAnalytes" x WHERE x."ReportId" = r."Id" AND NOT x."IsDeleted");""");
+        sql.AppendLine();
+
         // Matched on the text, so a clinic keeps its own wording and gains only
         // what it does not have. A deleted row counts: a starter summary the
         // clinic took out does not come back.
@@ -690,6 +773,7 @@ public static class PathologyLabSeeder
             --     counts, so nothing a clinic removed comes back);
             --   - reference ranges, only to an analyte that has none yet;
             --   - on each report, the catalogue analytes it does not list yet, after its own;
+            --   - on a report with no analytes at all, those of the test it is another name for;
             --   - standard phrases and ready summaries the clinic does not have under that text.
             -- Nothing the clinic already has is changed, moved, repriced or removed, and the
             -- script can be run more than once.
@@ -719,6 +803,16 @@ public static class PathologyLabSeeder
                    (SELECT count(*) FROM "LabReports" r WHERE r."TenantId" = t."Id" AND NOT r."IsDeleted") AS reports
             FROM "Tenants" t JOIN lab_catalogue_clinics c ON c."Id" = t."Id"
             ORDER BY t."Slug";
+
+            -- Reports that still have no analytes, so no result can be entered on them. Add
+            -- their analytes in Masters > Lab reports. No rows here means there are none.
+            SELECT t."Slug" AS clinic, r."Name" AS report_without_analytes
+            FROM "LabReports" r
+            JOIN lab_catalogue_clinics c ON c."Id" = r."TenantId"
+            JOIN "Tenants" t ON t."Id" = r."TenantId"
+            WHERE NOT r."IsDeleted" AND r."Active"
+              AND NOT EXISTS (SELECT 1 FROM "LabReportAnalytes" x WHERE x."ReportId" = r."Id" AND NOT x."IsDeleted")
+            ORDER BY t."Slug", r."Name";
 
             COMMIT;
 

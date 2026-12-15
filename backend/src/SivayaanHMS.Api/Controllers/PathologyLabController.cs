@@ -148,6 +148,11 @@ public class PathologyLabController(
     public async Task<ActionResult<List<LabReport>>> Reports([FromQuery] string? term)
         => Ok(await lab.SearchReportsAsync(term, activeOnly: true));
 
+    /// <summary>Ids of the active reports no result can be entered on, for Masters to mark.</summary>
+    [HttpGet("reports/without-analytes")]
+    public async Task<ActionResult<List<Guid>>> ReportsWithoutAnalytes()
+        => Ok(await lab.GetReportsWithoutAnalytesAsync());
+
     [HttpGet("reports/{reportId:guid}/analytes")]
     public async Task<ActionResult<List<LabAnalyte>>> ReportAnalytes(Guid reportId)
         => Ok(await lab.GetReportAnalytesAsync(reportId));

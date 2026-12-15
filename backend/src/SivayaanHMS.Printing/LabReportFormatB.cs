@@ -45,11 +45,11 @@ public static class LabReportFormatB
     /// <summary>
     /// The band kept clear at the top of every page for the clinic's
     /// pre-printed heading - about 4.4cm, measured off the sample this format
-    /// reproduces. Reserved rather than closed up, so one sheet prints the
+    /// reproduces, and the five lines every format adds. Reserved rather than closed up, so one sheet prints the
     /// same whether the identity comes from the printer or the stationery,
     /// and a run of reports lines up however it was printed.
     /// </summary>
-    private const float LetterheadHeight = 125;
+    private const float LetterheadHeight = 125 + LabReportPrinter.FirstBoxDrop;
 
     /// <summary>Height given to the barcode's bars, the digits underneath excluded.</summary>
     private const float BarcodeHeight = 26;
@@ -127,6 +127,7 @@ public static class LabReportFormatB
         {
             page.Size(PageSizes.A4);
             page.Margin(30);
+            if (!showLetterhead) page.MarginBottom(LabReportPrinter.StationeryFooter);
             page.DefaultTextStyle(t => t.FontFamily(family).FontSize(Size((float)theme.BodyTextSize)).FontColor(Ink));
 
             page.Header().Column(head =>
@@ -203,7 +204,8 @@ public static class LabReportFormatB
                     col.Item().PaddingTop(14).AlignCenter().Width(QrSize).Height(QrSize).Image(qr).FitArea();
             });
 
-            page.Footer().PaddingTop(4).AlignCenter().Text(t =>
+            // Not with the header off: the stationery has its own footer there.
+            if (showLetterhead) page.Footer().PaddingTop(4).AlignCenter().Text(t =>
             {
                 t.DefaultTextStyle(s => s.FontSize(Size((float)theme.ContactLineSize)).FontColor(Muted));
                 t.Span("Page ");

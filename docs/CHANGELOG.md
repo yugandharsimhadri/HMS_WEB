@@ -12,6 +12,42 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Lab report: room for a clinic's own letterhead, top and bottom
+
+No database change. A clinic prints on paper that carries its name at the top and its address at
+the foot; the report printed over both.
+
+- **Header off now drops the footer too** (clinic line, page number, print time) in formats A, B
+  and C, and keeps the bottom 3.5cm of every page clear (`LabReportPrinter.StationeryFooter`).
+- **The first box starts five lines lower** in every format, header on or off
+  (`LabReportPrinter.FirstBoxDrop`), so a long report may turn the page a few rows sooner.
+- **Format A**: no "LABORATORY REPORT / Final report" title; boxes are now **Patient, Sample,
+  Referred by**. With the header off its heading space used to close up - it is now really kept.
+- Files: `Printing/LabReportPrinter.cs`, `LabReportDocument.cs`, `LabReportFormatB.cs`,
+  `LabReportFormatC.cs`; tests in `LabReportFormatTests`.
+
+### Lab: no ordered test goes missing from the results screen
+
+A clinic billed seven tests and the results screen showed three. The other four were lab reports
+made under the Diagnostics test names ("Typhi Dot", "Thyroid Profile T4") with no analytes, and a
+test with nothing to type into was left off without a word; the order could not be verified either.
+
+**No migration, but run `lab-catalogue.sql`** (now inside the API package) so clinics already live
+have their empty reports filled. It ends by listing any report it could not fill.
+
+- Catalogue: `OtherNames` gives an **empty** report under another usual name (HbA1c, LFT, CRP, Widal,
+  Thyroid Profile T4 ...) its test's analytes, and one named like an analyte gets that analyte. A
+  report that lists anything is left alone. New: **Typhi Dot** (IgM, IgG) and **Urine Culture**.
+- An active lab report **cannot be saved without analytes**; Masters marks those that have none. The
+  editor cannot save before the report's analytes have loaded (it would have wiped them).
+- Results: every ordered test is listed. One without analytes says "not set up", what to do, and
+  **Check again**. A list that fails to load now says so instead of looking empty.
+- A result whose analyte was later taken off the report stays on the screen, correctable.
+- Endpoint: `GET api/lab/reports/without-analytes`.
+- Files: `Data/PathologyLabSeeder.cs`, `Data/PathologyLabService.cs`, `deploy/sql/lab-catalogue.sql`,
+  `frontend/src/lab/resultProgress.ts`, `ResultEntry.tsx`, `masters/LabReportEditorDialog.tsx`,
+  `dev/Build-Package.ps1`; tests `LabReportWithoutAnalytesTests`.
+
 ### Lab: a summary at the end of each test
 
 **DATABASE CHANGE — migration `LabReportSummaries`** (one new table). Run the package's

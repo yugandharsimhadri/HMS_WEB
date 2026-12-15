@@ -771,8 +771,8 @@ bill.
 
 | Control | What it does |
 |---|---|
-| **Header** | Whether the clinic's name, address, phone and logo print at the top of every document. Turn it **off** if you print on your own pre-printed letterhead paper, or the identity prints twice. The space is left blank for it, so nothing below moves; the document's own title ("CASH RECEIPT", "LABORATORY REPORT") still prints. On by default |
-| **Lab report format** | Which layout a pathology report prints in. **Format A** is the original: the patient and sample details in boxes, abnormal results in red with an **H** or an **L**, and a summary of every abnormal result below the readings. **Format B** is the sheet most reference laboratories here send out: each test under a centred `DEPARTMENT OF ...` heading, the reference range in the last column, a barcode and a QR code of the order number, a tall band at the top left clear for pre-printed letterhead, and an out-of-range value simply in **bold** — no letter and no colour. Only the report changes; the lab receipt prints the same either way. Format A by default |
+| **Header** | Whether the clinic's name, address, phone and logo print at the top of every document. Turn it **off** if you print on your own pre-printed letterhead paper, or the identity prints twice. The space is left blank for it, so nothing below moves; the document's own title ("CASH RECEIPT") still prints. On a **pathology report** the footer goes too — the clinic's line, the page number and the print time — and the bottom 3.5 cm of every page stays clear for the address printed on your paper. On by default |
+| **Lab report format** | Which layout a pathology report prints in. **Format A** is the original: the patient, the sample and who referred them in three boxes, abnormal results in red with an **H** or an **L**, and a summary of every abnormal result below the readings. **Format B** is the sheet most reference laboratories here send out: each test under a centred `DEPARTMENT OF ...` heading, the reference range in the last column, a barcode and a QR code of the order number, a tall band at the top left clear for pre-printed letterhead, and an out-of-range value simply in **bold** — no letter and no colour. Only the report changes; the lab receipt prints the same either way. Format A by default |
 | **Logo** | Printed at the left of the header, beside the clinic or pharmacy name. PNG or JPEG, under 1 MB, wide rather than square works best. No logo prints the name centred in text only |
 | **Upload logo** / **Remove logo** | |
 | **Bottom message** | Printed at the foot of every document — a returns policy, a thank-you |
@@ -2530,7 +2530,7 @@ Pharmacy.
 | **Test** dropdown | Which test you are entering, and where each one stands |
 | **Save and continue** | Saves the test on screen and moves to the next one still waiting |
 | **Verify** | Releases the report, once every test is filled in or cancelled (gone once verified) |
-| **Header** | Whether the clinic's letterhead prints on this one copy. Starts where **Settings → Document branding → Header** is set; untick it for a copy going onto pre-printed letterhead paper. Shown once the order is verified |
+| **Header** | Whether the clinic's letterhead and footer print on this one copy. Starts where **Settings → Document branding → Header** is set; untick it for a copy going onto pre-printed letterhead paper. Shown once the order is verified |
 
 The screen works in three steps, shown across the top: **Patient**, then
 **Order**, then **Results**. Tests ordered from Diagnostics, the Dentist or a
@@ -2617,6 +2617,13 @@ A numeric analyte will not take words. Type "not run" into one and the screen
 tells you it wants a number; to record that a test could not be done, cancel
 it instead (below).
 
+### A test that says "not set up"
+
+Every test on the order is in the **Test** list. One marked **not set up** has no
+analytes, so there is nothing to type a result into. Do not cancel it: open
+**Masters → Lab reports**, edit that test and add its analytes, then come back
+and press **Check again**. Its boxes appear on the same order.
+
 ## When a test cannot be reported
 
 A haemolysed sample, too little of it, a run that failed — it happens, and the
@@ -2698,6 +2705,10 @@ which is how a laboratory's own sheet pairs each red-cell wording with the
 haemoglobin it belongs to. Leave it on **Always offered** for a phrase nothing
 predicts, such as a platelet comment. Reorder them with **Sort order**, retire
 one with **Active**, and the counter sees the result straight away.
+
+A report needs **at least one analyte** before it can be saved as active. One made
+earlier without any is marked **no analytes, so no result can be entered** in the
+**Lab reports** list.
 
 **Ready summaries** are kept per test, in **Masters → Lab reports** → open the test →
 **Ready summaries** at the bottom. Add, edit, reorder with the arrows, or switch one off

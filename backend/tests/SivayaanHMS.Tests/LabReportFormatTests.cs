@@ -122,6 +122,56 @@ public sealed class LabReportFormatTests
     }
 
     /// <summary>
+    /// Letterhead paper has its own address at the foot, so with the header off the
+    /// footer goes too. Its size is set to one nothing else on the page uses.
+    /// </summary>
+    [Theory]
+    [InlineData(LabReportFormat.B)]
+    [InlineData(LabReportFormat.C)]
+    public void The_footer_goes_with_the_header(LabReportFormat format)
+    {
+        var (data, clinic) = Sample();
+        clinic = new ClinicProfile { Name = "" };
+        var theme = new DocumentTheme { ContactLineSize = 6.35 };
+
+        bool HasFooter(bool header) => PdfContent.FontSizes(
+            LabReportPrinter.Generate(format, data, clinic, theme, Printed, header)).Any(s => Math.Abs(s - 6.35) < 0.02);
+
+        Assert.True(HasFooter(header: true));
+        Assert.False(HasFooter(header: false));
+    }
+
+    /// <summary>
+    /// The foot of the page is kept clear for the stationery's address, so a long
+    /// report turns the page sooner with the header off than with it on.
+    /// </summary>
+    [Theory]
+    [InlineData(LabReportFormat.A)]
+    [InlineData(LabReportFormat.B)]
+    [InlineData(LabReportFormat.C)]
+    public void The_foot_of_the_page_is_left_clear_with_the_header_off(LabReportFormat format)
+    {
+        int FirstSplit(bool header)
+        {
+            for (var rows = 5; rows < 60; rows++)
+            {
+                var (data, clinic) = Sample();
+                for (var n = 1; n < rows; n++)
+                    data.Order.Reports.Single().Results.Add(new LabResult
+                    {
+                        AnalyteId = Guid.NewGuid(), AnalyteName = $"Analyte {n}", ResultValue = "88", Units = "mg/dl",
+                        ReferenceRangeDisplay = "70 - 140", Flag = LabResultFlag.Normal, EnteredOn = Printed,
+                    });
+                if (PdfContent.PageCount(LabReportPrinter.Generate(format, data, clinic, new DocumentTheme(), Printed, header)) > 1)
+                    return rows;
+            }
+            return 60;
+        }
+
+        Assert.True(FirstSplit(header: false) < FirstSplit(header: true));
+    }
+
+    /// <summary>
     /// Wherever a page happens to end, a test with a summary must still print:
     /// the summary asks for room before it starts, and a layout that asks for
     /// more than a page has throws instead of printing. Set
@@ -137,18 +187,21 @@ public sealed class LabReportFormatTests
         var several = "SUMLINE one\nSUMLINE two\nSUMLINE three\nSUMLINE four";
         var endless = string.Join("\n", Enumerable.Range(1, 120).Select(n => $"SUMLINE {n}"));
 
-        for (var rows = 8; rows <= 45; rows++)
+        foreach (var header in new[] { true, false })
         {
-            var pdf = Print(rows, several);
-            Assert.True(PdfContent.PageCount(pdf) >= 1);
-            if (!string.IsNullOrWhiteSpace(dir))
-                File.WriteAllBytes(Path.Combine(dir, $"summary-{format}-{rows:00}.pdf"), pdf);
+            for (var rows = 8; rows <= 45; rows++)
+            {
+                var pdf = Print(rows, several, header);
+                Assert.True(PdfContent.PageCount(pdf) >= 1);
+                if (!string.IsNullOrWhiteSpace(dir))
+                    File.WriteAllBytes(Path.Combine(dir, $"summary-{format}-{(header ? "on" : "off")}-{rows:00}.pdf"), pdf);
+            }
+
+            // Longer than any page: it has to split, not fail.
+            Assert.True(PdfContent.PageCount(Print(20, endless, header)) > 1);
         }
 
-        // Longer than any page: it has to split, not fail.
-        Assert.True(PdfContent.PageCount(Print(20, endless)) > 1);
-
-        byte[] Print(int rows, string summary)
+        byte[] Print(int rows, string summary, bool header)
         {
             var (data, clinic) = Sample();
             var report = data.Order.Reports.Single();
@@ -159,7 +212,7 @@ public sealed class LabReportFormatTests
                     AnalyteId = Guid.NewGuid(), AnalyteName = $"Analyte {n}", ResultValue = "88", Units = "mg/dl",
                     ReferenceRangeDisplay = "70 - 140", Flag = LabResultFlag.Normal, EnteredOn = Printed,
                 });
-            return LabReportPrinter.Generate(format, data, clinic, new DocumentTheme(), Printed);
+            return LabReportPrinter.Generate(format, data, clinic, new DocumentTheme(), Printed, header);
         }
     }
 }

@@ -162,6 +162,21 @@ ON DIAGNOSTICS BILL". A test the lab has started cannot come off the bill until 
 not reported. Which tests go: `DiagnosticTest.LabReportId`, else the same-named lab report.
 Anything new that sums lab orders must skip both `DentalCaseId` and `DiagnosticBillId` orders.
 
+### A lab report must have analytes
+
+A report with none has no boxes on the results screen, so its test can be billed but never
+resulted or verified. `SaveReportAsync` refuses an active one. A test name added to
+`DiagnosticTestSeeder` needs its analytes in `PathologyLabSeeder` (a report, or `OtherNames`);
+`LabReportWithoutAnalytesTests` checks every one. Never leave an ordered test off a screen because
+it has nothing to show - say why instead.
+
+### Lab report formats print on the clinic's own letterhead
+
+With the header off nothing of ours may print where the stationery does - no heading, title, rule
+or footer. Any new format uses `LabReportPrinter.FirstBoxDrop` (top) and `StationeryFooter`
+(bottom margin, every page). In QuestPDF a `MinHeight` on an empty row cell keeps no space: put it
+on the row itself.
+
 ### Dental ↔ Pathology lab (money rule)
 
 A lab order made from the Dentist screen has `LabOrder.DentalCaseId`; its charge is a

@@ -723,8 +723,8 @@ function BrandingTab() {
       <p className="hint span-2">
         The clinic's name, address, phone and logo at the top of every printed document. Turn it off
         when you print on your own pre-printed letterhead paper - the space is left blank for it, so
-        nothing below moves. The document's own title ("CASH RECEIPT", "LABORATORY REPORT") still
-        prints either way.
+        nothing below moves. The document's own title ("CASH RECEIPT") still prints either way. On a
+        pathology report the footer goes too, and the foot of the page is left clear for yours.
       </p>
 
       <label className="span-2">
@@ -740,8 +740,8 @@ function BrandingTab() {
       </label>
       <p className="hint span-2">
         Which layout a pathology report prints in. <strong>Format A</strong> groups the patient and
-        sample details into boxes, opens with a summary of every abnormal result, and marks those
-        results in red with an H or an L. <strong>Format B</strong> is the sheet most reference labs
+        sample details into boxes, marks abnormal results in red with an H or an L, and ends with a
+        summary of them. <strong>Format B</strong> is the sheet most reference labs
         here send out: each test under its department heading, the reference range in the last
         column, an out-of-range value simply in bold, and room at the top for pre-printed
         letterhead. <strong>Format C</strong> opens with a ruled box of patient and billing

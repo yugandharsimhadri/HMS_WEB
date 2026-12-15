@@ -98,6 +98,9 @@ export function PathologyLabPage() {
 
   // ── Result entry ───────────────────────────────────────────────────────
   const [resultRows, setResultRows] = useState<ResultRow[]>([]);
+  /** The order those rows belong to. Until they are in, a test without rows is
+   *  only not loaded yet - not one that has no analytes. */
+  const [rowsFor, setRowsFor] = useState<string | null>(null);
   /** Summaries typed on this order, by ordered line; a test not here shows its saved one. */
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   /** The last suggestion put in each box, so asking again replaces it. */
@@ -217,8 +220,11 @@ export function PathologyLabPage() {
     try {
       const rows = await api.get<LabResultRow[]>(`/api/lab/orders/${orderId}/result-rows`);
       setResultRows(rows.map(rowFrom));
-    } catch {
+      setRowsFor(orderId);
+    } catch (err) {
       setResultRows([]);
+      setRowsFor(null);
+      setError(err instanceof ApiError ? err.message : 'Could not load the tests on this order.');
     }
   }, []);
 
@@ -476,7 +482,7 @@ export function PathologyLabPage() {
    * refuses the save without one. Before verification this is just Save.
    */
   const saveOrAmend = () => {
-    if (!activeTest) return;
+    if (!activeTest || activeTest.notSetUp) return;
     if (releasedOrder) setAmending(activeTest.reportName);
     else saveTest();
   };
@@ -527,7 +533,10 @@ export function PathologyLabPage() {
 
   // The order's tests, each with its own progress - what the dropdown shows
   // and what "save and continue" walks through.
-  const tests = useMemo(() => groupTests(resultRows, selectedOrder, summaries), [resultRows, selectedOrder, summaries]);
+  const tests = useMemo(
+    () => (selectedOrder && rowsFor === selectedOrder.id ? groupTests(resultRows, selectedOrder, summaries) : []),
+    [resultRows, rowsFor, selectedOrder, summaries],
+  );
   const activeTest = tests.find((t) => t.orderReportId === activeTestId) ?? tests[0] ?? null;
   const unsaved = tests.some((t) => t.dirty);
 
@@ -812,7 +821,7 @@ export function PathologyLabPage() {
               Print receipt
             </button>
             {canPrint && (
-              <label className="checkbox-label" title="The clinic's name and logo at the top of the printed report. Untick it when the paper already has them.">
+              <label className="checkbox-label" title="The clinic's name and logo at the top of the printed report, and the line at its foot. Untick it when the paper already has them.">
                 <input
                   type="checkbox"
                   checked={printHeader ?? clinicHeader}
@@ -833,6 +842,7 @@ export function PathologyLabPage() {
               setResultRows((current) => current.map((r) => (r.key === key ? { ...r, value } : r)))}
             onSave={saveOrAmend}
             onCancelTest={(id, name) => setCancelling({ id, name })}
+            onReload={() => void loadResultRows(selectedOrder.id)}
             onSummaryChange={(id, text) => setSummaries((all) => ({ ...all, [id]: text }))}
             onSummaryAdd={(id, text) => setSummaries((all) => ({
               ...all,

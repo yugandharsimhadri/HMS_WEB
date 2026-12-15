@@ -34,7 +34,7 @@ public class PrintController(
     /// </summary>
     [HttpGet("lab-report/{orderId:guid}")]
     /// <param name="header">
-    /// Whether the clinic's letterhead prints at the top of this one copy.
+    /// Whether the clinic's letterhead and footer print on this one copy.
     /// Omitted, the clinic's own setting decides; the counter sends it when
     /// the paper in the tray differs from the usual.
     /// </param>

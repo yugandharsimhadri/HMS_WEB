@@ -133,8 +133,8 @@ public class DocumentTheme
     /// occupied is still reserved rather than closed up, so the rest of the
     /// page lands where it does on a plain sheet and the pre-printed
     /// letterhead has somewhere to sit. The document's own title - "CASH
-    /// RECEIPT", "LABORATORY REPORT" - keeps printing either way: that is not
-    /// on the stationery.
+    /// RECEIPT" - keeps printing either way: that is not on the stationery.
+    /// A lab report drops its footer too, and keeps clear of the stationery's.
     /// </summary>
     public bool PrintLetterhead { get; set; } = true;
 

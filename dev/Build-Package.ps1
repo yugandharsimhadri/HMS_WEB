@@ -3,7 +3,7 @@
     Builds the two packages handed to the clinic's server, into backend\artifacts (git-ignored):
       SivayaanHMS-IIS-<date>-<commit>.zip       published API + deploy\Migrate-Database.ps1
                                                 + settings template + VERSION.txt
-                                                + apply-pending-migrations.sql
+                                                + apply-pending-migrations.sql + lab-catalogue.sql
       SivayaanHMS-Frontend-<date>-<commit>.zip  frontend\dist
     plus apply-pending-migrations.sql beside them.
 
@@ -110,6 +110,10 @@ if (-not $FrontendOnly) {
         [System.IO.File]::WriteAllBytes($sql, $bytes[3..($bytes.Length - 1)])
     }
 
+    # The lab's standard analytes and reports for clinics already live; new ones get them on registering.
+    $catalogue = 'deploy/sql/lab-catalogue.sql'
+    Copy-Item (Join-Path $Repo $catalogue) $stage
+
     # VERSION.txt: what changed and which migrations are new since the last package.
     $range = if ($Since) { "$Since..HEAD" } else { 'HEAD~10..HEAD' }
     $subjects = git -C $Repo log --format='  - %s' $range
@@ -118,6 +122,9 @@ if (-not $FrontendOnly) {
     $dbLine = if ($newMigrations) {
         "DATABASE CHANGE: new migrations $($newMigrations -join ', ').`r`nRun apply-pending-migrations.sql (idempotent) or deploy\Migrate-Database.ps1 BEFORE starting the new API."
     } else { 'No database change.' }
+    if (git -C $Repo diff --name-only $range -- $catalogue) {
+        $dbLine += "`r`nLAB CATALOGUE CHANGED: run lab-catalogue.sql once, after any migrations. It only adds what a clinic is missing."
+    }
     @"
 SivayaanHMS IIS release $tag
 Built $(Get-Date -Format 'yyyy-MM-dd HH:mm') from commit $commit$(if ($Since) { ", changes since $Since" })

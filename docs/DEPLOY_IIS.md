@@ -389,10 +389,13 @@ which works unaided once the role owns the tables.
 - **A release with a migration** runs `deploy\Migrate-Database.ps1` between
   those two steps — it backs up with `pg_dump` and verifies the backup before
   touching the schema. `docs\DATABASE_RELEASES.md` has the reasoning.
-- **The standard lab catalogue** (150 analytes with reference ranges, 83
+- **The standard lab catalogue** (168 analytes with reference ranges, 90
   reports) is given to every new clinic when it registers. For clinics that
-  already exist, run `deploy\sql\lab-catalogue.sql` once, after the
-  migrations. It only adds what a clinic does not have by name — nothing it
+  already exist, run `lab-catalogue.sql` (in the API package, and in
+  `deploy\sql`) after the migrations, whenever `VERSION.txt` says it changed.
+  It ends by listing any report that still has no analytes: add those in
+  Masters → Lab reports, or no result can be entered on them.
+  It only adds what a clinic does not have by name — nothing it
   already has is changed, repriced or brought back from deletion — and running
   it again adds nothing. To load one clinic only, edit the `SELECT` near the
   top as its header says.

@@ -12,7 +12,9 @@ namespace SivayaanHMS.Data;
 /// </summary>
 public static class DiagnosticTestSeeder
 {
-    private static readonly (string Name, string Category, decimal Price)[] Defaults =
+    /// <summary>A lab report made under any of these names must end up with analytes: a
+    /// name added here needs one in <see cref="PathologyLabSeeder"/> too (a test checks it).</summary>
+    public static readonly (string Name, string Category, decimal Price)[] Defaults =
     [
         ("Complete Blood Picture (CBP/CBC)", "Hematology", 300),
         ("ESR", "Hematology", 150),

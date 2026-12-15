@@ -33,6 +33,8 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
   const [chosen, setChosen] = useState<LabAnalyte[]>([]);
   /** What the server sent for this record, so Clear puts it back. */
   const pristine = useRef<LabAnalyte[]>([]);
+  /** Saving replaces the whole list, so there is no saving until it is here. */
+  const [loaded, setLoaded] = useState(!existing);
   const [picked, setPicked] = useState('');
 
   const [nameMissing, setNameMissing] = useState(false);
@@ -49,10 +51,11 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (!existing) return;
-    void api.get<LabAnalyte[]>(`/api/lab/reports/${existing.id}/analytes`).then((rows) => { pristine.current = rows; setChosen(rows); }).catch(() => {
-      // Optional enrichment: an empty list here costs a little typing, not
-      // correctness, and no screen states anything about it being empty.
-    });
+    void api.get<LabAnalyte[]>(`/api/lab/reports/${existing.id}/analytes`).then((rows) => {
+      pristine.current = rows;
+      setChosen(rows);
+      setLoaded(true);
+    }).catch(() => setError('Could not load this report’s analytes. Close it and open it again before changing anything.'));
   }, [existing]);
 
   /**
@@ -102,6 +105,10 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
     }
 
     setNameMissing(false);
+    if (active && chosen.length === 0) {
+      setError('Add at least one analyte. Without one there is nowhere to enter the result.');
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -241,7 +248,7 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
                   </td>
                 </tr>
               ))}
-              {chosen.length === 0 && <tr><td colSpan={5}>Nothing on this report yet.</td></tr>}
+              {chosen.length === 0 && <tr><td colSpan={5}>{loaded ? 'Nothing on this report yet.' : 'Loading…'}</td></tr>}
             </tbody>
           </table>
 
@@ -251,7 +258,7 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
           </label>
 
           <div className="overlay-actions">
-            <button type="submit" disabled={busy}>Save</button>
+            <button type="submit" disabled={busy || !loaded}>Save</button>
             {existing && (
               <button type="button" className="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}>
                 Delete
