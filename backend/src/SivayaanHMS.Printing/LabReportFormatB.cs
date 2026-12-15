@@ -272,10 +272,7 @@ public static class LabReportFormatB
     private static void Block(IContainer container, FormatBBlock block, Func<float, float> size) =>
         container.PaddingBottom(12).Column(col =>
         {
-            col.Item().PaddingTop(6).AlignCenter().Text(block.Department).FontSize(size(10)).Bold();
-            col.Item().AlignCenter().Text(block.TestName).FontSize(size(8.4f));
-
-            col.Item().PaddingTop(4).Table(table =>
+            col.Item().Table(table =>
             {
                 table.ColumnsDefinition(c =>
                 {
@@ -286,9 +283,16 @@ public static class LabReportFormatB
                 });
 
                 // Repeated at the top of each page the table runs onto, so a
-                // continuation page's columns are still labelled.
+                // continuation page's columns are still labelled and its test
+                // still named - results or a summary under no test name could
+                // be anyone's guess.
                 table.Header(header =>
                 {
+                    header.Cell().ColumnSpan(4).PaddingTop(6).PaddingBottom(4).Column(c =>
+                    {
+                        c.Item().AlignCenter().Text(block.Department).FontSize(size(10)).Bold();
+                        c.Item().AlignCenter().Text(block.TestName).FontSize(size(8.4f));
+                    });
                     header.Cell().Element(HeaderCell).Text("TEST");
                     header.Cell().Element(HeaderCell).Text("RESULT");
                     header.Cell().Element(HeaderCell).Text("UNIT");
@@ -327,14 +331,15 @@ public static class LabReportFormatB
                     table.Cell().PaddingVertical(2).Text(row.Units).FontSize(size(8.2f));
                     table.Cell().PaddingVertical(2).Text(row.Reference).FontSize(size(8.2f));
                 }
-            });
 
-            if (block.Notes is { } notes)
-                col.Item().PaddingTop(4).PaddingLeft(6).Text(t =>
-                {
-                    t.Span("Note: ").FontSize(size(7.6f)).Bold();
-                    t.Span(notes).FontSize(size(7.6f));
-                });
+                if (block.Notes is { } notes)
+                    table.Cell().ColumnSpan(4).EnsureSpace(LabReportDocument.SummarySpace(notes))
+                         .PaddingTop(4).PaddingLeft(6).Text(t =>
+                         {
+                             t.Span(LabReportDocument.SummaryLabel("Summary:", notes)).FontSize(size(7.6f)).Bold();
+                             t.Span(notes).FontSize(size(7.6f));
+                         });
+            });
 
             col.Item().PaddingTop(2).LineHorizontal(0.75f).LineColor(Rule);
         });

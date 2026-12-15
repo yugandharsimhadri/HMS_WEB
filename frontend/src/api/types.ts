@@ -1402,6 +1402,15 @@ export interface LabResultRow {
   hasPhrases: boolean;
 }
 
+/** A ready summary for a whole test, picked at the end of its results. */
+export interface LabReportSummary {
+  id: string;
+  reportId: string;
+  text: string;
+  sequenceOrder: number;
+  active: boolean;
+}
+
 export interface LabOrderReport {
   id: string;
   orderId: string;
@@ -1409,6 +1418,7 @@ export interface LabOrderReport {
   reportName: string;
   price: number;
   amount: number;
+  /** The test's summary: shown with its results, printed as "Summary" after them. */
   notes: string | null;
   /** Set when the lab could not report this test; its charge came off the order. */
   cancelledOn?: string | null;
@@ -1988,6 +1998,8 @@ export interface HistoryLabReport {
   orderDate: string;
   reportName: string;
   results: { analyte: string; value: string; units: string; range: string; flag: 'Normal' | 'Low' | 'High' | 'Abnormal' }[];
+  /** The lab's summary of the test, when it wrote one. */
+  summary?: string | null;
 }
 
 export interface HistoryVisit {

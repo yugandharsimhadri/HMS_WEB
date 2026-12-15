@@ -121,6 +121,7 @@ function LabReport({ report, showDate }: { report: HistoryLabReport; showDate?: 
           ))}
         </tbody>
       </table>
+      {report.summary && <p className="test-summary-text"><span className="hint">Summary</span> {report.summary}</p>}
     </div>
   );
 }

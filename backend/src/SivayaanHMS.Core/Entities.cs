@@ -1736,6 +1736,34 @@ public class LabResultPhrase : BaseEntity
     public bool Active { get; set; } = true;
 }
 
+/// <summary>
+/// A ready summary for one test (report) - "Widal test negative.", "All
+/// parameters are within the reference range." - offered at the end of that
+/// test's results so the counter picks it instead of typing it.
+///
+/// A phrase (<see cref="LabResultPhrase"/>) belongs to one analyte and fills
+/// one result box; a summary belongs to the whole test and fills its
+/// <see cref="LabOrderReport.Notes"/>, which prints as "Summary:" under the
+/// test. Picking one only fills the box: it stays free text and editable.
+///
+/// Deleted softly, so re-running the lab catalogue script does not bring back
+/// a starter summary a clinic took out (the script matches on text and counts
+/// a deleted row).
+/// </summary>
+public class LabReportSummary : BaseEntity
+{
+    public Guid ReportId { get; set; }
+
+    public LabReport Report { get; set; } = null!;
+
+    /// <summary>The sentence, as it should read on the report.</summary>
+    public string Text { get; set; } = string.Empty;
+
+    public int SequenceOrder { get; set; }
+
+    public bool Active { get; set; } = true;
+}
+
 public class LabAnalyteReferenceRange : BaseEntity
 {
     public Guid AnalyteId { get; set; }
@@ -1943,10 +1971,13 @@ public class LabOrderReport : BaseEntity
     public decimal Price { get; set; }
     public decimal Amount { get; set; }
 
-    /// <summary>Free-text interpretation, filled in at verification —
-    /// stands in for the sample's richer embedded interpretive tables
-    /// (an HbA1c/eAG chart, a Hepatitis marker matrix) without the extra
-    /// schema those would need. See CLINICAL_MODULES_DESIGN.md §3.7.</summary>
+    /// <summary>The test's summary, printed as "Summary:" at the end of the
+    /// test on every report format and shown with the results on screen.
+    /// Typed, picked from the test's <see cref="LabReportSummary"/> list, or
+    /// drafted from the results (<c>PathologyLabService.DraftSummary</c>) -
+    /// always free text. Saved with the test's results; changing it once the
+    /// order is verified is an amendment (reason + audit), like a result.
+    /// Kept under its original column name, Notes.</summary>
     public string? Notes { get; set; }
 
     /// <summary>Set when the lab could not report this test — a haemolysed or

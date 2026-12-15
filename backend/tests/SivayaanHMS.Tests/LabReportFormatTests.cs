@@ -120,4 +120,46 @@ public sealed class LabReportFormatTests
             Shape(LabReportFormatB.Generate(data, clinic, theme, Printed)),
             Shape(LabReportPrinter.Generate(theme.LabReportFormat, data, clinic, theme, Printed)));
     }
+
+    /// <summary>
+    /// Wherever a page happens to end, a test with a summary must still print:
+    /// the summary asks for room before it starts, and a layout that asks for
+    /// more than a page has throws instead of printing. Set
+    /// SIVAYAANHMS_SAMPLE_PDF_DIR to keep the sheets and look at the breaks.
+    /// </summary>
+    [Theory]
+    [InlineData(LabReportFormat.A)]
+    [InlineData(LabReportFormat.B)]
+    [InlineData(LabReportFormat.C)]
+    public void A_summary_prints_wherever_the_page_ends(LabReportFormat format)
+    {
+        var dir = Environment.GetEnvironmentVariable("SIVAYAANHMS_SAMPLE_PDF_DIR");
+        var several = "SUMLINE one\nSUMLINE two\nSUMLINE three\nSUMLINE four";
+        var endless = string.Join("\n", Enumerable.Range(1, 120).Select(n => $"SUMLINE {n}"));
+
+        for (var rows = 8; rows <= 45; rows++)
+        {
+            var pdf = Print(rows, several);
+            Assert.True(PdfContent.PageCount(pdf) >= 1);
+            if (!string.IsNullOrWhiteSpace(dir))
+                File.WriteAllBytes(Path.Combine(dir, $"summary-{format}-{rows:00}.pdf"), pdf);
+        }
+
+        // Longer than any page: it has to split, not fail.
+        Assert.True(PdfContent.PageCount(Print(20, endless)) > 1);
+
+        byte[] Print(int rows, string summary)
+        {
+            var (data, clinic) = Sample();
+            var report = data.Order.Reports.Single();
+            report.Notes = summary;
+            for (var n = 1; n < rows; n++)
+                report.Results.Add(new LabResult
+                {
+                    AnalyteId = Guid.NewGuid(), AnalyteName = $"Analyte {n}", ResultValue = "88", Units = "mg/dl",
+                    ReferenceRangeDisplay = "70 - 140", Flag = LabResultFlag.Normal, EnteredOn = Printed,
+                });
+            return LabReportPrinter.Generate(format, data, clinic, new DocumentTheme(), Printed);
+        }
+    }
 }

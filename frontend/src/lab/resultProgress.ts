@@ -34,8 +34,11 @@ export interface TestProgress {
   /** How many analytes carry a value. */
   entered: number;
   total: number;
-  /** Every analyte entered. */
+  /** Every analyte entered. The summary is optional and does not count. */
   done: boolean;
+  /** The test's summary as it stands on screen, and as last saved. */
+  summary: string;
+  savedSummary: string;
   /** Typed into since the last save. */
   dirty: boolean;
 }
@@ -59,8 +62,13 @@ export const rowFrom = (r: LabResultRow): ResultRow => ({
  * Groups the flat rows into the tests they belong to, in the order the tests
  * sit on the order. Keyed on the ordered line, not its name: a line can be
  * cancelled, and two lines could carry the same name.
+ *
+ * `summaries` holds the summaries typed on this screen, by ordered line; a
+ * test without one shows what the server has.
  */
-export function groupTests(rows: ResultRow[], order: LabOrder | null): TestProgress[] {
+export function groupTests(
+  rows: ResultRow[], order: LabOrder | null, summaries: Record<string, string>,
+): TestProgress[] {
   const groups = new Map<string, ResultRow[]>();
   for (const row of rows) {
     const list = groups.get(row.orderReportId) ?? [];
@@ -71,6 +79,8 @@ export function groupTests(rows: ResultRow[], order: LabOrder | null): TestProgr
   return [...groups.entries()].map(([orderReportId, testRows]) => {
     const line = order?.reports.find((r) => r.id === orderReportId) ?? null;
     const entered = testRows.filter((r) => r.value.trim() !== '').length;
+    const savedSummary = line?.notes ?? '';
+    const summary = summaries[orderReportId] ?? savedSummary;
     return {
       orderReportId,
       reportName: testRows[0].reportName,
@@ -79,7 +89,11 @@ export function groupTests(rows: ResultRow[], order: LabOrder | null): TestProgr
       entered,
       total: testRows.length,
       done: entered === testRows.length,
-      dirty: testRows.some((r) => r.value !== r.savedValue),
+      summary,
+      savedSummary,
+      // Compared trimmed: the server stores it trimmed, so a trailing space
+      // is not unsaved work.
+      dirty: testRows.some((r) => r.value !== r.savedValue) || summary.trim() !== savedSummary.trim(),
     };
   });
 }

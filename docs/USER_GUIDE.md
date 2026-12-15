@@ -772,7 +772,7 @@ bill.
 | Control | What it does |
 |---|---|
 | **Header** | Whether the clinic's name, address, phone and logo print at the top of every document. Turn it **off** if you print on your own pre-printed letterhead paper, or the identity prints twice. The space is left blank for it, so nothing below moves; the document's own title ("CASH RECEIPT", "LABORATORY REPORT") still prints. On by default |
-| **Lab report format** | Which layout a pathology report prints in. **Format A** is the original: the patient and sample details in boxes, a summary of every abnormal result at the top, and those results in red with an **H** or an **L**. **Format B** is the sheet most reference laboratories here send out: each test under a centred `DEPARTMENT OF ...` heading, the reference range in the last column, a barcode and a QR code of the order number, a tall band at the top left clear for pre-printed letterhead, and an out-of-range value simply in **bold** — no letter and no colour. Only the report changes; the lab receipt prints the same either way. Format A by default |
+| **Lab report format** | Which layout a pathology report prints in. **Format A** is the original: the patient and sample details in boxes, abnormal results in red with an **H** or an **L**, and a summary of every abnormal result below the readings. **Format B** is the sheet most reference laboratories here send out: each test under a centred `DEPARTMENT OF ...` heading, the reference range in the last column, a barcode and a QR code of the order number, a tall band at the top left clear for pre-printed letterhead, and an out-of-range value simply in **bold** — no letter and no colour. Only the report changes; the lab receipt prints the same either way. Format A by default |
 | **Logo** | Printed at the left of the header, beside the clinic or pharmacy name. PNG or JPEG, under 1 MB, wide rather than square works best. No logo prints the name centred in text only |
 | **Upload logo** / **Remove logo** | |
 | **Bottom message** | Printed at the foot of every document — a returns policy, a thank-you |
@@ -2576,6 +2576,30 @@ entirely and type whatever the slide actually shows — the box is ordinary text
 The phrases themselves are edited in **Masters → Lab analytes** → pick the
 analyte → **Standard phrases** — see [Master](#master) below.
 
+### The summary at the end of a test
+
+Under each test's results is a **Summary** box: how the test reads overall. It is
+optional, is saved with the results by **Save and continue**, and prints as
+**Summary** at the end of that test. Fill it in any of three ways:
+
+- **Type it.**
+- **Ready summaries** — pick from that test's own list, such as "Widal test
+  negative." Pick more than one and each goes on its own line.
+- **Suggest** — writes one from the results you have entered: what is outside
+  this patient's reference range, and whether the rest is within it. For a
+  peripheral smear it puts the phrases you picked together as RBC, WBC and
+  Platelets.
+
+Whatever is in the box can be edited before you save, and neither button removes
+what you typed. Correct a result and press **Suggest** again, and the earlier
+suggestion is replaced.
+
+> **Suggest** only says what the numbers show. It never names a condition — read
+> it before you save, as you would anything going out on a report.
+
+Changing the summary after the order is verified asks for a reason, the same as
+changing a result.
+
 ### When the analyser could not read a number
 
 Some results come off the machine as a limit rather than a figure: **< 148**
@@ -2674,6 +2698,11 @@ which is how a laboratory's own sheet pairs each red-cell wording with the
 haemoglobin it belongs to. Leave it on **Always offered** for a phrase nothing
 predicts, such as a platelet comment. Reorder them with **Sort order**, retire
 one with **Active**, and the counter sees the result straight away.
+
+**Ready summaries** are kept per test, in **Masters → Lab reports** → open the test →
+**Ready summaries** at the bottom. Add, edit, reorder with the arrows, or switch one off
+with **Active**. Common tests come with a few to start from; have your pathologist check
+the wording before you rely on them.
 
 > The preloaded smear phrases came from a working laboratory, capitals and all.
 > Reword them to match your own reporting — your wording is kept when the

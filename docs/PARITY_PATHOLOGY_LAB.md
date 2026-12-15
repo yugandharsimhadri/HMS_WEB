@@ -291,6 +291,15 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   - Phrases are matched on their text when seeding, so a clinic that rewords one keeps its wording
     when the catalogue script is re-run.
 
+- **A summary at the end of each test** (Dec 2026, a clinic's request; not on the desktop).
+  Stored in `LabOrderReport.Notes`, saved with the test's results, printed as "Summary" by all
+  three formats, optional at Verify.
+  - Ready summaries (`LabReportSummaries`) belong to a test, phrases to one analyte. They are
+    deleted softly and seeded by text, so a starter one a clinic removed does not come back.
+  - Suggest states findings only, never a diagnosis, and never calls normal what is blank, has no
+    range, or is a bounded reading that could fall either side.
+  - On a verified report a changed summary is an amendment: reason and audit entry.
+
 - **A verified report can still be corrected** (Dec 2026, a clinic's request): the screen
   locked on Verify, so a value typed into the wrong row could never be fixed - and that is
   the mistake a counter notices after the print. Editing is allowed again, but as an
@@ -302,8 +311,8 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   pre-printed letterhead paper; the patient and sample panels and the "LABORATORY REPORT"
   title always print. The desktop had no such switch - this is an extension, not parity.
 - **Lab report format** (Dec 2026): Settings > Document branding picks the layout a pathology
-  report prints in. **Format A** is the original - boxed panels, an abnormal summary, red H/L
-  marks. **Format B** reproduces a local diagnostic centre's own sheet: a band left clear for
+  report prints in. **Format A** is the original - boxed panels, red H/L marks, an abnormal
+  summary (below the readings since Dec 2026, a clinic's request; it used to open the report). **Format B** reproduces a local diagnostic centre's own sheet: a band left clear for
   pre-printed letterhead, a Code 128 barcode and a QR code of the order number, each test under a
   `DEPARTMENT OF ...` heading, TEST / RESULT / UNIT / REFERENCE RANGE columns, the analyte's method
   under its name, and an out-of-range value marked by **weight alone** - no H/L letter and no

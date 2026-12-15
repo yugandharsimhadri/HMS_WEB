@@ -3385,6 +3385,57 @@ namespace SivayaanHMS.Data.Migrations
                     b.ToTable("LabReportAnalytes");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.LabReportSummary", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ReportId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("SequenceOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReportId");
+
+                    b.HasIndex("TenantId", "ReportId", "SequenceOrder");
+
+                    b.ToTable("LabReportSummaries");
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.LabResult", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5988,6 +6039,17 @@ namespace SivayaanHMS.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Analyte");
+
+                    b.Navigation("Report");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.LabReportSummary", b =>
+                {
+                    b.HasOne("SivayaanHMS.Core.LabReport", "Report")
+                        .WithMany()
+                        .HasForeignKey("ReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Report");
                 });

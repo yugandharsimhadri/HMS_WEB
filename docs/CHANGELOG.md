@@ -12,6 +12,44 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Lab: a summary at the end of each test
+
+**DATABASE CHANGE — migration `LabReportSummaries`** (one new table). Run the package's
+`apply-pending-migrations.sql` (backup first) before starting the new API, then
+`deploy/sql/lab-catalogue.sql` so clinics already live get the starter summaries (and, if it has
+not been run since, the smear phrases).
+
+- **Result entry** has a **Summary** box under each test's results, saved with them. Optional:
+  Verify does not ask for one. `LabOrderReport.Notes` holds it; that column existed and printed,
+  but no screen had ever written it.
+- **Ready summaries**: each test's own list (`LabReportSummary`), picked at the counter, edited in
+  Masters → Lab reports. Starter set for CBC, LFT, KFT, lipids, thyroid, urine, Widal, dengue,
+  malaria, HbA1c and blood sugar - findings, not diagnoses; the lab reviews the wording.
+- **Suggest** drafts one from the values on screen, saved or not (`DraftSummary`): what is outside
+  this patient's range, then "All (other) parameters are within the reference range." It claims
+  only what is known: with a result still blank, "The results reported ..."; a reading that could
+  be either side ("< 148" against 10 - 100) is stated, not called normal. A smear reads "RBC: ...
+  / WBC: ... / Platelets: ..." from the phrases picked.
+- Picking and suggesting **add** to what is typed, never replace it. Only an untouched earlier
+  suggestion is replaced by a new one.
+- **Verified reports**: a changed summary needs a reason and is audited ("summary changed"), like a
+  changed result. After any correction the screen stays on that test and says to print again.
+- Prints as **Summary** in all three formats (was "Interpretation" / "Note"). The dentist's results
+  and the doctor's patient history show it too.
+- **Format A: the ABNORMAL RESULTS SUMMARY box moved below the readings** (a clinic's request). It
+  used to open the report; it now follows the last test, before NOT REPORTED. B and C have no box.
+- A summary never parts from its label or its test: it is the last row of the test's table in all
+  three formats, and moves to the next page whole (`SummarySpace`) under the repeated test name.
+  Format B's department and test name now repeat on a continuation page, as A's and C's did.
+- Masters → Lab reports: the dialog scrolls as one; Delete asks in a dialog, not a browser box.
+- Endpoints: `GET/POST api/lab/reports/{id}/summaries`, `POST api/lab/summaries/{id}/remove`,
+  `POST api/lab/orders/{id}/reports/{lineId}/summary-draft`; the per-test save takes `summary`
+  (null leaves it, blank clears it) and returns `summaryChanged`.
+- Files: `Data/PathologyLabService.cs` (`SaveTestAsync`, `DraftSummary`),
+  `Data/PathologyLabSeeder.cs` (`Summaries`), `frontend/src/lab/ResultEntry.tsx`,
+  `SummaryPicker.tsx`, `testSummary.ts`, `masters/LabReportSummaries.tsx`; tests
+  `LabTestSummaryTests` (17).
+
 ### A waiting-room television for the OPD queue
 
 Reception has a big screen at the desk and patients standing in front of it asking the same

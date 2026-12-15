@@ -973,6 +973,25 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     public async Task<(int Saved, int Cleared)> SaveReportResultsAsync(
         Guid orderReportId, IReadOnlyList<LabResultEntry> entries, string? by, string? reason = null)
     {
+        var result = await SaveTestAsync(orderReportId, entries, summary: null, by, reason);
+        return (result.Saved, result.Cleared);
+    }
+
+    /// <summary>What one test's save moved: values written, values cleared,
+    /// and whether its summary changed.</summary>
+    public sealed record TestSaveResult(int Saved, int Cleared, bool SummaryChanged);
+
+    /// <summary>
+    /// <see cref="SaveReportResultsAsync"/>, with the test's summary saved in
+    /// the same transaction. <paramref name="summary"/> null leaves the stored
+    /// summary as it is (an older screen that does not send one); blank clears
+    /// it. Once the order is verified, a changed summary is an amendment to a
+    /// released report just as a changed value is: it needs a reason and is
+    /// logged.
+    /// </summary>
+    public async Task<TestSaveResult> SaveTestAsync(
+        Guid orderReportId, IReadOnlyList<LabResultEntry> entries, string? summary, string? by, string? reason = null)
+    {
         foreach (var entry in entries) RequireNumberOrBlank(entry);
 
         await using var db = await factory.CreateDbContextAsync();
@@ -1033,23 +1052,40 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .Select(x => x.Row)
             .ToList();
 
+        // The summary, compared as it would be stored: trimmed, and blank as
+        // none, so re-saving the same text is not counted as a change (nor,
+        // on a verified report, asked to justify itself).
+        var summaryChanged = false;
+        if (summary is not null)
+        {
+            var newSummary = string.IsNullOrWhiteSpace(summary) ? null : summary.Trim();
+            if ((orderReport.Notes ?? "") != (newSummary ?? ""))
+            {
+                orderReport.Notes = newSummary;
+                summaryChanged = true;
+            }
+        }
+
         if (released)
         {
-            if (changes.Count > 0)
+            if (changes.Count > 0 || summaryChanged)
             {
                 // The report is already with the patient. Changing it is not
                 // undoable, which is exactly what this clinic's audit rule is
                 // for - the same reason-and-entry every cancellation writes.
                 var why = AuditLog.RequireReason(reason, $"{orderReport.ReportName} is being changed after its report was verified");
 
-                var what = string.Join(", ", changes
+                var parts = changes
                     .OrderBy(r => r.AnalyteName)
                     .Select(r => string.IsNullOrWhiteSpace(r.ResultValue)
                         ? $"{r.AnalyteName} cleared"
-                        : $"{r.AnalyteName} = {r.ResultValue.Trim()}"));
+                        : $"{r.AnalyteName} = {r.ResultValue.Trim()}")
+                    .ToList();
+                if (summaryChanged)
+                    parts.Add(orderReport.Notes is null ? "summary cleared" : "summary changed");
 
                 AuditLog.Cancelled(db, clock.Now, by, "Pathology Lab",
-                    $"Verified result amended — {what}",
+                    $"Verified result amended — {string.Join(", ", parts)}",
                     order.Id, order.OrderNo, order.PatientId, order.PatientName, 0m, why);
             }
         }
@@ -1058,8 +1094,222 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         await tx.CommitAsync();
 
         var saved = changes.Count(r => !string.IsNullOrWhiteSpace(r.ResultValue));
-        return (saved, changes.Count - saved);
+        return new TestSaveResult(saved, changes.Count - saved, summaryChanged);
     }
+
+    // ── Test summaries ─────────────────────────────────────────────────────
+
+    /// <summary>One test's ready summaries, in the order they are offered.</summary>
+    public async Task<List<LabReportSummary>> GetSummariesAsync(Guid reportId, bool activeOnly = false)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.LabReportSummaries.AsNoTracking()
+            .Where(s => s.ReportId == reportId && (!activeOnly || s.Active))
+            .OrderBy(s => s.SequenceOrder).ThenBy(s => s.Text)
+            .ToListAsync();
+    }
+
+    public async Task<LabReportSummary> SaveSummaryAsync(LabReportSummary summary)
+    {
+        if (string.IsNullOrWhiteSpace(summary.Text))
+            throw new InvalidOperationException("A summary needs some text.");
+
+        await using var db = await factory.CreateDbContextAsync();
+        if (!await db.LabReports.AnyAsync(r => r.Id == summary.ReportId))
+            throw new InvalidOperationException("That test is no longer in the master.");
+
+        var existing = await db.LabReportSummaries.FirstOrDefaultAsync(s => s.Id == summary.Id);
+        if (existing is null)
+        {
+            summary.Text = summary.Text.Trim();
+            db.LabReportSummaries.Add(summary);
+            await db.SaveChangesAsync();
+            return summary;
+        }
+
+        // A summary stays on the test it was written for: a stale id from
+        // another test's list is refused rather than quietly moved.
+        if (existing.ReportId != summary.ReportId)
+            throw new InvalidOperationException("That summary belongs to a different test.");
+
+        existing.Text = summary.Text.Trim();
+        existing.SequenceOrder = summary.SequenceOrder;
+        existing.Active = summary.Active;
+        await db.SaveChangesAsync();
+        return existing;
+    }
+
+    /// <summary>Soft delete, so the catalogue script does not bring a starter
+    /// summary back (it matches on text and counts a deleted row).</summary>
+    public async Task DeleteSummaryAsync(Guid summaryId)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var summary = await db.LabReportSummaries.FirstOrDefaultAsync(s => s.Id == summaryId);
+        if (summary is null) return;
+
+        summary.IsDeleted = true;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>One entered line, as the summary draft reads it.</summary>
+    public sealed record DraftLine(
+        string AnalyteName, string Value, string Units, LabResultType Type,
+        LabAnalyteReferenceRange? Range, bool HasPhrases);
+
+    /// <summary>
+    /// Drafts a test's summary from the results on screen, for the counter to
+    /// edit - the "Suggest" button. Uses the values as typed, saved or not,
+    /// against this patient's own reference ranges.
+    /// </summary>
+    public async Task<string> DraftSummaryAsync(Guid orderReportId, IReadOnlyList<LabResultEntry> entries)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+
+        var orderReport = await db.LabOrderReports.AsNoTracking().Include(r => r.Order)
+            .FirstOrDefaultAsync(r => r.Id == orderReportId)
+            ?? throw new InvalidOperationException("That test is no longer on this order.");
+
+        if (entries.All(e => string.IsNullOrWhiteSpace(e.ResultValue)))
+            throw new InvalidOperationException(
+                $"Enter the results for {orderReport.ReportName} first - the suggestion is written from them.");
+
+        var patient = await db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
+        var analyteIds = entries.Where(e => e.AnalyteId is not null).Select(e => e.AnalyteId!.Value).Distinct().ToList();
+        var ranges = await db.LabAnalyteReferenceRanges.AsNoTracking()
+            .Where(r => analyteIds.Contains(r.AnalyteId)).ToListAsync();
+        var withPhrases = (await db.LabResultPhrases.AsNoTracking()
+            .Where(p => analyteIds.Contains(p.AnalyteId) && p.Active)
+            .Select(p => p.AnalyteId).Distinct().ToListAsync()).ToHashSet();
+
+        var lines = entries.Select(e => new DraftLine(
+            e.AnalyteName, e.ResultValue ?? "", e.Units, e.ResultType,
+            e.AnalyteId is { } id && patient is not null ? MatchRange(ranges, id, patient.Gender, patient.Age) : null,
+            e.AnalyteId is { } a && withPhrases.Contains(a))).ToList();
+
+        return DraftSummary(lines);
+    }
+
+    /// <summary>
+    /// The draft summary for a test, from its entered lines. Factual only: it
+    /// says which results sit outside this patient's reference range and by
+    /// how much, never what that might mean - a diagnosis is the doctor's, and
+    /// the counter edits the draft before it is saved.
+    ///
+    /// - A numeric result outside its range: "Hemoglobin is low (9.2 g/dL;
+    ///   reference 13 - 17)." Flagged only where certain (<see cref="FlagFor"/>).
+    /// - A worded result that differs from its expected wording: "Dengue NS1
+    ///   Antigen: Positive (reference Negative)."
+    /// - A reading the analyser could not pin down, which may or may not be
+    ///   inside ("&lt; 148" against 10 - 100), is stated as it is, never called
+    ///   normal.
+    /// - The rest: "All parameters are within the reference range.", or "All
+    ///   other parameters ..." after a finding. With a result still blank, or
+    ///   a number that has no range, it claims only the results reported.
+    /// - A worded analyte that has standard phrases (the peripheral smear) is
+    ///   reported as "RBC: NORMOCYTIC NORMOCHROMIC RBCS." - the lab's own
+    ///   sheet layout, with "Morphology" / "on Smear" dropped from the name.
+    /// - A worded result with no range and no phrases (a blood group) is
+    ///   listed as "ABO Blood Group: B." - there is nothing to compare it to.
+    ///
+    /// One finding per line. Blank results are skipped; an empty string comes
+    /// back only when nothing is entered.
+    /// </summary>
+    public static string DraftSummary(IReadOnlyList<DraftLine> lines)
+    {
+        var findings = new List<string>();
+        var smear = new List<string>();
+        var listed = new List<string>();
+        var inside = 0;
+        // Something on the test that the draft cannot speak for.
+        var partial = false;
+
+        foreach (var line in lines)
+        {
+            var value = line.Value.Trim();
+            if (value.Length == 0)
+            {
+                partial = true;
+                continue;
+            }
+
+            if (line.Type != LabResultType.Numeric && line.HasPhrases)
+            {
+                smear.Add($"{ShortLabel(line.AnalyteName)}: {value}");
+                continue;
+            }
+
+            var range = line.Range;
+            if (line.Type == LabResultType.Numeric)
+            {
+                if (range is null || !string.IsNullOrWhiteSpace(range.TextRange)
+                    || (range.LowValue is null && range.HighValue is null)
+                    || ParseNumeric(value) is not { } numeric)
+                {
+                    partial = true;
+                    continue;
+                }
+
+                var units = string.IsNullOrWhiteSpace(line.Units) ? "" : $" {line.Units.Trim()}";
+                var flag = FlagFor(numeric, range.LowValue, range.HighValue);
+                if (flag is LabResultFlag.Low or LabResultFlag.High)
+                    findings.Add($"{line.AnalyteName} is {(flag == LabResultFlag.Low ? "low" : "high")} ({value}{units}; reference {RangeDisplay(range)}).");
+                else if (CertainlyInside(numeric, range.LowValue, range.HighValue))
+                    inside++;
+                else
+                    findings.Add($"{line.AnalyteName}: {value}{units} (reference {RangeDisplay(range)}).");
+                continue;
+            }
+
+            if (range is not null && !string.IsNullOrWhiteSpace(range.TextRange))
+            {
+                if (SameWording(value, range.TextRange)) inside++;
+                else findings.Add($"{line.AnalyteName}: {value} (reference {range.TextRange.Trim()}).");
+                continue;
+            }
+
+            listed.Add($"{line.AnalyteName}: {value}{(value.EndsWith('.') ? "" : ".")}");
+        }
+
+        findings.AddRange(listed);
+        findings.AddRange(smear);
+        if (inside > 0)
+            findings.Add((findings.Count > 0, partial) switch
+            {
+                (false, false) => "All parameters are within the reference range.",
+                (true, false) => "All other parameters are within the reference range.",
+                (false, true) => "The results reported are within the reference range.",
+                (true, true) => "The other results reported are within the reference range.",
+            });
+
+        return string.Join("\n", findings);
+    }
+
+    /// <summary>
+    /// Whether an unflagged result is known to be inside its range. An exact
+    /// reading that was not flagged is; a bounded one only when the open side
+    /// of the range covers it ("&lt; 5" against "&lt; 20").
+    /// </summary>
+    private static bool CertainlyInside(NumericResult result, decimal? low, decimal? high) => result.Bound switch
+    {
+        NumericBound.Exact => true,
+        NumericBound.Below => low is null && high is { } h && result.Value <= h,
+        _ => high is null && low is { } l && result.Value >= l,
+    };
+
+    /// <summary>"RBC Morphology" → "RBC", "Platelets on Smear" → "Platelets".</summary>
+    private static string ShortLabel(string analyteName)
+    {
+        var name = analyteName.Trim();
+        foreach (var suffix in new[] { " Morphology", " on Smear" })
+            if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                return name[..^suffix.Length];
+        return name;
+    }
+
+    /// <summary>"Negative" and "negative." read the same.</summary>
+    private static bool SameWording(string a, string b) =>
+        string.Equals(a.Trim().TrimEnd('.'), b.Trim().TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
 
     // ── Cancelling a test ──────────────────────────────────────────────────
 

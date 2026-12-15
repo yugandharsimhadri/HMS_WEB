@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LabOrder } from '../api/types';
 import { orderSummary, testLabel, type TestProgress } from './resultProgress';
 import { PhrasePicker } from './PhrasePicker';
+import { SummaryPicker } from './SummaryPicker';
 
 interface Props {
   order: LabOrder;
@@ -11,6 +12,12 @@ interface Props {
   onChange: (rowKey: string, value: string) => void;
   onSave: () => void;
   onCancelTest: (orderReportId: string, reportName: string) => void;
+  /** The summary box was typed in. */
+  onSummaryChange: (orderReportId: string, text: string) => void;
+  /** A ready summary was picked: added to the box, never over what is typed. */
+  onSummaryAdd: (orderReportId: string, text: string) => void;
+  /** Draft a summary from the results on screen. */
+  onSuggestSummary: () => void;
   /**
    * The order's report has already gone to the patient. Results can still be
    * corrected - the counter usually spots a mistyped value after the print,
@@ -30,8 +37,10 @@ interface Props {
  * saves that test on its own.
  */
 export function ResultEntry({
-  order, tests, activeId, onPick, onChange, onSave, onCancelTest, released,
+  order, tests, activeId, onPick, onChange, onSave, onCancelTest,
+  onSummaryChange, onSummaryAdd, onSuggestSummary, released,
 }: Props) {
+  const [pickingSummary, setPickingSummary] = useState(false);
   const [phrasesFor, setPhrasesFor] = useState<{ key: string; analyteId: string; name: string } | null>(null);
 
   const active = tests.find((t) => t.orderReportId === activeId) ?? tests[0] ?? null;
@@ -150,6 +159,45 @@ export function ResultEntry({
             orderId={order.id}
             onPick={(text) => onChange(phrasesFor.key, text)}
             onClose={() => setPhrasesFor(null)}
+          />
+        )}
+
+        {!active.cancelled && (
+          <div className="test-summary">
+            <div className="sub-head">
+              <label className="field-label" htmlFor={`summary-${active.orderReportId}`}>Summary</label>
+              <div className="inline-form">
+                {line?.reportId && (
+                  <button type="button" className="ghost" onClick={() => setPickingSummary(true)}
+                    title={`Pick one of the ready summaries for ${active.reportName}`}>
+                    Ready summaries
+                  </button>
+                )}
+                <button type="button" className="ghost" disabled={active.entered === 0} onClick={onSuggestSummary}
+                  title={active.entered === 0 ? 'Enter the results first' : 'Write a summary from the results above, to edit'}>
+                  Suggest
+                </button>
+              </div>
+            </div>
+            <textarea
+              id={`summary-${active.orderReportId}`}
+              rows={Math.max(2, active.summary.split('\n').length)}
+              value={active.summary}
+              onChange={(e) => onSummaryChange(active.orderReportId, e.target.value)}
+              placeholder={`How ${active.reportName} reads overall`}
+            />
+            <p className="hint">
+              Printed as “Summary” at the end of this test. Optional, and saved with its results.
+            </p>
+          </div>
+        )}
+
+        {pickingSummary && line?.reportId && (
+          <SummaryPicker
+            reportId={line.reportId}
+            reportName={active.reportName}
+            onPick={(text) => onSummaryAdd(active.orderReportId, text)}
+            onClose={() => setPickingSummary(false)}
           />
         )}
 

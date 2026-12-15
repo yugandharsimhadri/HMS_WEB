@@ -327,15 +327,19 @@ public static class LabReportFormatC
                     table.Cell().PaddingTop(5).AlignCenter()
                          .Text(r.Reference).FontSize(size((float)theme.TableRowSize));
                 }
-            });
 
-            if (!string.IsNullOrWhiteSpace(block.Notes))
-                col.Item().PaddingTop(5).PaddingLeft(10).Text(t =>
+                if (!string.IsNullOrWhiteSpace(block.Notes))
                 {
-                    t.DefaultTextStyle(s => s.FontSize(size((float)theme.TableRowSize - 0.5f)).Italic());
-                    t.Span("Note : ");
-                    t.Span(block.Notes!.Trim());
-                });
+                    var notes = block.Notes.Trim();
+                    table.Cell().ColumnSpan(4).EnsureSpace(LabReportDocument.SummarySpace(notes))
+                         .PaddingTop(5).PaddingLeft(10).Text(t =>
+                         {
+                             t.DefaultTextStyle(s => s.FontSize(size((float)theme.TableRowSize - 0.5f)).Italic());
+                             t.Span(LabReportDocument.SummaryLabel("Summary :", notes)).Bold();
+                             t.Span(notes);
+                         });
+                }
+            });
         });
 
     /// <summary>

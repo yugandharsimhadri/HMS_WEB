@@ -73,6 +73,112 @@ public static class PathologyLabSeeder
         new("Platelets on Smear", "REDUCED.")
     ];
 
+    /// <summary>A ready summary for a whole test, by the report's name.</summary>
+    public sealed record Summary(string Report, string Text);
+
+    /// <summary>
+    /// Starter summaries for the everyday tests: what a lab commonly writes at
+    /// the end of each, as findings, not diagnoses - "Raised TSH with low T4.",
+    /// never "Hypothyroidism.". A starting point for the clinic to edit in
+    /// Masters; the laboratory reviews the wording before relying on it.
+    ///
+    /// The peripheral smear has none here: its summary is built from the
+    /// phrases picked on its three lines (PathologyLabService.DraftSummary).
+    /// </summary>
+    public static readonly Summary[] Summaries =
+    [
+        .. For("Complete Blood Picture (CBC)",
+            "Blood picture within normal limits.",
+            "Microcytic hypochromic blood picture.",
+            "Macrocytic blood picture.",
+            "Leucocytosis with neutrophilia.",
+            "Leucopenia.",
+            "Eosinophilia.",
+            "Thrombocytopenia."),
+        .. For("CBC with ESR",
+            "Blood picture within normal limits, with normal ESR.",
+            "Microcytic hypochromic blood picture.",
+            "Leucocytosis with neutrophilia and raised ESR.",
+            "Raised ESR."),
+
+        .. For("Liver Function Test (LFT)",
+            "Liver function parameters are within normal limits.",
+            "Raised transaminases (SGOT and SGPT).",
+            "Raised bilirubin, predominantly direct (conjugated).",
+            "Raised bilirubin, predominantly indirect (unconjugated).",
+            "Raised alkaline phosphatase.",
+            "Low serum albumin."),
+        .. For("Kidney Function Test (KFT)",
+            "Kidney function parameters are within normal limits.",
+            "Raised blood urea and serum creatinine.",
+            "Raised serum uric acid.",
+            "Serum electrolytes are outside the reference range."),
+        .. For("Lipid Profile",
+            "Lipid profile is within the desirable range.",
+            "Raised total cholesterol and LDL cholesterol.",
+            "Raised triglycerides.",
+            "Low HDL cholesterol."),
+
+        .. For("Thyroid Profile (T3 T4 TSH)",
+            "Thyroid function parameters are within normal limits.",
+            "Raised TSH with low T4.",
+            "Raised TSH with normal T3 and T4.",
+            "Low TSH with raised T3 and T4."),
+        .. For("Free Thyroid Profile (FT3 FT4 TSH)",
+            "Thyroid function parameters are within normal limits.",
+            "Raised TSH with low free T4.",
+            "Raised TSH with normal free T3 and free T4.",
+            "Low TSH with raised free T3 and free T4."),
+        .. For("TSH", "TSH is within normal limits.", "Raised TSH.", "Low TSH."),
+
+        .. For("Urine Routine",
+            "Urine routine examination is within normal limits.",
+            "Increased pus cells seen.",
+            "Increased pus cells with bacteria seen.",
+            "Sugar present in urine.",
+            "Albumin present in urine.",
+            "Red blood cells seen in urine."),
+
+        .. For("Widal Test",
+            "Widal test negative.",
+            "Widal test positive. Significant titres as shown above.",
+            "Widal test borderline. A repeat after 7 to 10 days shows any rise in titre."),
+        .. For("Dengue NS1 Antigen", "Dengue NS1 antigen negative.", "Dengue NS1 antigen positive."),
+        .. For("Dengue IgG & IgM",
+            "Dengue IgM and IgG negative.",
+            "Dengue IgM positive, IgG negative.",
+            "Dengue IgM negative, IgG positive.",
+            "Dengue IgM and IgG positive."),
+        .. For("Malaria Antigen (Rapid)",
+            "Malaria antigen negative for P. falciparum and P. vivax.",
+            "Malaria antigen positive for P. falciparum.",
+            "Malaria antigen positive for P. vivax.",
+            "Malaria antigen positive for P. falciparum and P. vivax."),
+        .. For("Malaria Parasite (Smear)",
+            "Malaria parasite not seen in the smear examined.",
+            "Ring forms of P. falciparum seen.",
+            "Trophozoites of P. vivax seen."),
+
+        .. For("HbA1c (Glycated Hemoglobin)",
+            "HbA1c below 5.7%: within the normal range.",
+            "HbA1c 5.7% to 6.4%: above the normal range.",
+            "HbA1c 6.5% or above: raised."),
+        .. For("Blood Sugar (Fasting & PP)",
+            "Fasting and post prandial blood glucose are within normal limits.",
+            "Raised fasting blood glucose.",
+            "Raised post prandial blood glucose.",
+            "Raised fasting and post prandial blood glucose."),
+        .. For("Fasting Blood Sugar (FBS)",
+            "Fasting blood glucose is within normal limits.", "Raised fasting blood glucose.", "Low fasting blood glucose."),
+        .. For("Post Prandial Blood Sugar (PPBS)",
+            "Post prandial blood glucose is within normal limits.", "Raised post prandial blood glucose."),
+        .. For("Random Blood Sugar",
+            "Random blood glucose is within normal limits.", "Raised random blood glucose.", "Low random blood glucose.")
+    ];
+
+    private static IEnumerable<Summary> For(string report, params string[] texts) =>
+        texts.Select(t => new Summary(report, t));
+
     // ── Range helpers ──────────────────────────────────────────────────────
 
     private static Range All(decimal low, decimal high) => new("All", null, null, null, low, high);
@@ -545,6 +651,21 @@ public static class PathologyLabSeeder
         sql.AppendLine($"JOIN {targets} t ON t.\"Id\" = r.\"TenantId\"");
         sql.AppendLine("""CROSS JOIN LATERAL (SELECT a."Id" FROM "LabAnalytes" a WHERE a."TenantId" = r."TenantId" AND a."Name" = v.analyte AND NOT a."IsDeleted" ORDER BY a."CreatedAt" LIMIT 1) a""");
         sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabReportAnalytes" x WHERE x."ReportId" = r."Id" AND x."AnalyteId" = a."Id" AND NOT x."IsDeleted");""");
+        sql.AppendLine();
+
+        // Matched on the text, so a clinic keeps its own wording and gains only
+        // what it does not have. A deleted row counts: a starter summary the
+        // clinic took out does not come back.
+        sql.AppendLine("-- Ready summaries each test does not have yet, under that text (a deleted one counts).");
+        sql.AppendLine("""INSERT INTO "LabReportSummaries" ("Id", "TenantId", "ReportId", "Text", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")""");
+        sql.AppendLine("""SELECT gen_random_uuid(), r."TenantId", r."Id", v.text, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false""");
+        sql.AppendLine("FROM (VALUES");
+        sql.AppendLine(string.Join(",\n", Summaries.GroupBy(s => s.Report).SelectMany(g => g.Select((s, i) =>
+            $"    ({S(s.Report)}, {S(s.Text)}, {i})"))));
+        sql.AppendLine(") AS v(report, text, seq)");
+        sql.AppendLine("""JOIN "LabReports" r ON r."Name" = v.report AND NOT r."IsDeleted" """.TrimEnd());
+        sql.AppendLine($"JOIN {targets} t ON t.\"Id\" = r.\"TenantId\"");
+        sql.AppendLine("""WHERE NOT EXISTS (SELECT 1 FROM "LabReportSummaries" s WHERE s."ReportId" = r."Id" AND s."Text" = v.text);""");
 
         return sql.ToString().Replace("\r\n", "\n");
     }
@@ -568,7 +689,8 @@ public static class PathologyLabSeeder
             --   - analytes and reports the clinic has no row for by that name (a deleted one
             --     counts, so nothing a clinic removed comes back);
             --   - reference ranges, only to an analyte that has none yet;
-            --   - on each report, the catalogue analytes it does not list yet, after its own.
+            --   - on each report, the catalogue analytes it does not list yet, after its own;
+            --   - standard phrases and ready summaries the clinic does not have under that text.
             -- Nothing the clinic already has is changed, moved, repriced or removed, and the
             -- script can be run more than once.
             --

@@ -94,10 +94,10 @@ public sealed record LabReportSection(string Title, string? Category, IReadOnlyL
 /// <summary>
 /// The laboratory report: clinical only, laid out like a reference lab's.
 /// Every page carries the letterhead, three boxed panels (referred by,
-/// patient, sample) and a page count; the first page opens with a summary of
-/// every abnormal result; each report then prints as a band with Test,
+/// patient, sample) and a page count; each report prints as a band with Test,
 /// Result, Abnormal, Reference and Units columns, abnormal values in red with
-/// H or L. The bill is a separate document, <see cref="LabReceiptDocument"/>.
+/// H or L, and its own summary under it; after the last one comes a summary of
+/// every abnormal result. The bill is a separate document, <see cref="LabReceiptDocument"/>.
 /// No previous results are printed.
 /// </summary>
 public static class LabReportDocument
@@ -138,6 +138,28 @@ public static class LabReportDocument
                     r.ReportId is { } cid && data.Categories.TryGetValue(cid, out var cat) ? cat : null)))
             .Where(s => s.Lines.Count > 0)
             .ToList();
+
+    /// <summary>
+    /// The label in front of a test's summary, shared by the three formats. A
+    /// one-line summary sits beside its label; one of several lines (a smear's
+    /// RBC / WBC / Platelets) starts under it, so its lines stay aligned.
+    /// </summary>
+    internal static string SummaryLabel(string label, string summary) =>
+        summary.Contains('\n') ? label + "\n" : label + " ";
+
+    /// <summary>
+    /// The room to ask for before starting a summary, so it moves to the next
+    /// page whole instead of leaving its label at the foot of this one. Each
+    /// format prints the summary as the last row of the test's own table: the
+    /// table's header repeats on a new page, so a summary that moves still has
+    /// its test named above it. Capped, so that a very long one splits rather
+    /// than failing to fit anywhere.
+    /// </summary>
+    internal static float SummarySpace(string summary)
+    {
+        var lines = summary.Split('\n').Sum(line => 1 + line.Length / 90) + (summary.Contains('\n') ? 1 : 0);
+        return Math.Min(16 + 13 * lines, 240);
+    }
 
     /// <summary>
     /// A panel's lines with sub-headings inserted where they earn their place.
@@ -346,36 +368,6 @@ public static class LabReportDocument
                         t.Span(order.Remarks!.Trim());
                     });
 
-                col.Item().Border(0.75f).BorderColor(Band).Column(box =>
-                {
-                    box.Item().Background(Band).PaddingVertical(3).PaddingHorizontal(6).Text(t =>
-                    {
-                        t.Span("ABNORMAL RESULTS SUMMARY").FontColor(Colors.White).Bold().FontSize(Size(9));
-                        if (abnormal.Count > 0)
-                            t.Span($"   {abnormal.Count} result{(abnormal.Count == 1 ? "" : "s")} outside the reference range - please review the full report")
-                                .FontColor(Colors.White).FontSize(Size(7));
-                    });
-
-                    if (abnormal.Count == 0)
-                    {
-                        box.Item().Padding(6).Text("All results are within the reference ranges.").Italic();
-                        return;
-                    }
-
-                    box.Item().Padding(6).Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            for (var i = 0; i < 3; i++) { c.RelativeColumn(2.2f); c.RelativeColumn(0.9f); }
-                        });
-                        foreach (var line in abnormal)
-                        {
-                            table.Cell().PaddingVertical(1.5f).PaddingRight(6).Text(line.Test).Bold();
-                            table.Cell().PaddingVertical(1.5f).Text($"{line.Value} {line.Mark}").Bold().FontColor(AbnormalRed);
-                        }
-                    });
-                });
-
                 foreach (var section in sections)
                 {
                     col.Item().PaddingTop(10).Table(table =>
@@ -426,15 +418,48 @@ public static class LabReportDocument
                             Cell().Text(line.Reference);
                             Cell().Text(line.Units == "-" ? "" : line.Units).FontColor(Muted);
                         }
+
+                        if (section.Notes is { } notes)
+                            table.Cell().ColumnSpan(5).EnsureSpace(SummarySpace(notes)).Background(Panel).Padding(5).Text(t =>
+                            {
+                                t.Span(SummaryLabel("Summary:", notes)).Bold();
+                                t.Span(notes);
+                            });
+                    });
+                }
+
+                // Below the readings, not above them (a clinic's request): the report
+                // opens with the results, and this gathers the ones to look at.
+                // EnsureSpace keeps its heading from being left alone at a page's foot.
+                col.Item().PaddingTop(10).EnsureSpace(60).Border(0.75f).BorderColor(Band).Column(box =>
+                {
+                    box.Item().Background(Band).PaddingVertical(3).PaddingHorizontal(6).Text(t =>
+                    {
+                        t.Span("ABNORMAL RESULTS SUMMARY").FontColor(Colors.White).Bold().FontSize(Size(9));
+                        if (abnormal.Count > 0)
+                            t.Span($"   {abnormal.Count} result{(abnormal.Count == 1 ? "" : "s")} outside the reference range - please review the full report")
+                                .FontColor(Colors.White).FontSize(Size(7));
                     });
 
-                    if (section.Notes is { } notes)
-                        col.Item().Background(Panel).Padding(5).Text(t =>
+                    if (abnormal.Count == 0)
+                    {
+                        box.Item().Padding(6).Text("All results are within the reference ranges.").Italic();
+                        return;
+                    }
+
+                    box.Item().Padding(6).Table(table =>
+                    {
+                        table.ColumnsDefinition(c =>
                         {
-                            t.Span("Interpretation: ").Bold();
-                            t.Span(notes);
+                            for (var i = 0; i < 3; i++) { c.RelativeColumn(2.2f); c.RelativeColumn(0.9f); }
                         });
-                }
+                        foreach (var line in abnormal)
+                        {
+                            table.Cell().PaddingVertical(1.5f).PaddingRight(6).Text(line.Test).Bold();
+                            table.Cell().PaddingVertical(1.5f).Text($"{line.Value} {line.Mark}").Bold().FontColor(AbnormalRed);
+                        }
+                    });
+                });
 
                 if (notReported.Count > 0)
                     col.Item().PaddingTop(10).ShowEntire().Table(table =>

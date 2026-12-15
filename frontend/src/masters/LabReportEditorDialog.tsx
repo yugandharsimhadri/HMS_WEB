@@ -3,6 +3,8 @@ import { api, ApiError } from '../api/client';
 import type { LabAnalyte, LabReport } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { ConfirmDialog } from '../shell/ConfirmDialog';
+import { LabReportSummaries } from './LabReportSummaries';
 import { LAB_DEPARTMENTS, DEPARTMENT_FOR_CATEGORY } from './labDepartments';
 
 interface Props {
@@ -36,6 +38,7 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
   const [nameMissing, setNameMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     void api.get<LabAnalyte[]>('/api/lab/analytes?activeOnly=true').then(setAllAnalytes).catch(() => {
@@ -121,28 +124,22 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
 
   const remove = async () => {
     if (!existing) return;
-    if (!window.confirm(`Delete ${existing.name}?`)) return;
-
-    setError(null);
-    setBusy(true);
-    try {
-      await api.post(`/api/lab/reports/${existing.id}/remove`);
-      onSaved(`${existing.name} deleted.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not delete the report.');
-      setBusy(false);
-    }
+    // A refusal stays on the confirm dialog, which shows the message.
+    await api.post(`/api/lab/reports/${existing.id}/remove`);
+    onSaved(`${existing.name} deleted.`);
   };
 
   const cardRef = useModalBehaviour(onClose);
 
   return (
+    <>
     <div className="overlay" role="dialog" aria-modal="true" aria-label="Lab report">
       <div className="overlay-card wide" ref={cardRef}>
         <div className="overlay-head">
           <h2>{existing ? existing.name : 'New report'}</h2>
         </div>
 
+        <div className="overlay-scroll">
         <form className="overlay-body settings-form" onSubmit={save}>
           {error && <p className="auth-error">{error}</p>}
 
@@ -256,14 +253,36 @@ export function LabReportEditorDialog({ existing, onClose, onSaved }: Props) {
           <div className="overlay-actions">
             <button type="submit" disabled={busy}>Save</button>
             {existing && (
-              <button type="button" className="ghost" disabled={busy} onClick={() => void remove()}>
+              <button type="button" className="ghost" disabled={busy} onClick={() => setConfirmDelete(true)}>
                 Delete
               </button>
             )}
             <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
           </div>
         </form>
+
+        {/* Outside the form: each summary saves on its own. */}
+        {existing
+          ? <LabReportSummaries reportId={existing.id} />
+          : (
+            <div className="overlay-body settings-form">
+              <h3 className="sub-heading">Ready summaries</h3>
+              <p className="hint">Save this report first, then open it again to add them.</p>
+            </div>
+          )}
+        </div>
       </div>
     </div>
+
+    {confirmDelete && existing && (
+      <ConfirmDialog
+        title="Delete report"
+        question={`Delete ${existing.name}?`}
+        confirmLabel="Delete it"
+        onConfirm={remove}
+        onClose={() => setConfirmDelete(false)}
+      />
+    )}
+    </>
   );
 }

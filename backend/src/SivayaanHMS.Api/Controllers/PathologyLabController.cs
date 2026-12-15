@@ -38,11 +38,23 @@ public record LabResultRequest(
     string ResultValue, LabResultType ResultType);
 
 /// <summary>One ordered test's results, saved together. The lab counter works
-/// a test at a time, so that is the unit that is sent and saved.</summary>
-public record SaveLabResultsRequest(List<LabResultRequest> Results, string? Reason = null);
+/// a test at a time, so that is the unit that is sent and saved.
+/// <paramref name="Summary"/> is the test's summary: null leaves the stored one
+/// alone, blank clears it.</summary>
+public record SaveLabResultsRequest(List<LabResultRequest> Results, string? Reason = null, string? Summary = null);
 
 /// <summary>What the per-test save did, so the screen can say it.</summary>
-public record SaveLabResultsResponse(int Saved, int Cleared);
+public record SaveLabResultsResponse(int Saved, int Cleared, bool SummaryChanged = false);
+
+/// <summary>A ready summary for a test, as the masters screen edits it.</summary>
+public record SaveLabReportSummaryRequest(Guid? Id, string Text, int SequenceOrder, bool Active);
+
+/// <summary>A ready summary for a test, as a screen reads it.</summary>
+public record LabReportSummaryDto(Guid Id, Guid ReportId, string Text, int SequenceOrder, bool Active);
+
+/// <summary>A drafted summary for the counter to edit; empty when the results
+/// give it nothing to say.</summary>
+public record LabSummaryDraft(string Text);
 
 /// <summary>
 /// One measurable quantity — haemoglobin, TSH. <paramref name="DecimalPlaces"/>
@@ -329,6 +341,73 @@ public class PathologyLabController(
         return NoContent();
     }
 
+    /// <summary>
+    /// One test's ready summaries. <paramref name="activeOnly"/> for the
+    /// result screen's picker; the masters screen lists them all.
+    /// </summary>
+    [HttpGet("reports/{id:guid}/summaries")]
+    public async Task<ActionResult<List<LabReportSummaryDto>>> Summaries(Guid id, [FromQuery] bool activeOnly = false)
+    {
+        var summaries = await lab.GetSummariesAsync(id, activeOnly);
+        return Ok(summaries.Select(s => new LabReportSummaryDto(s.Id, s.ReportId, s.Text, s.SequenceOrder, s.Active)).ToList());
+    }
+
+    /// <summary>Adds or edits a ready summary. It always belongs to the test
+    /// in the route, never to one named in the body.</summary>
+    [HttpPost("reports/{id:guid}/summaries")]
+    public async Task<ActionResult<LabReportSummaryDto>> SaveSummary(Guid id, SaveLabReportSummaryRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Text))
+            return BadRequest("A summary needs some text.");
+
+        try
+        {
+            var saved = await lab.SaveSummaryAsync(new LabReportSummary
+            {
+                Id = request.Id ?? Guid.Empty,
+                ReportId = id,
+                Text = request.Text,
+                SequenceOrder = request.SequenceOrder,
+                Active = request.Active,
+            });
+            return Ok(new LabReportSummaryDto(saved.Id, saved.ReportId, saved.Text, saved.SequenceOrder, saved.Active));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("summaries/{summaryId:guid}/remove")]
+    public async Task<IActionResult> DeleteSummary(Guid summaryId)
+    {
+        await lab.DeleteSummaryAsync(summaryId);
+        return NoContent();
+    }
+
+    /// <summary>
+    /// A draft summary for one test, written from the values on screen -
+    /// saved or not - against this patient's reference ranges. Nothing is
+    /// stored; the counter edits the draft and saves it with the results.
+    /// </summary>
+    [HttpPost("orders/{id:guid}/reports/{orderReportId:guid}/summary-draft")]
+    public async Task<ActionResult<LabSummaryDraft>> DraftSummary(Guid id, Guid orderReportId, SaveLabResultsRequest request)
+    {
+        var entries = request.Results
+            .Select(r => new PathologyLabService.LabResultEntry(
+                r.AnalyteId, r.AnalyteName, r.Units, (r.ResultValue ?? "").Trim(), r.ResultType))
+            .ToList();
+
+        try
+        {
+            return Ok(new LabSummaryDraft(await lab.DraftSummaryAsync(orderReportId, entries)));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
     [HttpPost("reports")]
     public async Task<ActionResult<LabReport>> SaveReport(SaveLabReportRequest request)
     {
@@ -581,9 +660,11 @@ public class PathologyLabController(
             .ToList();
 
         int saved, cleared;
+        bool summaryChanged;
         try
         {
-            (saved, cleared) = await lab.SaveReportResultsAsync(orderReportId, entries, User.Identity?.Name, request.Reason);
+            (saved, cleared, summaryChanged) = await lab.SaveTestAsync(
+                orderReportId, entries, request.Summary, User.Identity?.Name, request.Reason);
         }
         catch (InvalidOperationException ex)
         {
@@ -601,7 +682,7 @@ public class PathologyLabController(
                 await lab.UpdateOrderStatusAsync(id, LabOrderStatus.ResultEntered);
         }
 
-        return Ok(new SaveLabResultsResponse(saved, cleared));
+        return Ok(new SaveLabResultsResponse(saved, cleared, summaryChanged));
     }
 
     /// <summary>

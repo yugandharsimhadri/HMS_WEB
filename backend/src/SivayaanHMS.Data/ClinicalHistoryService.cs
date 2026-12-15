@@ -8,7 +8,7 @@ public sealed record HistoryRxLine(
 
 public sealed record HistoryLabResult(string Analyte, string Value, string Units, string Range, LabResultFlag Flag);
 
-public sealed record HistoryLabReport(string OrderNo, DateTime OrderDate, string ReportName, IReadOnlyList<HistoryLabResult> Results);
+public sealed record HistoryLabReport(string OrderNo, DateTime OrderDate, string ReportName, IReadOnlyList<HistoryLabResult> Results, string? Summary = null);
 
 public sealed record HistoryVisit(
     Guid Id, string VisitNo, DateTime ScheduledOn, string DoctorName, VisitStatus Status,
@@ -76,6 +76,7 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
                 Reports = o.Reports.Where(r => !r.IsDeleted).Select(r => new
                 {
                     r.ReportName,
+                    Summary = r.Notes,
                     Results = r.Results.Where(x => !x.IsDeleted && x.ResultValue != "")
                         .Select(x => new HistoryLabResult(x.AnalyteName, x.ResultValue, x.Units, x.ReferenceRangeDisplay, x.Flag))
                         .ToList(),
@@ -84,7 +85,7 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
             .ToListAsync();
 
         var reports = orders.SelectMany(o => o.Reports.Where(r => r.Results.Count > 0)
-                .Select(r => (o.VisitId, Report: new HistoryLabReport(o.OrderNo, o.OrderDate, r.ReportName, r.Results))))
+                .Select(r => (o.VisitId, Report: new HistoryLabReport(o.OrderNo, o.OrderDate, r.ReportName, r.Results, r.Summary))))
             .ToList();
         var visitIds = visits.Select(v => v.Id).ToHashSet();
 

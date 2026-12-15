@@ -9,7 +9,8 @@
 --   - analytes and reports the clinic has no row for by that name (a deleted one
 --     counts, so nothing a clinic removed comes back);
 --   - reference ranges, only to an analyte that has none yet;
---   - on each report, the catalogue analytes it does not list yet, after its own.
+--   - on each report, the catalogue analytes it does not list yet, after its own;
+--   - standard phrases and ready summaries the clinic does not have under that text.
 -- Nothing the clinic already has is changed, moved, repriced or removed, and the
 -- script can be run more than once.
 --
@@ -750,6 +751,88 @@ JOIN "LabReports" r ON r."Name" = v.report AND NOT r."IsDeleted"
 JOIN lab_catalogue_clinics t ON t."Id" = r."TenantId"
 CROSS JOIN LATERAL (SELECT a."Id" FROM "LabAnalytes" a WHERE a."TenantId" = r."TenantId" AND a."Name" = v.analyte AND NOT a."IsDeleted" ORDER BY a."CreatedAt" LIMIT 1) a
 WHERE NOT EXISTS (SELECT 1 FROM "LabReportAnalytes" x WHERE x."ReportId" = r."Id" AND x."AnalyteId" = a."Id" AND NOT x."IsDeleted");
+
+-- Ready summaries each test does not have yet, under that text (a deleted one counts).
+INSERT INTO "LabReportSummaries" ("Id", "TenantId", "ReportId", "Text", "SequenceOrder", "Active", "RowVersion", "CreatedAt", "IsDeleted")
+SELECT gen_random_uuid(), r."TenantId", r."Id", v.text, v.seq, true, uuid_send(gen_random_uuid()), LOCALTIMESTAMP, false
+FROM (VALUES
+    ('Complete Blood Picture (CBC)'::text, 'Blood picture within normal limits.'::text, 0),
+    ('Complete Blood Picture (CBC)'::text, 'Microcytic hypochromic blood picture.'::text, 1),
+    ('Complete Blood Picture (CBC)'::text, 'Macrocytic blood picture.'::text, 2),
+    ('Complete Blood Picture (CBC)'::text, 'Leucocytosis with neutrophilia.'::text, 3),
+    ('Complete Blood Picture (CBC)'::text, 'Leucopenia.'::text, 4),
+    ('Complete Blood Picture (CBC)'::text, 'Eosinophilia.'::text, 5),
+    ('Complete Blood Picture (CBC)'::text, 'Thrombocytopenia.'::text, 6),
+    ('CBC with ESR'::text, 'Blood picture within normal limits, with normal ESR.'::text, 0),
+    ('CBC with ESR'::text, 'Microcytic hypochromic blood picture.'::text, 1),
+    ('CBC with ESR'::text, 'Leucocytosis with neutrophilia and raised ESR.'::text, 2),
+    ('CBC with ESR'::text, 'Raised ESR.'::text, 3),
+    ('Liver Function Test (LFT)'::text, 'Liver function parameters are within normal limits.'::text, 0),
+    ('Liver Function Test (LFT)'::text, 'Raised transaminases (SGOT and SGPT).'::text, 1),
+    ('Liver Function Test (LFT)'::text, 'Raised bilirubin, predominantly direct (conjugated).'::text, 2),
+    ('Liver Function Test (LFT)'::text, 'Raised bilirubin, predominantly indirect (unconjugated).'::text, 3),
+    ('Liver Function Test (LFT)'::text, 'Raised alkaline phosphatase.'::text, 4),
+    ('Liver Function Test (LFT)'::text, 'Low serum albumin.'::text, 5),
+    ('Kidney Function Test (KFT)'::text, 'Kidney function parameters are within normal limits.'::text, 0),
+    ('Kidney Function Test (KFT)'::text, 'Raised blood urea and serum creatinine.'::text, 1),
+    ('Kidney Function Test (KFT)'::text, 'Raised serum uric acid.'::text, 2),
+    ('Kidney Function Test (KFT)'::text, 'Serum electrolytes are outside the reference range.'::text, 3),
+    ('Lipid Profile'::text, 'Lipid profile is within the desirable range.'::text, 0),
+    ('Lipid Profile'::text, 'Raised total cholesterol and LDL cholesterol.'::text, 1),
+    ('Lipid Profile'::text, 'Raised triglycerides.'::text, 2),
+    ('Lipid Profile'::text, 'Low HDL cholesterol.'::text, 3),
+    ('Thyroid Profile (T3 T4 TSH)'::text, 'Thyroid function parameters are within normal limits.'::text, 0),
+    ('Thyroid Profile (T3 T4 TSH)'::text, 'Raised TSH with low T4.'::text, 1),
+    ('Thyroid Profile (T3 T4 TSH)'::text, 'Raised TSH with normal T3 and T4.'::text, 2),
+    ('Thyroid Profile (T3 T4 TSH)'::text, 'Low TSH with raised T3 and T4.'::text, 3),
+    ('Free Thyroid Profile (FT3 FT4 TSH)'::text, 'Thyroid function parameters are within normal limits.'::text, 0),
+    ('Free Thyroid Profile (FT3 FT4 TSH)'::text, 'Raised TSH with low free T4.'::text, 1),
+    ('Free Thyroid Profile (FT3 FT4 TSH)'::text, 'Raised TSH with normal free T3 and free T4.'::text, 2),
+    ('Free Thyroid Profile (FT3 FT4 TSH)'::text, 'Low TSH with raised free T3 and free T4.'::text, 3),
+    ('TSH'::text, 'TSH is within normal limits.'::text, 0),
+    ('TSH'::text, 'Raised TSH.'::text, 1),
+    ('TSH'::text, 'Low TSH.'::text, 2),
+    ('Urine Routine'::text, 'Urine routine examination is within normal limits.'::text, 0),
+    ('Urine Routine'::text, 'Increased pus cells seen.'::text, 1),
+    ('Urine Routine'::text, 'Increased pus cells with bacteria seen.'::text, 2),
+    ('Urine Routine'::text, 'Sugar present in urine.'::text, 3),
+    ('Urine Routine'::text, 'Albumin present in urine.'::text, 4),
+    ('Urine Routine'::text, 'Red blood cells seen in urine.'::text, 5),
+    ('Widal Test'::text, 'Widal test negative.'::text, 0),
+    ('Widal Test'::text, 'Widal test positive. Significant titres as shown above.'::text, 1),
+    ('Widal Test'::text, 'Widal test borderline. A repeat after 7 to 10 days shows any rise in titre.'::text, 2),
+    ('Dengue NS1 Antigen'::text, 'Dengue NS1 antigen negative.'::text, 0),
+    ('Dengue NS1 Antigen'::text, 'Dengue NS1 antigen positive.'::text, 1),
+    ('Dengue IgG & IgM'::text, 'Dengue IgM and IgG negative.'::text, 0),
+    ('Dengue IgG & IgM'::text, 'Dengue IgM positive, IgG negative.'::text, 1),
+    ('Dengue IgG & IgM'::text, 'Dengue IgM negative, IgG positive.'::text, 2),
+    ('Dengue IgG & IgM'::text, 'Dengue IgM and IgG positive.'::text, 3),
+    ('Malaria Antigen (Rapid)'::text, 'Malaria antigen negative for P. falciparum and P. vivax.'::text, 0),
+    ('Malaria Antigen (Rapid)'::text, 'Malaria antigen positive for P. falciparum.'::text, 1),
+    ('Malaria Antigen (Rapid)'::text, 'Malaria antigen positive for P. vivax.'::text, 2),
+    ('Malaria Antigen (Rapid)'::text, 'Malaria antigen positive for P. falciparum and P. vivax.'::text, 3),
+    ('Malaria Parasite (Smear)'::text, 'Malaria parasite not seen in the smear examined.'::text, 0),
+    ('Malaria Parasite (Smear)'::text, 'Ring forms of P. falciparum seen.'::text, 1),
+    ('Malaria Parasite (Smear)'::text, 'Trophozoites of P. vivax seen.'::text, 2),
+    ('HbA1c (Glycated Hemoglobin)'::text, 'HbA1c below 5.7%: within the normal range.'::text, 0),
+    ('HbA1c (Glycated Hemoglobin)'::text, 'HbA1c 5.7% to 6.4%: above the normal range.'::text, 1),
+    ('HbA1c (Glycated Hemoglobin)'::text, 'HbA1c 6.5% or above: raised.'::text, 2),
+    ('Blood Sugar (Fasting & PP)'::text, 'Fasting and post prandial blood glucose are within normal limits.'::text, 0),
+    ('Blood Sugar (Fasting & PP)'::text, 'Raised fasting blood glucose.'::text, 1),
+    ('Blood Sugar (Fasting & PP)'::text, 'Raised post prandial blood glucose.'::text, 2),
+    ('Blood Sugar (Fasting & PP)'::text, 'Raised fasting and post prandial blood glucose.'::text, 3),
+    ('Fasting Blood Sugar (FBS)'::text, 'Fasting blood glucose is within normal limits.'::text, 0),
+    ('Fasting Blood Sugar (FBS)'::text, 'Raised fasting blood glucose.'::text, 1),
+    ('Fasting Blood Sugar (FBS)'::text, 'Low fasting blood glucose.'::text, 2),
+    ('Post Prandial Blood Sugar (PPBS)'::text, 'Post prandial blood glucose is within normal limits.'::text, 0),
+    ('Post Prandial Blood Sugar (PPBS)'::text, 'Raised post prandial blood glucose.'::text, 1),
+    ('Random Blood Sugar'::text, 'Random blood glucose is within normal limits.'::text, 0),
+    ('Random Blood Sugar'::text, 'Raised random blood glucose.'::text, 1),
+    ('Random Blood Sugar'::text, 'Low random blood glucose.'::text, 2)
+) AS v(report, text, seq)
+JOIN "LabReports" r ON r."Name" = v.report AND NOT r."IsDeleted"
+JOIN lab_catalogue_clinics t ON t."Id" = r."TenantId"
+WHERE NOT EXISTS (SELECT 1 FROM "LabReportSummaries" s WHERE s."ReportId" = r."Id" AND s."Text" = v.text);
 
 -- What each clinic has now.
 SELECT t."Slug" AS clinic,

@@ -165,6 +165,7 @@ function LabOrderRows({ order: o, caseName, expanded, onToggle, onCancel, onPrin
                     </tbody>
                   </table>
                 )}
+                {r.notes && <p className="test-summary-text"><span className="hint">Summary</span> {r.notes}</p>}
               </div>
             ))}
           </td>

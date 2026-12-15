@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
@@ -27,8 +27,10 @@ import { BillSavedDialog } from '../shell/BillSavedDialog';
 import { paidByLabel, type SavedBill } from '../shell/savedBill';
 import { LabWorklist } from '../lab/LabWorklist';
 import { ResultEntry } from '../lab/ResultEntry';
+import { addToSummary } from '../lab/testSummary';
 import {
   groupTests, nextUnfinished, rowFrom, type ResultRow,
+  type TestProgress,
 } from '../lab/resultProgress';
 
 const PAYMENT_MODES: PaymentMode[] = ['Cash', 'Upi', 'Card'];
@@ -96,6 +98,10 @@ export function PathologyLabPage() {
 
   // ── Result entry ───────────────────────────────────────────────────────
   const [resultRows, setResultRows] = useState<ResultRow[]>([]);
+  /** Summaries typed on this order, by ordered line; a test not here shows its saved one. */
+  const [summaries, setSummaries] = useState<Record<string, string>>({});
+  /** The last suggestion put in each box, so asking again replaces it. */
+  const lastSuggestion = useRef<Record<string, string>>({});
   /** The test being entered. Null falls back to the first on the order. */
   const [activeTestId, setActiveTestId] = useState<string | null>(null);
   /** Stage 2 shows the order builder rather than this patient's orders. */
@@ -136,6 +142,7 @@ export function PathologyLabPage() {
     setError(null);
     setSelectedOrderId(null);
     setResultRows([]);
+    setSummaries({});
     void loadOrders(p.id);
   }, [loadOrders]);
 
@@ -191,6 +198,7 @@ export function PathologyLabPage() {
     setOrders([]);
     setSelectedOrderId(null);
     setResultRows([]);
+    setSummaries({});
     setActiveTestId(null);
     setCreatingOrder(false);
     setConfirmedLeave(false);
@@ -380,33 +388,64 @@ export function PathologyLabPage() {
    * One test, not the whole order: that is the unit the counter works in, and
    * a blank box now clears its stored result rather than being skipped.
    */
+  const valuesOf = (test: TestProgress) => test.rows.map((r) => ({
+    analyteId: r.analyteId,
+    analyteName: r.analyteName,
+    units: r.units,
+    resultValue: r.value,
+    resultType: r.resultType,
+  }));
+
+  /** A summary drafted by the server from the values on screen, for editing. */
+  const suggestSummary = async () => {
+    if (!selectedOrder || !activeTest) return;
+    const test = activeTest;
+    setError(null);
+    try {
+      const { text } = await api.post<{ text: string }>(
+        `/api/lab/orders/${selectedOrder.id}/reports/${test.orderReportId}/summary-draft`,
+        { results: valuesOf(test) });
+      if (!text) {
+        setStatus('These results give nothing to suggest. Type the summary.');
+        return;
+      }
+      const replacing = lastSuggestion.current[test.orderReportId];
+      lastSuggestion.current[test.orderReportId] = text;
+      setSummaries((all) => ({
+        ...all,
+        [test.orderReportId]: addToSummary(all[test.orderReportId] ?? test.savedSummary, text, replacing),
+      }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not suggest a summary.');
+    }
+  };
+
   const saveTest = (reason?: string) => {
     if (!selectedOrder || !activeTest) return;
     const test = activeTest;
 
     void run(async () => {
-      const { saved, cleared } = await api.post<{ saved: number; cleared: number }>(
+      const { saved, cleared, summaryChanged } = await api.post<{ saved: number; cleared: number; summaryChanged: boolean }>(
         `/api/lab/orders/${selectedOrder.id}/reports/${test.orderReportId}/results`,
         {
-          results: test.rows.map((r) => ({
-            analyteId: r.analyteId,
-            analyteName: r.analyteName,
-            units: r.units,
-            resultValue: r.value,
-            resultType: r.resultType,
-          })),
+          results: valuesOf(test),
+          summary: test.summary,
           // Only set when the report has already gone out: the server
           // requires it then, and logs the amendment with it.
           reason,
         });
 
+      setSummaries((all) => ({ ...all, [test.orderReportId]: test.summary.trim() }));
+
       // Worked out before the reload, from the rows as just saved, so the
       // next test is chosen on what the operator actually entered.
       const after = groupTests(
         resultRows.map((r) => (r.orderReportId === test.orderReportId ? { ...r, savedValue: r.value } : r)),
-        selectedOrder);
+        selectedOrder, summaries);
       const next = nextUnfinished(after, test.orderReportId);
-      setActiveTestId(next);
+      // A correction to a report already out stays where it is: there is no
+      // next test to enter and nothing left to verify.
+      setActiveTestId(releasedOrder ? test.orderReportId : next);
 
       // The server counts what moved, not what was sent - the screen posts
       // every analyte on the panel and most of them are blank, so "6 saved,
@@ -414,10 +453,12 @@ export function PathologyLabPage() {
       const what = [
         saved > 0 ? `${saved} saved` : null,
         cleared > 0 ? `${cleared} cleared` : null,
+        summaryChanged ? (test.summary.trim() ? 'summary saved' : 'summary cleared') : null,
       ].filter(Boolean).join(', ') || 'nothing changed';
 
       const head = `${test.reportName}: ${what}.`;
 
+      if (releasedOrder) return `${head} Print the report again for the patient.`;
       if (next === null) return `${head} Every test is entered — verify when you are ready.`;
       // nextUnfinished stays on the test just saved when it is the only one
       // still wanting results; "On to" it would be nonsense.
@@ -486,7 +527,7 @@ export function PathologyLabPage() {
 
   // The order's tests, each with its own progress - what the dropdown shows
   // and what "save and continue" walks through.
-  const tests = useMemo(() => groupTests(resultRows, selectedOrder), [resultRows, selectedOrder]);
+  const tests = useMemo(() => groupTests(resultRows, selectedOrder, summaries), [resultRows, selectedOrder, summaries]);
   const activeTest = tests.find((t) => t.orderReportId === activeTestId) ?? tests[0] ?? null;
   const unsaved = tests.some((t) => t.dirty);
 
@@ -513,6 +554,7 @@ export function PathologyLabPage() {
     setSelectedOrderId(null);
     setActiveTestId(null);
     setResultRows([]);
+    setSummaries({});
     setConfirmedLeave(false);
     setError(null);
   };
@@ -791,6 +833,12 @@ export function PathologyLabPage() {
               setResultRows((current) => current.map((r) => (r.key === key ? { ...r, value } : r)))}
             onSave={saveOrAmend}
             onCancelTest={(id, name) => setCancelling({ id, name })}
+            onSummaryChange={(id, text) => setSummaries((all) => ({ ...all, [id]: text }))}
+            onSummaryAdd={(id, text) => setSummaries((all) => ({
+              ...all,
+              [id]: addToSummary(all[id] ?? tests.find((t) => t.orderReportId === id)?.savedSummary ?? '', text),
+            }))}
+            onSuggestSummary={() => void suggestSummary()}
             released={releasedOrder}
           />
         </section>
