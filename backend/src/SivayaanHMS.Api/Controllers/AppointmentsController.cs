@@ -5,6 +5,7 @@ using SivayaanHMS.Api.Documents;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using SivayaanHMS.Data.Messaging;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -40,6 +41,9 @@ public record ToggleReminderRequest(
 
 /// <summary>One overdue dose the desk has decided not to chase.</summary>
 public record SkipReminderRequest(ReminderSourceKind SourceKind, Guid SourceId, Guid PatientId, DateTime DueOn, string? Reason = null);
+
+/// <summary>The reminder list and the figures above it. A part that could not be read is null and named.</summary>
+public record ReminderDay(List<ReminderItem>? Items, ReminderSummary? Summary, IReadOnlyList<string> NotLoaded);
 
 /// <summary>What a check-in produced, so the desk can read the token back.</summary>
 public record CheckInResult(Guid VisitId, int TokenNo, string TokenCode, string PatientName, bool IsReview = false, string? PackageName = null, bool DentalSitting = false);
@@ -85,39 +89,32 @@ public class AppointmentsController(
         // Read the names rather than accepting them. Both lookups also serve
         // as existence checks that the global query filter scopes to this
         // tenant, so an Id belonging to another clinic simply is not found.
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PatientId);
+        var patient = await db.FindPatientAsync(request.PatientId);
         if (patient is null) return BadRequest("Select a patient, or add a new one.");
 
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == request.DoctorId);
+        var doctor = await db.FindDoctorAsync(request.DoctorId);
         if (doctor is null) return BadRequest("Select a doctor.");
 
-        try
+        var saved = await appointments.BookAsync(new Appointment
         {
-            var saved = await appointments.BookAsync(new Appointment
-            {
-                PatientId = patient.Id,
-                PatientName = patient.Name,
-                PatientPhone = patient.Phone,
-                DoctorId = doctor.Id,
-                DoctorName = doctor.Name,
-                ScheduledOn = request.ScheduledOn,
-                DurationMinutes = request.DurationMinutes,
-                ModuleContext = request.ModuleContext,
-                Reason = NullIfBlank(request.Reason),
-                Notes = NullIfBlank(request.Notes)
-            });
+            PatientId = patient.Id,
+            PatientName = patient.Name,
+            PatientPhone = patient.Phone,
+            DoctorId = doctor.Id,
+            DoctorName = doctor.Name,
+            ScheduledOn = request.ScheduledOn,
+            DurationMinutes = request.DurationMinutes,
+            ModuleContext = request.ModuleContext,
+            Reason = NullIfBlank(request.Reason),
+            Notes = NullIfBlank(request.Notes)
+        });
 
-            // The welcome goes out now when the clinic has it on; whatever
-            // happens to it, the appointment is booked.
-            var welcome = await whatsApp.SendWelcomeOnBookingAsync(saved.Id, User.Identity?.Name, ct);
-            if (welcome is { Sent: true }) saved.WelcomeSentAt = DateTime.Now;
+        // The welcome goes out now when the clinic has it on; whatever
+        // happens to it, the appointment is booked.
+        var welcome = await whatsApp.SendWelcomeOnBookingAsync(saved.Id, User.Identity?.Name, ct);
+        if (welcome is { Sent: true }) saved.WelcomeSentAt = DateTime.Now;
 
-            return Ok(new BookAppointmentResult(saved, welcome));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(new BookAppointmentResult(saved, welcome));
     }
 
     // ── Cancel and reschedule ──────────────────────────────────────────────
@@ -130,28 +127,14 @@ public class AppointmentsController(
         if (string.IsNullOrWhiteSpace(request.Reason))
             return BadRequest("Say why the appointment is being cancelled.");
 
-        try
-        {
-            await appointments.CancelAsync(id, request.Reason.Trim(), User.Identity?.Name);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await appointments.CancelAsync(id, request.Reason.Trim(), User.Identity?.Name);
+        return NoContent();
     }
 
     [HttpPost("{id:guid}/reschedule")]
     public async Task<ActionResult<Appointment>> Reschedule(Guid id, RescheduleAppointmentRequest request)
     {
-        try
-        {
-            return Ok(await appointments.RescheduleAsync(id, request.ScheduledOn, request.DurationMinutes));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await appointments.RescheduleAsync(id, request.ScheduledOn, request.DurationMinutes));
     }
 
     // ── Check-in ───────────────────────────────────────────────────────────
@@ -179,45 +162,38 @@ public class AppointmentsController(
         if (appointment.ModuleContext is AppointmentModuleContext.PathologyLab)
             return BadRequest("A lab appointment is not checked in here - open the patient's order on the Pathology Lab screen.");
 
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == appointment.DoctorId);
+        var doctor = await db.FindDoctorAsync(appointment.DoctorId);
 
-        try
-        {
-            // A dental patient coming back for the next sitting of a case already open is
-            // paying on that case, so the visit carries no consultation fee of its own.
-            var dentalFollowUp = appointment.ModuleContext is AppointmentModuleContext.Dentist
-                && await db.DentalCases.AnyAsync(c => c.PatientId == appointment.PatientId
-                    && (c.Status == DentalCaseStatus.Planned || c.Status == DentalCaseStatus.InProgress));
+        // A dental patient coming back for the next sitting of a case already open is
+        // paying on that case, so the visit carries no consultation fee of its own.
+        var dentalFollowUp = appointment.ModuleContext is AppointmentModuleContext.Dentist
+            && await db.DentalCases.AnyAsync(c => c.PatientId == appointment.PatientId
+                && (c.Status == DentalCaseStatus.Planned || c.Status == DentalCaseStatus.InProgress));
 
-            // The doctor's OPD validity window applies however the visit was
-            // created. Checking in an appointment from a patient who is still
-            // covered and taking the fee anyway would charge them for something
-            // they have already paid for, purely because they booked ahead
-            // instead of walking in.
-            var cover = !dentalFollowUp && doctor is { OpdValidDays: > 0 }
-                ? await opd.FindFeeCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
-                : null;
-            // Likewise a health package bought earlier whose consultation is unused.
-            var package = !dentalFollowUp && cover is null
-                ? await opd.FindPackageCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
-                : null;
+        // The doctor's OPD validity window applies however the visit was
+        // created. Checking in an appointment from a patient who is still
+        // covered and taking the fee anyway would charge them for something
+        // they have already paid for, purely because they booked ahead
+        // instead of walking in.
+        var cover = !dentalFollowUp && doctor is { OpdValidDays: > 0 }
+            ? await opd.FindFeeCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
+            : null;
+        // Likewise a health package bought earlier whose consultation is unused.
+        var package = !dentalFollowUp && cover is null
+            ? await opd.FindPackageCoverAsync(appointment.PatientId, appointment.DoctorId, DateTime.Today)
+            : null;
 
-            var fee = dentalFollowUp || cover is not null || package is not null ? 0m : doctor?.ConsultationFee ?? 0;
-            var reason = dentalFollowUp && string.IsNullOrWhiteSpace(appointment.Reason) ? "Dental sitting" : appointment.Reason;
+        var fee = dentalFollowUp || cover is not null || package is not null ? 0m : doctor?.ConsultationFee ?? 0;
+        var reason = dentalFollowUp && string.IsNullOrWhiteSpace(appointment.Reason) ? "Dental sitting" : appointment.Reason;
 
-            var visit = await opd.BookVisitAsync(
-                appointment.PatientId, appointment.DoctorId, DateTime.Now,
-                reason, fee,
-                appointment.Id, feeWaivedAgainstVisitId: cover?.Id, package: package);
+        var visit = await opd.BookVisitAsync(
+            appointment.PatientId, appointment.DoctorId, DateTime.Now,
+            reason, fee,
+            appointment.Id, feeWaivedAgainstVisitId: cover?.Id, package: package);
 
-            await appointments.MarkCheckedInAsync(appointment.Id, visit.Id);
+        await appointments.MarkCheckedInAsync(appointment.Id, visit.Id);
 
-            return Ok(new CheckInResult(visit.Id, visit.TokenNo, visit.TokenCode, appointment.PatientName, cover is not null, package?.PackageName, dentalFollowUp));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(new CheckInResult(visit.Id, visit.TokenNo, visit.TokenCode, appointment.PatientName, cover is not null, package?.PackageName, dentalFollowUp));
     }
 
     /// <summary>
@@ -246,6 +222,19 @@ public class AppointmentsController(
     public async Task<ActionResult<List<ReminderItem>>> Reminders(
         [FromQuery] int leadDays = 3, [FromQuery] ReminderFilter filter = ReminderFilter.All)
         => Ok(await appointments.GetDueRemindersAsync(Math.Max(0, leadDays), filter));
+
+    /// <summary>The reminder list and its header, in one answer.</summary>
+    [HttpGet("reminders/day")]
+    public async Task<ActionResult<ReminderDay>> ReminderDay(
+        [FromServices] ILogger<AppointmentsController> logger,
+        [FromQuery] int leadDays = 3, [FromQuery] ReminderFilter filter = ReminderFilter.All)
+    {
+        using var parts = new ScreenParts(logger);
+        var items = parts.ReadAsync("items", async () => (List<ReminderItem>?)await appointments.GetDueRemindersAsync(Math.Max(0, leadDays), filter));
+        var summary = parts.ReadAsync("summary", async () => (ReminderSummary?)await appointments.GetReminderSummaryAsync());
+        await Task.WhenAll(items, summary);
+        return Ok(new ReminderDay(items.Result, summary.Result, parts.NotLoaded()));
+    }
 
     /// <summary>Patients reminded today, this week and each of the last seven
     /// days, and the last reminder sent — the Reminders screen's header.</summary>
@@ -284,17 +273,10 @@ public class AppointmentsController(
     [HttpPost("reminders/skip")]
     public async Task<IActionResult> SkipReminder(SkipReminderRequest request)
     {
-        try
-        {
-            await appointments.SkipReminderAsync(
-                request.SourceKind, request.SourceId, request.PatientId, request.DueOn,
-                skippedBy: User.Identity?.Name, reason: request.Reason);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await appointments.SkipReminderAsync(
+            request.SourceKind, request.SourceId, request.PatientId, request.DueOn,
+            skippedBy: User.Identity?.Name, reason: request.Reason);
+        return NoContent();
     }
 
     /// <summary>Whether the WhatsApp reminder button can send for this clinic,
@@ -323,6 +305,4 @@ public class AppointmentsController(
             return Conflict(ex.Message);
         }
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

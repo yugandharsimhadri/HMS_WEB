@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SivayaanHMS.Api.Auth;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -21,6 +23,14 @@ public record SavePatientRequest(
     string? BloodGroup, string? GuardianName, Gender Gender,
     string? Address, string? Allergies, int AgeMonths = 0, string? AlternatePhone = null);
 
+/// <summary>Everything on record behind one patient, for the register screen. A part is null when
+/// its module is off, this login may not see it, or it could not be read (then it is in
+/// <paramref name="NotLoaded"/>).</summary>
+public record PatientRecord(
+    List<Visit>? Visits, List<Sale>? Sales, List<DiagnosticBill>? DiagnosticBills,
+    List<VaccinationRecord>? Vaccinations, List<GrowthMeasurement>? Growth, List<PatientAdmission>? Stays,
+    List<PatientLabOrder>? LabResults, IReadOnlyList<string> NotLoaded);
+
 /// <summary>
 /// OPD patient register: search, the visit history behind each patient, and
 /// adding or editing them. A request carrying a token issued for one tenant
@@ -35,6 +45,56 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
     [HttpGet]
     public async Task<ActionResult<List<Patient>>> Search([FromQuery] string? term, [FromQuery] int take = 50)
         => Ok(await opd.SearchPatientsAsync(term, take));
+
+    /// <summary>The search every patient box makes: the same patients the register finds, with
+    /// only what a row shows. Choosing one asks for the whole patient by id.</summary>
+    [HttpGet("lookup")]
+    public async Task<ActionResult<List<PatientLookup>>> Lookup([FromQuery] string? term, [FromQuery] int take = 20)
+        => Ok((await opd.SearchPatientsAsync(term, take)).Select(PatientLookup.From).ToList());
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<Patient>> Get(Guid id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var patient = await db.FindPatientAsync(id);
+        return patient is null ? NotFound() : Ok(patient);
+    }
+
+    /// <summary>The patient's lab tests, newest first, for any department. The values are there
+    /// only once the lab has verified the order - see <see cref="LabRelease"/>.</summary>
+    [HttpGet("{id:guid}/lab-results")]
+    [Authorize(Policy = TenantClaimTypes.LabResultsPolicy)]
+    public async Task<ActionResult<List<PatientLabOrder>>> LabResults(
+        Guid id, [FromServices] LabResultsService lab, [FromServices] SettingsService settings,
+        [FromQuery] DateTime? from = null, [FromQuery] int take = LabResultsService.MaxOrders)
+        => (await settings.GetGeneralAsync()).PathologyLabEnabled
+            ? Ok(await lab.GetForPatientAsync(id, from, take))
+            : Conflict("The Pathology Lab is switched off for this clinic (Settings > Features).");
+
+    /// <summary>Visits, bills, vaccinations, growth, stays and lab results in one answer - what
+    /// choosing a patient on the register used to ask for separately.</summary>
+    [HttpGet("{id:guid}/record")]
+    public async Task<ActionResult<PatientRecord>> Record(
+        Guid id, [FromServices] PharmacyService pharmacy, [FromServices] DiagnosticsService diagnostics,
+        [FromServices] PediatricsService pediatrics, [FromServices] InpatientService inpatient,
+        [FromServices] LabResultsService lab, [FromServices] SettingsService settings,
+        [FromServices] ILogger<PatientsController> logger)
+    {
+        var general = await settings.GetGeneralAsync();
+        using var parts = new ScreenParts(logger);
+        var visits = parts.ReadAsync("visits", async () => (List<Visit>?)await opd.GetPatientHistoryAsync(id));
+        var sales = parts.ReadAsync("sales", async () => (List<Sale>?)await pharmacy.GetSalesByPatientAsync(id));
+        var bills = parts.ReadAsync("diagnosticBills", async () => (List<DiagnosticBill>?)await diagnostics.GetBillsByPatientAsync(id));
+        var doses = parts.ReadAsync("vaccinations", async () => (List<VaccinationRecord>?)await pediatrics.GetVaccinationHistoryAsync(id));
+        var growth = parts.ReadAsync("growth", async () => (List<GrowthMeasurement>?)await pediatrics.GetGrowthHistoryAsync(id));
+        var stays = parts.ReadAsync("stays", async () => (List<PatientAdmission>?)await inpatient.GetAdmissionsByPatientAsync(id),
+            wanted: general.InpatientEnabled);
+        var labResults = parts.ReadAsync("labResults", async () => (List<PatientLabOrder>?)await lab.GetForPatientAsync(id),
+            wanted: general.PathologyLabEnabled && User.MaySeeLabResults());
+        await Task.WhenAll(visits, sales, bills, doses, growth, stays, labResults);
+        return Ok(new PatientRecord(visits.Result, sales.Result, bills.Result, doses.Result, growth.Result,
+            stays.Result, labResults.Result, parts.NotLoaded()));
+    }
 
     [HttpGet("{id:guid}/history")]
     public async Task<ActionResult<List<Visit>>> History(Guid id)
@@ -101,14 +161,7 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
             // Appointments carry a copy of the name and phone for the day list.
             // A corrected name or a new number must reach them too, or the
             // list, the slip and the WhatsApp reminder keep the old ones.
-            var appointments = await db.Appointments
-                .Where(a => a.PatientId == patient.Id && (a.PatientName != patient.Name || a.PatientPhone != patient.Phone))
-                .ToListAsync();
-            foreach (var a in appointments)
-            {
-                a.PatientName = patient.Name;
-                a.PatientPhone = patient.Phone;
-            }
+            await AppointmentBook.FollowPatientAsync(db, patient);
         }
 
         await db.SaveChangesAsync();
@@ -124,6 +177,4 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
     [HttpPost("{id:guid}/remove")]
     public async Task<ActionResult<string?>> Remove(Guid id)
         => Ok(await opd.DeletePatientAsync(id));
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

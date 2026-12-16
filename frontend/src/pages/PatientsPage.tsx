@@ -2,11 +2,10 @@ import { useGeneralSettings } from '../settings/SettingsContext';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type {
-  DiagnosticBill, GrowthMeasurement, Patient, PatientAdmission, Sale,
-  VaccinationRecord, Visit,
-} from '../api/types';
+import type { Patient, PatientRecord } from '../api/types';
+import { LabResults } from '../clinical/LabResults';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
+import { useCarriedPatient } from '../shell/carriedPatient';
 import { useHotkey } from '../shell/hotkeys';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
@@ -17,46 +16,25 @@ import { useLoad } from '../shell/useLoad';
  * reprinting any of it however long ago it was.
  *
  * "Everything" is the point of this screen — the desktop shows six histories
- * here, not two. A patient's diagnostic bills, doses given and growth
- * measurements belong to the person, not to the module that happened to
- * record them, and this is the one screen that reads the whole person.
+ * here, not two. A patient's diagnostic bills, doses given, growth
+ * measurements and lab results belong to the person, not to the module that
+ * happened to record them, and this is the one screen that reads the whole person.
  *
  * Booking still happens on the OPD screen — this is the record, not the queue.
  */
-/** One empty array for every "not this patient" answer, so the lists below
- *  keep their identity between renders. */
-const NONE: never[] = [];
-
-/**
- * A list that belongs to one patient.
- *
- * It reads as empty for any other patient, so a panel waiting on a slow
- * request never shows the last patient's rows under this one's name, and
- * nothing has to be cleared when the selection changes.
- */
-function usePatientList<T>(patientId: string) {
-  const [state, setState] = useState<{ id: string; rows: T[] }>({ id: '', rows: [] });
-  const rows: T[] = state.id === patientId ? state.rows : NONE;
-  const load = useCallback((id: string, loaded: T[]) => setState({ id, rows: loaded }), []);
-  return [rows, load] as const;
-}
-
 export function PatientsPage() {
   const [search, setSearch] = useState('');
   const [patients, setPatients] = useState<Patient[]>([]);
   const [selected, setSelected] = useState<Patient | null>(null);
 
-  // Each of these belongs to one patient, so each reads as empty for anybody
-  // else. Clearing them in an effect instead meant the panel showed the
-  // previous patient's visits and bills until the new patient's arrived -
-  // under the new patient's name.
+  // Kept with the patient it belongs to, and read only for them. Clearing it in an effect
+  // instead meant the panel showed the previous patient's visits and bills until the new
+  // patient's arrived - under the new patient's name.
   const selectedId = selected?.id ?? '';
-  const [history, setHistory] = usePatientList<Visit>(selectedId);
-  const [bills, setBills] = usePatientList<Sale>(selectedId);
-  const [diagnosticBills, setDiagnosticBills] = usePatientList<DiagnosticBill>(selectedId);
-  const [vaccinations, setVaccinations] = usePatientList<VaccinationRecord>(selectedId);
-  const [growth, setGrowth] = usePatientList<GrowthMeasurement>(selectedId);
-  const [stays, setStays] = usePatientList<PatientAdmission>(selectedId);
+  const [loaded, setLoaded] = useState<{ id: string; record?: PatientRecord; failed?: boolean }>({ id: '' });
+  const { record, failed } = loaded.id === selectedId ? loaded : {};
+  const { visits: history, sales: bills, diagnosticBills, vaccinations, growth, stays, labResults } = record ?? {};
+  useCarriedPatient(selected?.id ?? null, setSelected);
   const navigate = useNavigate();
   const general = useGeneralSettings();
 
@@ -97,27 +75,14 @@ export function PatientsPage() {
   useEffect(() => {
     const id = selectedId;
     if (!id) return;
-
-    void api.get<Visit[]>(`/api/visits/by-patient/${id}`).then((r) => setHistory(id, r)).catch(() => {
-      // Optional enrichment: an empty list here costs a little typing, not
-      // correctness, and no screen states anything about it being empty.
-    });
-    void api.get<Sale[]>(`/api/pharmacy/sales/by-patient/${id}`)
-      .then((r) => setBills(id, r)).catch(() => setBills(id, []));
-    void api.get<DiagnosticBill[]>(`/api/diagnostics/bills/by-patient/${id}`)
-      .then((r) => setDiagnosticBills(id, r)).catch(() => setDiagnosticBills(id, []));
-    void api.get<VaccinationRecord[]>(`/api/pediatrics/patients/${id}/vaccinations`)
-      .then((r) => setVaccinations(id, r)).catch(() => setVaccinations(id, []));
-    void api.get<GrowthMeasurement[]>(`/api/pediatrics/patients/${id}/growth`)
-      .then((r) => setGrowth(id, r)).catch(() => setGrowth(id, []));
-    if (general?.inpatientEnabled) {
-      void api.get<PatientAdmission[]>(`/api/inpatient/by-patient/${id}`)
-        .then((r) => setStays(id, r)).catch(() => setStays(id, []));
-    }
+    const controller = new AbortController();
+    api.get<PatientRecord>(`/api/patients/${id}/record`, controller.signal)
+      .then((r) => setLoaded({ id, record: r }))
+      .catch(() => { if (!controller.signal.aborted) setLoaded({ id, failed: true }); });
+    return () => controller.abort();
     // Keyed on the id rather than the patient object, so re-reading the
-    // register does not refetch all six lists for the same person.
-  }, [selectedId, general?.inpatientEnabled, setHistory, setBills,
-      setDiagnosticBills, setVaccinations, setGrowth, setStays]);
+    // register does not refetch the record of the same person.
+  }, [selectedId]);
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -202,13 +167,20 @@ export function PatientsPage() {
 
           {!selected ? (
             <p className="hint">Pick a patient to see their visits and bills.</p>
+          ) : !record ? (
+            failed
+              ? <p className="auth-error">Could not load this patient's record. Pick them again to retry.</p>
+              : <p className="hint">Loading…</p>
           ) : (
             <>
+              {record.notLoaded.length > 0 && (
+                <p className="auth-error">Some of this record could not be loaded, so a list below may be missing rows. Pick the patient again to retry.</p>
+              )}
               <h3 className="sub-heading">Visits</h3>
               <table className="rc-4">
                 <thead><tr><th>Visit</th><th>When</th><th>Doctor</th><th>Fee</th><th>Reprint</th></tr></thead>
                 <tbody>
-                  {history.map((v) => (
+                  {history?.map((v) => (
                     <tr key={v.id}>
                       <td>{v.visitNo}</td>
                       <td>{new Date(v.scheduledOn).toLocaleDateString()}</td>
@@ -236,7 +208,7 @@ export function PatientsPage() {
                       </td>
                     </tr>
                   ))}
-                  {history.length === 0 && <tr><td colSpan={5}>No visits recorded.</td></tr>}
+                  {!history?.length && <tr><td colSpan={5}>No visits recorded.</td></tr>}
                 </tbody>
               </table>
 
@@ -246,7 +218,7 @@ export function PatientsPage() {
                   <table className="rc-6">
                     <thead><tr><th>IP no.</th><th>Admitted</th><th>Discharged</th><th>Doctor</th><th>Bill</th><th>Balance</th></tr></thead>
                     <tbody>
-                      {stays.map((s) => (
+                      {stays?.map((s) => (
                         <tr key={s.id} className="clickable" onClick={() => navigate(`/ip/${s.id}`)}>
                           <td>{s.ipNo}</td>
                           <td>{new Date(s.admittedOn).toLocaleDateString()}</td>
@@ -258,7 +230,7 @@ export function PatientsPage() {
                           </td>
                         </tr>
                       ))}
-                      {stays.length === 0 && <tr><td colSpan={6}>Never admitted.</td></tr>}
+                      {!stays?.length && <tr><td colSpan={6}>Never admitted.</td></tr>}
                     </tbody>
                   </table>
                 </>
@@ -268,7 +240,7 @@ export function PatientsPage() {
               <table className="rc-3">
                 <thead><tr><th>Bill</th><th>When</th><th>Net</th><th>Reprint</th></tr></thead>
                 <tbody>
-                  {bills.map((b) => (
+                  {bills?.map((b) => (
                     <tr key={b.id}>
                       <td>{b.billNo}</td>
                       <td>{new Date(b.billDate).toLocaleDateString()}</td>
@@ -285,7 +257,7 @@ export function PatientsPage() {
                       </td>
                     </tr>
                   ))}
-                  {bills.length === 0 && <tr><td colSpan={4}>No medicine bills.</td></tr>}
+                  {!bills?.length && <tr><td colSpan={4}>No medicine bills.</td></tr>}
                 </tbody>
               </table>
 
@@ -299,7 +271,7 @@ export function PatientsPage() {
                   <table className="rc-4">
                     <thead><tr><th>Bill</th><th>When</th><th>Tests</th><th>Amount</th><th>Status</th><th>Reprint</th></tr></thead>
                     <tbody>
-                      {diagnosticBills.map((b) => (
+                      {diagnosticBills?.map((b) => (
                         <tr key={b.id}>
                           <td>{b.billNo}</td>
                           <td>{new Date(b.billDate).toLocaleDateString()}</td>
@@ -318,9 +290,17 @@ export function PatientsPage() {
                           </td>
                         </tr>
                       ))}
-                      {diagnosticBills.length === 0 && <tr><td colSpan={6}>No diagnostic bills.</td></tr>}
+                      {!diagnosticBills?.length && <tr><td colSpan={6}>No diagnostic bills.</td></tr>}
                     </tbody>
                   </table>
+                </>
+              )}
+
+              {/* Null when the clinic has no Pathology Lab, or this login does not read results. */}
+              {labResults && (
+                <>
+                  <h3 className="sub-heading">Lab results</h3>
+                  <LabResults key={selectedId} orders={labResults} />
                 </>
               )}
 
@@ -330,7 +310,7 @@ export function PatientsPage() {
                   <table>
                     <thead><tr><th>Given on</th><th>Vaccine</th><th>Dose</th><th>Batch</th><th>Site</th></tr></thead>
                     <tbody>
-                      {[...vaccinations].sort((a, b) => b.givenOn.localeCompare(a.givenOn)).map((r) => (
+                      {[...(vaccinations ?? [])].sort((a, b) => b.givenOn.localeCompare(a.givenOn)).map((r) => (
                         <tr key={r.id}>
                           <td>{new Date(r.givenOn).toLocaleDateString()}</td>
                           <td>{r.vaccineName}</td>
@@ -339,7 +319,7 @@ export function PatientsPage() {
                           <td>{r.siteOfInjection ?? '—'}</td>
                         </tr>
                       ))}
-                      {vaccinations.length === 0 && <tr><td colSpan={5}>No doses recorded.</td></tr>}
+                      {!vaccinations?.length && <tr><td colSpan={5}>No doses recorded.</td></tr>}
                     </tbody>
                   </table>
 
@@ -352,7 +332,7 @@ export function PatientsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {[...growth].sort((a, b) => b.measuredOn.localeCompare(a.measuredOn)).map((g) => (
+                      {[...(growth ?? [])].sort((a, b) => b.measuredOn.localeCompare(a.measuredOn)).map((g) => (
                         <tr key={g.id}>
                           <td>{new Date(g.measuredOn).toLocaleDateString()}</td>
                           <td>{g.ageDays}</td>
@@ -362,7 +342,7 @@ export function PatientsPage() {
                           <td>{g.bmiValue ?? '—'}</td>
                         </tr>
                       ))}
-                      {growth.length === 0 && <tr><td colSpan={6}>Nothing recorded.</td></tr>}
+                      {!growth?.length && <tr><td colSpan={6}>Nothing recorded.</td></tr>}
                     </tbody>
                   </table>
                 </>

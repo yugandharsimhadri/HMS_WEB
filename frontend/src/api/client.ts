@@ -1,3 +1,5 @@
+import { forgetAfterSaving, forgetEverything, remember } from './store';
+
 /**
  * Where the backend lives. Supplied at *build* time, not run time — Vite
  * substitutes it into the bundle — so a hosted build takes it from the build
@@ -25,6 +27,7 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null): void {
+  forgetEverything();
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
 }
@@ -79,12 +82,12 @@ function onSessionExpired(): void {
   }
 }
 
-/** One fetch wrapper for every call: attaches the bearer token when present,
+/** The one fetch every call goes through: attaches the bearer token when present,
  * and turns a non-2xx response into a thrown ApiError with whatever message
  * the API sent (ASP.NET Core's ProblemDetails "title", a plain string body,
  * or the status text as a last resort) — callers show one message, not a
  * three-way branch on response shape. */
-async function request<T>(path: string, options: RequestInit = {}, keepSession = false): Promise<T> {
+async function send(path: string, options: RequestInit = {}, keepSession = false): Promise<Response> {
   const token = getToken();
   const headers = new Headers(options.headers);
   headers.set('Content-Type', 'application/json');
@@ -114,6 +117,11 @@ async function request<T>(path: string, options: RequestInit = {}, keepSession =
     throw new ApiError(message, response.status, body);
   }
 
+  return response;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, keepSession = false): Promise<T> {
+  const response = await send(path, options, keepSession);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -128,19 +136,7 @@ async function request<T>(path: string, options: RequestInit = {}, keepSession =
  * in for the desktop's print-preview window, print and save included.
  */
 export async function openPdf(path: string): Promise<void> {
-  const token = getToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-
-  const response = await fetch(`${API_URL}${path}`, { headers });
-
-  if (!response.ok) {
-    const text = await response.text();
-    if (response.status === 401) onSessionExpired();
-    throw new ApiError(text || response.statusText, response.status);
-  }
-
-  const url = URL.createObjectURL(await response.blob());
+  const url = await fetchBlobUrl(path);
   const opened = window.open(url, '_blank');
 
   // Revoked on a delay rather than immediately: the new tab has to finish
@@ -156,18 +152,41 @@ export async function openPdf(path: string): Promise<void> {
  * X-ray, say. The caller revokes it (URL.revokeObjectURL) when it is no longer shown.
  */
 export async function fetchBlobUrl(path: string): Promise<string> {
-  const token = getToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-
-  const response = await fetch(`${API_URL}${path}`, { headers });
-  if (!response.ok) {
-    const text = await response.text();
-    if (response.status === 401) onSessionExpired();
-    throw new ApiError(text || response.statusText, response.status);
-  }
-  return URL.createObjectURL(await response.blob());
+  return URL.createObjectURL(await (await send(path)).blob());
 }
+
+/** A save. Whatever it was, lists read before it may now be out of date. */
+async function save<T>(path: string, method: string, body?: unknown): Promise<T> {
+  try {
+    return await request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  } finally {
+    forgetAfterSaving(path);
+  }
+}
+
+const remembered = <T>(path: string) => remember(path, () => request<T>(path));
+
+/**
+ * Lists that are always wanted together come in one answer: what every screen starts from,
+ * and what each department can order or bill. By the address that reads each on its own - that
+ * answer's address, and the list's name in it.
+ */
+const TOGETHER: Record<string, [from: string, name: string]> = {
+  '/api/settings/general': ['/api/app/start', 'general'],
+  '/api/whatsapp/status': ['/api/app/start', 'whatsApp'],
+  '/api/settings/clinic': ['/api/app/start', 'clinic'],
+  '/api/settings/document-theme': ['/api/app/start', 'documentTheme'],
+  '/api/settings/pharmacy': ['/api/app/start', 'pharmacy'],
+  '/api/doctors': ['/api/app/start', 'doctors'],
+  '/api/dentist/procedures': ['/api/dentist/lists', 'procedures'],
+  '/api/dentist/packages': ['/api/dentist/lists', 'packages'],
+  '/api/dentist/replacements': ['/api/dentist/lists', 'replacements'],
+  '/api/dentist/anesthesia-types': ['/api/dentist/lists', 'anesthesiaTypes'],
+  '/api/lab/reports': ['/api/lab/lists', 'reports'],
+  '/api/lab/packages': ['/api/lab/lists', 'packages'],
+  '/api/diagnostics/tests': ['/api/diagnostics/lists', 'tests'],
+  '/api/diagnostics/packages': ['/api/diagnostics/lists', 'packages'],
+};
 
 export const api = {
   /** The optional signal lets a caller abandon a request it no longer wants —
@@ -185,12 +204,31 @@ export const api = {
    * tab. The board shows a quiet "display paused" card instead and keeps
    * asking, so it comes back by itself the moment somebody signs in again.
    */
+  /**
+   * A GET for something that rarely changes - a list of doctors, tests or packages, a
+   * setting. The answer is kept for a couple of minutes and dropped when anything that could
+   * change it is saved (store.ts). Not for what changes as the clinic works (the queue, bills,
+   * stock, beds, results), nor for the record a form is about to edit: use `get` for those.
+   */
+  remembered: async <T>(path: string): Promise<T> => {
+    const together = TOGETHER[path];
+    if (together) {
+      // A list the server could not read is missing; ask for it by itself and let the caller
+      // see that answer. So is everything, when the call itself fails.
+      const all = await remembered<Record<string, unknown>>(together[0]).catch(() => null);
+      const value = all?.[together[1]];
+      if (value !== null && value !== undefined) return value as T;
+    }
+    return remembered<T>(path);
+  },
+
   getQuiet: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }, true),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
-  put: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body) }),
-  del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  post: <T>(path: string, body?: unknown) => save<T>(path, 'POST', body),
+  put: <T>(path: string, body?: unknown) => save<T>(path, 'PUT', body),
+  del: <T>(path: string) => save<T>(path, 'DELETE'),
+
+  /** A POST that only asks - a question too long for an address. Changes nothing. */
+  ask: <T>(path: string, body: unknown) => request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
 };
 
 /**
@@ -204,17 +242,7 @@ export const api = {
  * named the same way the desktop names it.
  */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
-  const token = getToken();
-  const headers = new Headers();
-  if (token) headers.set('Authorization', `Bearer ${token}`);
-
-  const response = await fetch(`${API_URL}${path}`, { headers });
-
-  if (!response.ok) {
-    const text = await response.text();
-    if (response.status === 401) onSessionExpired();
-    throw new ApiError(text || response.statusText, response.status);
-  }
+  const response = await send(path);
 
   const disposition = response.headers.get('content-disposition') ?? '';
   const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);

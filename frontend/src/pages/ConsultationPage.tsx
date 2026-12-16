@@ -2,8 +2,7 @@ import { useGeneralSettings } from '../settings/SettingsContext';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { CatalogueEntry, ClinicalHistory, HistoryVisit, RxForm, Visit } from '../api/types';
-import { useAuth } from '../auth/AuthContext';
+import type { CatalogueEntry, ClinicalHistory, ConsultationStart, HistoryVisit, RxForm, Visit } from '../api/types';
 import { HistoryBanner, PatientHistoryPanel } from '../clinical/PatientHistoryPanel';
 import { describePacks } from '../clinical/doseMath';
 import {
@@ -57,8 +56,6 @@ export function ConsultationPage() {
 
   const [visit, setVisit] = useState<Visit | null>(null);
   // The patient's past, beside the consultation - Doctor and Admin only, as the API decides.
-  const { session } = useAuth();
-  const seesHistory = session?.role === 'Doctor' || session?.role === 'Admin';
   const [history, setHistory] = useState<ClinicalHistory | null>(null);
   const [products, setProducts] = useState<CatalogueEntry[]>([]);
   const [tests, setTests] = useState<DiagnosticTest[]>([]);
@@ -122,12 +119,13 @@ export function ConsultationPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const v = await api.get<Visit>(`/api/visits/${visitId}`);
+        // Everything in one call. The medicines are the lean catalogue - names, prices and the
+        // stock as it is now - not the full product list, which shipped every batch of every
+        // product: 1.7 MB to fill a dropdown.
+        const { visit: v, history: past, medicines } = await api.get<ConsultationStart>(`/api/visits/${visitId}/consultation`);
         setVisit(v);
-        if (seesHistory) {
-          // Optional: the consultation works without it.
-          void api.get<ClinicalHistory>(`/api/visits/${visitId}/history`).then(setHistory).catch(() => setHistory(null));
-        }
+        // Optional: the consultation works without it.
+        setHistory(past);
         setComplaint(v.complaint ?? '');
         setDiagnosis(v.diagnosis ?? '');
         setNotes(v.notes ?? '');
@@ -141,10 +139,8 @@ export function ConsultationPage() {
         setFee(String(v.fee));
         setFollowUpOn(v.followUpOn ? v.followUpOn.slice(0, 10) : '');
 
-        // The lean catalogue: names and prices, no batch history. This
-        // screen only picks medicines by name, and the full product list
-        // shipped every batch of every product — 1.7 MB to fill a dropdown.
-        const catalogue = await api.get<CatalogueEntry[]>('/api/pharmacy/catalogue');
+        // Without it the saved prescription cannot be read back, so the form must not look ready.
+        const catalogue = medicines ?? await api.get<CatalogueEntry[]>('/api/pharmacy/catalogue');
         setProducts(catalogue);
 
         const loadedLines = v.prescription.map((p) => {
@@ -186,7 +182,7 @@ export function ConsultationPage() {
         setError(err instanceof ApiError ? err.message : 'Could not load the consultation.');
       }
     })();
-  }, [visitId, seesHistory]);
+  }, [visitId]);
 
   /**
    * Everything typed since the consultation opened, undone: the notes and
@@ -255,7 +251,7 @@ export function ConsultationPage() {
   useEffect(() => {
     if (!diagnosticsEnabled) return;
     void api
-      .get<DiagnosticTest[]>('/api/diagnostics/tests?activeOnly=true')
+      .remembered<DiagnosticTest[]>('/api/diagnostics/tests?activeOnly=true')
       .then(setTests)
       .catch(() => {
         // The module is on but the catalogue would not load. Free text still
@@ -617,7 +613,7 @@ export function ConsultationPage() {
             <WhatsAppSendButton kind="Prescription" id={visitId} label="Send on WhatsApp" prepare={() => persist(false)} />
             {inpatientEnabled && (
               <button type="button" className="ghost" onClick={() => navigate(`/ip?${new URLSearchParams({
-                admit: '1', patientNo: visit.patient.patientNo, doctor: visit.doctorId, visit: visit.id, reason: diagnosis.trim(),
+                admit: '1', patient: visit.patientId, doctor: visit.doctorId, visit: visit.id, reason: diagnosis.trim(),
               })}`)}>Admit</button>
             )}
             {/* The ways out, together on one row: Clear empties the whole consultation being

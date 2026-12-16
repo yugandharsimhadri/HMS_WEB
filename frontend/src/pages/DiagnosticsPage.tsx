@@ -5,12 +5,14 @@ import type {
   DiagnosticBill,
   DiagnosticBillLab,
   DiagnosticBillStatus,
+  DiagnosticBillView,
   DiagnosticTest,
+  DiagnosticsWorkspace,
   HealthPackage,
   LabOrderStatus,
   PackageConsultationStatus,
   PaymentMode,
-  Patient,
+  PatientLookup,
   Visit,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
@@ -24,6 +26,7 @@ import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { TestEditorDialog } from '../diagnostics/TestEditorDialog';
 import { TestPickerDialog } from '../diagnostics/TestPickerDialog';
 import { PackageEditorDialog } from '../diagnostics/PackageEditorDialog';
+import { useCarriedPatient } from '../shell/carriedPatient';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
@@ -96,7 +99,7 @@ export function DiagnosticsPage() {
   const [tab, setTab] = useState<Tab>('billing');
 
   // ── Billing ────────────────────────────────────────────────────────────
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<PatientLookup | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
 
   const [lines, setLines] = useState<BillRow[]>([]);
@@ -154,7 +157,7 @@ export function DiagnosticsPage() {
 
   const loadPackages = useCallback(async () => {
     try {
-      setPackages(await api.get<HealthPackage[]>('/api/diagnostics/packages'));
+      setPackages(await api.remembered<HealthPackage[]>('/api/diagnostics/packages'));
       setPackageError(null);
     } catch (err) {
       setPackageError(err instanceof ApiError ? err.message : 'Could not load the packages.');
@@ -164,8 +167,8 @@ export function DiagnosticsPage() {
   useEffect(() => {
     // The bill screen's package list. Inline rather than loadPackages(): the
     // answer arrives asynchronously, never as a set-state inside the effect.
-    void api.get<HealthPackage[]>('/api/diagnostics/packages').then(setPackages).catch(() => setPackages([]));
-    void api.get<{ id: string; name: string }[]>('/api/doctors')
+    void api.remembered<HealthPackage[]>('/api/diagnostics/packages').then(setPackages).catch(() => setPackages([]));
+    void api.remembered<{ id: string; name: string }[]>('/api/doctors')
       .then((d) => setDoctorNames(Object.fromEntries(d.map((x) => [x.id, x.name]))))
       .catch(() => setDoctorNames({}));
   }, []);
@@ -176,27 +179,21 @@ export function DiagnosticsPage() {
     try {
       // No activeOnly here: the master is where a retired test is found
       // again to bring it back.
-      setTests(await api.get<DiagnosticTest[]>(`/api/diagnostics/tests?term=${encodeURIComponent(term.trim())}`));
+      const q = term.trim();
+      setTests(q
+        ? await api.get<DiagnosticTest[]>(`/api/diagnostics/tests?term=${encodeURIComponent(q)}`)
+        : await api.remembered<DiagnosticTest[]>('/api/diagnostics/tests'));
       setMasterError(null);
     } catch (err) {
       setMasterError(err instanceof ApiError ? err.message : 'Could not load the test master.');
     }
   }, []);
 
-  const loadPending = useCallback(async () => {
-    try {
-      setPendingVisits(await api.get<Visit[]>('/api/diagnostics/pending-requests'));
-    } catch {
-      setPendingVisits([]);
-    }
-  }, []);
-
-  const loadTodaysBills = useCallback(async () => {
-    try {
-      setTodaysBills(await api.get<DiagnosticBill[]>('/api/diagnostics/bills'));
-    } catch {
-      setTodaysBills([]);
-    }
+  /** Today's bills, and the visits whose tests are waiting to be billed. */
+  const loadToday = useCallback(async () => {
+    const day = await api.get<DiagnosticsWorkspace>('/api/diagnostics/workspace').catch(() => null);
+    setTodaysBills(day?.bills ?? []);
+    setPendingVisits(day?.pendingVisits ?? []);
   }, []);
 
   useEffect(() => {
@@ -204,17 +201,18 @@ export function DiagnosticsPage() {
     return () => clearTimeout(handle);
   }, [masterSearch, loadTests]);
 
-  useLoad(loadPending);
-  useLoad(loadTodaysBills);
+  useLoad(loadToday);
 
   // ── Patient search ─────────────────────────────────────────────────────
 
-  const selectPatient = useCallback((p: Patient) => {
+  const selectPatient = useCallback((p: PatientLookup) => {
     setPatient(p);
     // "Select a patient first." must not still be on screen once one is
     // selected — an error that contradicts the page is worse than none.
     setError(null);
   }, []);
+
+  useCarriedPatient(patient?.id ?? null, selectPatient);
 
   // One hook for the debounce, the fetch, the cancel and the single-match
   // rule - see usePatientSearch for why this stopped being written per page.
@@ -307,7 +305,7 @@ export function DiagnosticsPage() {
       // ask who referred them: they came through our own OPD.
       setVisitId(visit.id);
 
-      const active = await api.get<DiagnosticTest[]>('/api/diagnostics/tests?activeOnly=true');
+      const active = await api.remembered<DiagnosticTest[]>('/api/diagnostics/tests?activeOnly=true');
 
       let added = 0;
       const next: BillRow[] = [];
@@ -402,8 +400,7 @@ export function DiagnosticsPage() {
       });
 
       newBill();
-      await loadPending();
-      await loadTodaysBills();
+      await loadToday();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save the bill.');
     } finally {
@@ -431,7 +428,7 @@ export function DiagnosticsPage() {
   const loadBill = async (id: string) => {
     setError(null);
     try {
-      const bill = await api.get<DiagnosticBill>(`/api/diagnostics/bills/${id}`);
+      const { bill, patient: billedTo, lab, consultation } = await api.get<DiagnosticBillView>(`/api/diagnostics/bills/${id}/full`);
       setBillId(bill.id);
       setBillNo(bill.billNo);
       setBillStatus(bill.status);
@@ -451,10 +448,8 @@ export function DiagnosticsPage() {
         includesConsultation: bill.packageIncludesConsultation,
         consultationNote: bill.packageValidUntil ? `use by ${longDate(bill.packageValidUntil)}` : '',
       } : null);
-      setConsultationStatus(bill.packageIncludesConsultation
-        ? await api.get<PackageConsultationStatus>(`/api/diagnostics/bills/${bill.id}/package-consultation`).catch(() => null)
-        : null);
-      setBillLab(await api.get<DiagnosticBillLab | undefined>(`/api/diagnostics/bills/${bill.id}/lab`).catch(() => undefined) ?? null);
+      setConsultationStatus(consultation);
+      setBillLab(lab);
       setLines(bill.items.filter((i) => !i.inPackage).map((i) => ({
         key: crypto.randomUUID(),
         testId: i.testId,
@@ -463,8 +458,7 @@ export function DiagnosticsPage() {
         quantity: i.quantity,
       })));
 
-      const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(bill.patientNo)}&take=5`);
-      setPatient(found.find((p) => p.id === bill.patientId) ?? null);
+      setPatient(billedTo);
       setStatus(`Bill ${bill.billNo} loaded.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the bill.');

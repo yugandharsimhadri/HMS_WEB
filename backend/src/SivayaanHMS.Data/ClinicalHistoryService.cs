@@ -10,6 +10,10 @@ public sealed record HistoryLabResult(string Analyte, string Value, string Units
 
 public sealed record HistoryLabReport(string OrderNo, DateTime OrderDate, string ReportName, IReadOnlyList<HistoryLabResult> Results, string? Summary = null);
 
+/// <summary>Tests asked for whose results the lab has not verified yet: named, so the doctor
+/// knows they are coming, without the values.</summary>
+public sealed record HistoryLabInProgress(string OrderNo, DateTime OrderDate, LabOrderStatus Status, IReadOnlyList<string> Tests);
+
 public sealed record HistoryVisit(
     Guid Id, string VisitNo, DateTime ScheduledOn, string DoctorName, VisitStatus Status,
     string? Complaint, string? Diagnosis, string? Notes,
@@ -22,13 +26,14 @@ public sealed record HistoryPregnancy(DateTime? Edd, int? Weeks, int? Days, IRea
 
 /// <summary>
 /// What the consultation screen shows of the patient's past: earlier visits
-/// with what was found and prescribed, the lab results that came back for
-/// them, lab reports not tied to a visit, and the banner (allergies, blood
+/// with what was found and prescribed, the verified lab results that came back for
+/// them, lab reports not tied to a visit, tests still at the lab, and the banner (allergies, blood
 /// group, an ongoing pregnancy's risk flags).
 /// </summary>
 public sealed record ClinicalHistory(
     Guid PatientId, string? Allergies, string? BloodGroup, HistoryPregnancy? Pregnancy,
-    IReadOnlyList<HistoryVisit> Visits, IReadOnlyList<HistoryLabReport> OtherLabReports);
+    IReadOnlyList<HistoryVisit> Visits, IReadOnlyList<HistoryLabReport> OtherLabReports,
+    IReadOnlyList<HistoryLabInProgress> LabInProgress);
 
 /// <summary>Reads a patient's clinical past for the consultation screen. Read-only.</summary>
 public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, GynecologyService gynecology, SettingsService settings)
@@ -36,6 +41,8 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
     /// <summary>The most earlier visits returned: a long-standing patient's whole decade is not one screen.</summary>
     public const int MaxVisits = 30;
     public const int MaxLabOrders = 30;
+
+    private readonly LabResultsService lab = new(factory);
 
     /// <summary>The history behind the visit being consulted, which itself is left out. Null when the visit does not exist.</summary>
     public async Task<ClinicalHistory?> ForVisitAsync(Guid visitId)
@@ -65,27 +72,16 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
             })
             .ToListAsync();
 
-        // Lab results that have come back: reports with at least one value.
-        var orders = await db.LabOrders.AsNoTracking().AsSplitQuery()
-            .Where(o => o.PatientId == patientId)
-            .OrderByDescending(o => o.OrderDate)
-            .Take(MaxLabOrders)
-            .Select(o => new
-            {
-                o.VisitId, o.OrderNo, o.OrderDate,
-                Reports = o.Reports.Where(r => !r.IsDeleted).Select(r => new
-                {
-                    r.ReportName,
-                    Summary = r.Notes,
-                    Results = r.Results.Where(x => !x.IsDeleted && x.ResultValue != "")
-                        .Select(x => new HistoryLabResult(x.AnalyteName, x.ResultValue, x.Units, x.ReferenceRangeDisplay, x.Flag))
-                        .ToList(),
-                }).ToList(),
-            })
-            .ToListAsync();
-
-        var reports = orders.SelectMany(o => o.Reports.Where(r => r.Results.Count > 0)
-                .Select(r => (o.VisitId, Report: new HistoryLabReport(o.OrderNo, o.OrderDate, r.ReportName, r.Results, r.Summary))))
+        // Lab results that have come back: verified, and with at least one value. Read the one
+        // way every department reads them, so none can show a value the lab has not released.
+        var orders = await lab.GetForPatientAsync(patientId, take: MaxLabOrders);
+        var reports = orders.SelectMany(o => o.Tests.Where(t => t.Results.Count > 0)
+                .Select(t => (o.VisitId, Report: new HistoryLabReport(o.OrderNo, o.OrderDate, t.Name,
+                    t.Results.Select(r => new HistoryLabResult(r.Analyte, r.Value, r.Units, r.Range, r.Flag)).ToList(), t.Summary))))
+            .ToList();
+        var inProgress = orders.Where(o => !o.Released && o.Tests.Any(t => !t.NotReported))
+            .Select(o => new HistoryLabInProgress(o.OrderNo, o.OrderDate, o.Status,
+                o.Tests.Where(t => !t.NotReported).Select(t => t.Name).ToList()))
             .ToList();
         var visitIds = visits.Select(v => v.Id).ToHashSet();
 
@@ -99,7 +95,7 @@ public class ClinicalHistoryService(IDbContextFactory<AppDbContext> factory, Gyn
         var other = reports.Where(r => r.VisitId is not { } id || !visitIds.Contains(id)).Select(r => r.Report).ToList();
 
         return new ClinicalHistory(patientId, patient.Allergies, patient.BloodGroup,
-            await PregnancyAsync(patientId), history, other);
+            await PregnancyAsync(patientId), history, other, inProgress);
     }
 
     private async Task<HistoryPregnancy?> PregnancyAsync(Guid patientId)

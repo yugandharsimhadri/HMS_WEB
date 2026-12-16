@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ClinicalHistory, HistoryLabReport, HistoryVisit } from '../api/types';
+import { LAB_STATUS } from '../dental/labTests';
 
 const day = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
@@ -92,6 +93,20 @@ export function PatientHistoryPanel({ history, onRepeat }: {
           </div>
         );
       })}
+
+      {history.labInProgress.length > 0 && (
+        <>
+          <h3>Lab tests in progress</h3>
+          {history.labInProgress.map((o) => (
+            <div key={o.orderNo} className="history-lab">
+              <div className="history-subhead">
+                <span>{o.tests.join(', ')}</span>
+                <span className="hint">{day(o.orderDate)} · {LAB_STATUS[o.status]}</span>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
 
       {history.otherLabReports.length > 0 && (
         <>

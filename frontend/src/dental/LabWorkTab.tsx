@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLoad } from '../shell/useLoad';
 import { api, ApiError } from '../api/client';
-import type { DentalCase, DentalLabStatus, DentalLabWork, DentalToothCondition, Patient } from '../api/types';
+import type { DentalCase, DentalLabStatus, DentalLabWork, DentalToothCondition, PatientLookup } from '../api/types';
 import { TeethField } from './ToothChart';
 import { day, forDateInput, money } from './teeth';
 import { ReasonDialog } from '../shell/ReasonDialog';
@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<DentalLabStatus, string> = {
  * when it went and is due back, when it came and was fitted, and what the lab charges.
  */
 export function LabWorkTab({ patient, cases, marks, onStatus }: {
-  patient: Patient;
+  patient: PatientLookup;
   cases: DentalCase[];
   marks: Record<string, DentalToothCondition>;
   onStatus: (message: string) => void;
@@ -134,7 +134,7 @@ export function LabWorkTab({ patient, cases, marks, onStatus }: {
 }
 
 function LabWorkEditor({ patient, cases, labs, marks, work, onSaved, onClose }: {
-  patient: Patient;
+  patient: PatientLookup;
   cases: DentalCase[];
   labs: string[];
   marks: Record<string, DentalToothCondition>;

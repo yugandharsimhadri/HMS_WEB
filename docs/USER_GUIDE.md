@@ -522,6 +522,13 @@ what opens first.
 | **Diagnostics** | Lab test billing. Only shown once switched on — [section 11](#11-diagnostics) |
 | **Settings** | Clinic details, doctors, screen layout, optional modules |
 
+**The patient you chose stays chosen** when you move between **Patients**,
+**Diagnostics**, **Pediatrics**, **Gynecology**, **Dentist** and **Pathology
+Lab** — no need to search for the same person again. Their name shows at the
+top with **Change patient** beside it; click that to choose someone else. The
+OPD queue and the pharmacy counter do not carry the patient: theirs is always
+the next person in the line.
+
 The optional screens — **Appointments**, **Reminders**, **Diagnostics**,
 **Pediatrics**, **Gynecology**, **Dentist**, **Pathology Lab**, **In-patients** —
 appear in the menu once switched on under **Settings → Features**.
@@ -1125,6 +1132,7 @@ patient's past. Other logins do not see it — the server refuses them.
 |---|---|---|
 | **Banner** | Under the heading | **Allergies** and **blood group** from the patient record, and — with Gynecology on — an ongoing pregnancy: weeks, due date and its risk flags |
 | **Previous visits** | A panel beside the form, newest first (below it on a narrow screen) | Each earlier visit's date, doctor and diagnosis. Click a visit to open it: complaint, diagnosis, advice, vitals, the prescription, the tests asked for, and the lab results that came back for it — out-of-range values in red. The latest visit opens on its own |
+| **Lab tests in progress** | Below the visits | Tests the lab has not finished, and how far each has got — *Sent to lab*, *Sample collected*, *Being checked*. Their readings appear once the lab has **verified** them, not while they are being entered |
 | **Other lab reports** | At the end of the panel | Lab results not tied to a visit, such as a walk-in lab order |
 
 Cancelled visits are left out; the last 30 visits are shown.
@@ -1796,6 +1804,14 @@ status and **Print bill**. Only shown once that module is on.
 measurement recorded for this child on [Pediatrics](#20-pediatrics), most
 recent included. Both shown only once that module is on.
 
+**Lab results** — this patient's pathology tests, newest first, with their
+status. Once the lab has verified a test, **Results** opens its readings
+(out-of-range values in red) and **Print** gives the lab's report. Shown to
+**Doctor** and **Admin** logins, once Pathology Lab is on. The same list is on
+[Pediatrics](#20-pediatrics), on [Gynecology](#23-gynecology) (**Show lab
+results**), on an in-patient's file (the **Lab results** tab) and on the
+[Dentist screen](#18-the-dentist-screen).
+
 ![Vaccination history, on a patient's own record](images/patients-vaccination-history.png)
 
 > This is where you go when someone returns weeks later having lost a receipt.
@@ -2457,7 +2473,8 @@ phone number cannot be ticked, and the same reminder is not sent twice in a day.
 Optional — off by default, same as Diagnostics. Switched on from **Settings
 → Features**; the nav button appears immediately, no restart needed. The
 patient panel sits above three tabs — **Growth**, **Care**, **Immunization**
-— one task per tab.
+— one task per tab. A fourth, **Lab results**, shows to **Doctor** and **Admin**
+logins once Pathology Lab is on.
 
 ## Growth
 

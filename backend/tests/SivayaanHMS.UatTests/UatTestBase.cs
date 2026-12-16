@@ -28,6 +28,8 @@ public abstract class UatTestBase(UatFixture fixture, ITestOutputHelper output)
 
         var result = await WorkflowRunner.RunAsync(session, workflow, output.WriteLine);
 
+        foreach (var step in result.NarrationSteps) output.WriteLine($"  - {step}");
+
         Assert.True(result.Succeeded, BuildFailureMessage(workflow, result));
     }
 

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { useLoad } from '../shell/useLoad';
 import { api, ApiError, openPdf } from '../api/client';
-import type { DentalCase, DentalToothCondition, DentalTreatmentPlan, Doctor, Patient, Procedure } from '../api/types';
+import type { DentalCase, DentalToothCondition, DentalTreatmentPlan, Doctor, PatientLookup, Procedure } from '../api/types';
 import { TeethField } from './ToothChart';
 import { day, money, OTHER } from './teeth';
 import { ProcedureChoice } from './CaseProcedures';
@@ -27,7 +27,7 @@ const blankLine = (): Line => ({ key: `n${nextKey++}`, id: null, procedureId: ''
  * each at the price quoted - printed for the patient, and started as cases once they agree.
  */
 export function PlansTab({ patient, doctors, procedures, marks, onStatus, onCasesOpened }: {
-  patient: Patient;
+  patient: PatientLookup;
   doctors: Doctor[];
   procedures: Procedure[];
   marks: Record<string, DentalToothCondition>;
@@ -191,7 +191,7 @@ export function PlansTab({ patient, doctors, procedures, marks, onStatus, onCase
 }
 
 function PlanEditor({ patient, doctors, procedures, marks, plan, onSaved, onClose }: {
-  patient: Patient;
+  patient: PatientLookup;
   doctors: Doctor[];
   procedures: Procedure[];
   marks: Record<string, DentalToothCondition>;

@@ -1,8 +1,11 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
-  AntenatalVisitView, Gender, GynecChart, GynecProfile, Patient, PregnancyOutcome, PregnancyView,
+  AntenatalVisitView, Gender, GynecChart, GynecProfile, PatientLookup, PregnancyOutcome, PregnancyView,
 } from '../api/types';
+import { LabResultsPanel } from '../clinical/LabResults';
+import { useSeesLabResults } from '../clinical/useSeesLabResults';
+import { useCarriedPatient } from '../shell/carriedPatient';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
 import { PatientPicker } from '../shell/PatientPicker';
 import { usePatientSearch } from '../shell/usePatientSearch';
@@ -65,8 +68,13 @@ export function GynecologyPage() {
   }, []);
 
   const { search, setSearch, matches, reset: resetSearch } = usePatientSearch({
-    onSingleMatch: (p: Patient) => void load(p.id),
+    onSingleMatch: (p: PatientLookup) => void load(p.id),
   });
+  useCarriedPatient(chart?.patientId ?? null, (p) => void load(p.id));
+
+  const seesLab = useSeesLabResults();
+  /** Whose lab results are open: asked for, not read with every chart. */
+  const [labFor, setLabFor] = useState<string | null>(null);
 
   /** Every change answers with the chart as it now stands. */
   const act: Act = useCallback(async (path, body, done) => {
@@ -132,6 +140,9 @@ export function GynecologyPage() {
             ? <PregnancyCard key={`preg-${version}`} pregnancy={ongoing} act={act} busy={busy} restricted={chart.restricted} />
             : <StartPregnancyCard key={`start-${version}`} patientId={chart.patientId} act={act} busy={busy} restricted={chart.restricted} />}
           {past.length > 0 && <PastPregnancies pregnancies={past} act={act} busy={busy} hasOngoing={!!ongoing} restricted={chart.restricted} />}
+          {seesLab && (labFor === chart.patientId
+            ? <LabResultsPanel key={chart.patientId} patientId={chart.patientId} />
+            : <p><button type="button" className="ghost" onClick={() => setLabFor(chart.patientId)}>Show lab results</button></p>)}
         </>
       )}
 

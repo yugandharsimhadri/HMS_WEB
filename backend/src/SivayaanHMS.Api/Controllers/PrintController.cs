@@ -43,7 +43,7 @@ public class PrintController(
         var order = await lab.GetOrderAsync(orderId);
         if (order is null) return NotFound();
 
-        if (order.Status is not (LabOrderStatus.Verified or LabOrderStatus.Completed))
+        if (!order.Status.IsReleased())
             return BadRequest($"Order {order.OrderNo} has not been verified — verify it before printing its report.");
 
         var clinic = await settings.GetClinicAsync();
@@ -52,7 +52,7 @@ public class PrintController(
         // The patient as on file (age, sex, phone, address), each report's analytes in the
         // order its master lists them, and each report's category for its band.
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == order.PatientId);
+        var patient = await db.FindPatientAsync(order.PatientId);
         var reportIds = order.Reports.Where(r => r.ReportId != null).Select(r => r.ReportId!.Value).Distinct().ToList();
         var analyteOrder = await db.LabReportAnalytes.AsNoTracking()
             .Where(x => reportIds.Contains(x.ReportId))
@@ -124,7 +124,7 @@ public class PrintController(
     public async Task<IActionResult> VaccinationHistory(Guid patientId)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId);
+        var patient = await db.FindPatientAsync(patientId);
         if (patient is null) return NotFound();
 
         var records = await pediatrics.GetVaccinationHistoryAsync(patientId);
@@ -219,8 +219,8 @@ public class PrintController(
         var dentalCase = await dentist.GetCaseAsync(caseId);
         if (dentalCase is null) return NotFound();
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PatientId);
-        var doctor = await db.Doctors.AsNoTracking().Where(d => d.Id == dentalCase.DoctorId).Select(d => d.Name).FirstOrDefaultAsync();
+        var patient = await db.FindPatientAsync(dentalCase.PatientId);
+        var doctor = await db.DoctorNameAsync(dentalCase.DoctorId);
         var labOrders = await db.LabOrders.AsNoTracking().AsSplitQuery()
             .Include(o => o.Reports).ThenInclude(r => r.Results)
             .Where(o => o.DentalCaseId == caseId).ToListAsync();
@@ -235,8 +235,8 @@ public class PrintController(
         var plan = await records.GetPlanAsync(planId);
         if (plan is null) return NotFound();
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == plan.PatientId);
-        var doctor = await db.Doctors.AsNoTracking().Where(d => d.Id == plan.DoctorId).Select(d => d.Name).FirstOrDefaultAsync();
+        var patient = await db.FindPatientAsync(plan.PatientId);
+        var doctor = await db.DoctorNameAsync(plan.DoctorId);
         var (clinic, theme) = (await settings.GetClinicAsync(), await settings.GetDocumentThemeAsync());
         return Inline(DentalEstimateDocument.Generate(plan, patient, doctor, clinic, theme), "dental-estimate.pdf");
     }
@@ -253,14 +253,7 @@ public class PrintController(
     /// which WhatsApp uses too, so the printed copy and the sent copy are one document.</summary>
     private async Task<IActionResult> Render(ClinicDocumentKind kind, Guid id, bool reprint = false)
     {
-        try
-        {
-            return Result(await documents.RenderAsync(kind, id, reprint));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Result(await documents.RenderAsync(kind, id, reprint));
     }
 
     private IActionResult Result(RenderedDocument? document) =>

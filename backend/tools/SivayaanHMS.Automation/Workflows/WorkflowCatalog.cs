@@ -25,6 +25,7 @@ public static class WorkflowCatalog
         new RegistrationDuplicateCodeWorkflow(),
         new SessionExpiryWorkflow(),
         new NotFoundRouteWorkflow(),
+        new ScreenCallsWorkflow(),
     ];
 
     /// <summary>Resolves a workflow by its <see cref="IWorkflow.Key"/>, case-insensitively. Null when unknown.</summary>

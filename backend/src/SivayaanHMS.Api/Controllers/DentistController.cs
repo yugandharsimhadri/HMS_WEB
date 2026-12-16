@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -74,6 +75,11 @@ public record SaveDentalReplacementRequest(
 /// needed is not knowable when the master is written.</summary>
 public record SaveAnesthesiaTypeRequest(Guid? Id, string Name, decimal DefaultCost, bool Active);
 
+/// <summary>What can be put on a case. A list that could not be read is null and named.</summary>
+public record DentalLists(
+    List<Procedure>? Procedures, List<DentalPackageMaster>? Packages, List<DentalReplacementMaster>? Replacements,
+    List<AnesthesiaTypeMaster>? AnesthesiaTypes, IReadOnlyList<string> NotLoaded);
+
 /// <summary>
 /// The Dentist module: cases, the sittings and replacements that accumulate
 /// against them, and the instalments paid off them.
@@ -97,6 +103,19 @@ public class DentistController(
     IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
     // ── Masters, read-only ─────────────────────────────────────────────────
+
+    /// <summary>The four lists below, in one answer: what the screen opens with.</summary>
+    [HttpGet("lists")]
+    public async Task<ActionResult<DentalLists>> Lists([FromServices] ILogger<DentistController> logger)
+    {
+        using var parts = new ScreenParts(logger);
+        var procedures = parts.ReadAsync("procedures", async () => (List<Procedure>?)await bills.SearchProceduresAsync(ProcedureDepartment.Dentist, null, activeOnly: true));
+        var packages = parts.ReadAsync("packages", async () => (List<DentalPackageMaster>?)await dentist.SearchPackagesAsync(null, activeOnly: true));
+        var replacements = parts.ReadAsync("replacements", async () => (List<DentalReplacementMaster>?)await dentist.SearchReplacementsAsync(null, activeOnly: true));
+        var anesthesia = parts.ReadAsync("anesthesiaTypes", async () => (List<AnesthesiaTypeMaster>?)await dentist.SearchAnesthesiaTypesAsync(activeOnly: true));
+        await Task.WhenAll(procedures, packages, replacements, anesthesia);
+        return Ok(new DentalLists(procedures.Result, packages.Result, replacements.Result, anesthesia.Result, parts.NotLoaded()));
+    }
 
     [HttpGet("procedures")]
     public async Task<ActionResult<List<Procedure>>> Procedures([FromQuery] string? term)
@@ -147,14 +166,7 @@ public class DentistController(
             })
             .ToList();
 
-        try
-        {
-            return Ok(await dentist.SavePackageAsync(package, items));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await dentist.SavePackageAsync(package, items));
     }
 
     /// <summary>Refused once a case has been opened against it — that case
@@ -163,15 +175,8 @@ public class DentistController(
     [HttpPost("packages/{id:guid}/remove")]
     public async Task<IActionResult> DeletePackage(Guid id)
     {
-        try
-        {
-            await dentist.DeletePackageAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await dentist.DeletePackageAsync(id);
+        return NoContent();
     }
 
     [HttpPost("replacements")]
@@ -193,29 +198,15 @@ public class DentistController(
         replacement.UnitCost = request.UnitCost;
         replacement.Active = request.Active;
 
-        try
-        {
-            await dentist.SaveReplacementAsync(replacement);
-            return Ok(replacement);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await dentist.SaveReplacementAsync(replacement);
+        return Ok(replacement);
     }
 
     [HttpPost("replacements/{id:guid}/remove")]
     public async Task<IActionResult> DeleteReplacement(Guid id)
     {
-        try
-        {
-            await dentist.DeleteReplacementAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await dentist.DeleteReplacementAsync(id);
+        return NoContent();
     }
 
     /// <summary>
@@ -242,15 +233,8 @@ public class DentistController(
         type.DefaultCost = request.DefaultCost;
         type.Active = request.Active;
 
-        try
-        {
-            await dentist.SaveAnesthesiaTypeAsync(type);
-            return Ok(type);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await dentist.SaveAnesthesiaTypeAsync(type);
+        return Ok(type);
     }
 
     [HttpGet("anesthesia-types")]
@@ -279,54 +263,43 @@ public class DentistController(
     {
         await using var db = await factory.CreateDbContextAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PatientId);
+        var patient = await db.FindPatientAsync(request.PatientId);
         if (patient is null) return BadRequest("Select a patient first.");
 
-        try
+        return Ok(await dentist.OpenCaseAsync(new DentalCase
         {
-            return Ok(await dentist.OpenCaseAsync(new DentalCase
-            {
-                PatientId = patient.Id,
-                PatientName = patient.Name,
-                DoctorId = request.DoctorId,
-                ProcedureId = request.ProcedureId,
-                PackageId = request.PackageId,
-                ToothNumber = NullIfBlank(request.ToothNumber),
-                Notes = NullIfBlank(request.Notes)
-            }, procedures: request.Procedures?.Select(p => new DentistService.CaseProcedureLine(p.ProcedureId, p.Teeth, p.Price, p.Name)).ToList()));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+            PatientId = patient.Id,
+            PatientName = patient.Name,
+            DoctorId = request.DoctorId,
+            ProcedureId = request.ProcedureId,
+            PackageId = request.PackageId,
+            ToothNumber = NullIfBlank(request.ToothNumber),
+            Notes = NullIfBlank(request.Notes)
+        }, procedures: request.Procedures?.Select(p => new DentistService.CaseProcedureLine(p.ProcedureId, p.Teeth, p.Price, p.Name)).ToList()));
     }
 
     [HttpPost("cases/{id:guid}/procedures")]
     public async Task<ActionResult<DentalCase>> AddProcedure(Guid id, CaseProcedureRequest request)
     {
-        try { return Ok(await dentist.AddCaseProcedureAsync(id, new DentistService.CaseProcedureLine(request.ProcedureId, request.Teeth, request.Price, request.Name))); }
-        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+        return Ok(await dentist.AddCaseProcedureAsync(id, new DentistService.CaseProcedureLine(request.ProcedureId, request.Teeth, request.Price, request.Name)));
     }
 
     [HttpPut("cases/{id:guid}/procedures/{lineId:guid}")]
     public async Task<ActionResult<DentalCase>> UpdateProcedure(Guid id, Guid lineId, UpdateCaseProcedureRequest request)
     {
-        try { return Ok(await dentist.UpdateCaseProcedureAsync(id, lineId, request.Teeth, request.Price)); }
-        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+        return Ok(await dentist.UpdateCaseProcedureAsync(id, lineId, request.Teeth, request.Price));
     }
 
     [HttpPost("cases/{id:guid}/procedures/{lineId:guid}/remove")]
     public async Task<ActionResult<DentalCase>> RemoveProcedure(Guid id, Guid lineId, RemoveCaseProcedureRequest request)
     {
-        try { return Ok(await dentist.RemoveCaseProcedureAsync(id, lineId, request.CancelLabTests, request.Reason, User.Identity?.Name)); }
-        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+        return Ok(await dentist.RemoveCaseProcedureAsync(id, lineId, request.CancelLabTests, request.Reason, User.Identity?.Name));
     }
 
     [HttpPost("cases/{id:guid}/status")]
     public async Task<ActionResult<SetDentalCaseStatusResult>> SetStatus(Guid id, SetDentalCaseStatusRequest request)
     {
-        try { return Ok(new SetDentalCaseStatusResult(await dentist.UpdateCaseStatusAsync(id, request.Status, request.Reason, User.Identity?.Name))); }
-        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
+        return Ok(new SetDentalCaseStatusResult(await dentist.UpdateCaseStatusAsync(id, request.Status, request.Reason, User.Identity?.Name)));
     }
 
     // ── Sittings ───────────────────────────────────────────────────────────
@@ -349,28 +322,21 @@ public class DentistController(
             anesthesiaName = (await db.AnesthesiaTypeMasters.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.Id == typeId))?.Name;
 
-        try
+        var sitting = await dentist.AddSittingAsync(new DentalSitting
         {
-            var sitting = await dentist.AddSittingAsync(new DentalSitting
-            {
-                DentalCaseId = id,
-                WorkDone = NullIfBlank(request.WorkDone),
-                AnesthesiaTypeId = request.AnesthesiaTypeId,
-                AnesthesiaTypeName = anesthesiaName,
-                AnesthesiaCost = request.AnesthesiaCost,
-                NextSittingOn = request.NextSittingOn?.Date
-            });
+            DentalCaseId = id,
+            WorkDone = NullIfBlank(request.WorkDone),
+            AnesthesiaTypeId = request.AnesthesiaTypeId,
+            AnesthesiaTypeName = anesthesiaName,
+            AnesthesiaCost = request.AnesthesiaCost,
+            NextSittingOn = request.NextSittingOn?.Date
+        });
 
-            var (booked, note) = request.NextSittingOn is { } next && request.BookAppointment
-                ? await BookNextSittingAsync(db, id, next)
-                : (null, null);
-            return Ok(new AddSittingResult(sitting.Id, sitting.SittingNumber, sitting.NextSittingOn,
-                booked?.AppointmentNo, booked?.ScheduledOn, note));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var (booked, note) = request.NextSittingOn is { } next && request.BookAppointment
+            ? await BookNextSittingAsync(db, id, next)
+            : (null, null);
+        return Ok(new AddSittingResult(sitting.Id, sitting.SittingNumber, sitting.NextSittingOn,
+            booked?.AppointmentNo, booked?.ScheduledOn, note));
     }
 
     /// <summary>
@@ -386,15 +352,11 @@ public class DentistController(
         if (next.Date < DateTime.Today) return (null, "The next sitting date is in the past, so no appointment was booked.");
 
         var when = next.TimeOfDay == TimeSpan.Zero ? next.Date.AddHours(10) : next;
-        var from = next.Date;
-        var to = from.AddDays(1);
-        var already = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(a =>
-            a.PatientId == dentalCase.PatientId && a.ModuleContext == AppointmentModuleContext.Dentist
-            && a.Status == AppointmentStatus.Scheduled && a.ScheduledOn >= from && a.ScheduledOn < to);
+        var already = await AppointmentBook.ScheduledOnAsync(db, dentalCase.PatientId, AppointmentModuleContext.Dentist, next);
         if (already is not null) return (already, $"Already booked for {already.ScheduledOn:dd MMM, h:mm tt}.");
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == dentalCase.PatientId);
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == dentalCase.DoctorId);
+        var patient = await db.FindPatientAsync(dentalCase.PatientId);
+        var doctor = await db.FindDoctorAsync(dentalCase.DoctorId);
         try
         {
             var booked = await appointments.BookAsync(new Appointment
@@ -430,15 +392,8 @@ public class DentistController(
             .FirstOrDefaultAsync(r => r.Id == request.ReplacementId);
         if (replacement is null) return BadRequest("Pick a replacement first.");
 
-        try
-        {
-            return Ok(await dentist.AddReplacementAsync(
-                id, replacement.Id, replacement.Name, replacement.UnitCost, request.Quantity));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await dentist.AddReplacementAsync(
+            id, replacement.Id, replacement.Name, replacement.UnitCost, request.Quantity));
     }
 
     // ── Payments ───────────────────────────────────────────────────────────
@@ -451,20 +406,13 @@ public class DentistController(
     [HttpPost("cases/{id:guid}/payments")]
     public async Task<ActionResult<DentalPayment>> RecordPayment(Guid id, RecordDentalPaymentRequest request)
     {
-        try
+        return Ok(await dentist.RecordPaymentAsync(new DentalPayment
         {
-            return Ok(await dentist.RecordPaymentAsync(new DentalPayment
-            {
-                DentalCaseId = id,
-                Amount = request.Amount,
-                PaymentMode = request.PaymentMode,
-                TransactionNo = NullIfBlank(request.TransactionNo)
-            }));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+            DentalCaseId = id,
+            Amount = request.Amount,
+            PaymentMode = request.PaymentMode,
+            TransactionNo = NullIfBlank(request.TransactionNo)
+        }));
     }
 
     /// <summary>The concession on the whole case: replaces any earlier one; 0 removes it.
@@ -472,16 +420,7 @@ public class DentistController(
     [HttpPost("cases/{id:guid}/concession")]
     public async Task<ActionResult<DentalCase>> SetConcession(Guid id, SetDentalConcessionRequest request)
     {
-        try
-        {
-            var concession = await this.ConcessionAsync(ConcessionBill.Dental, request.Amount, request.Reason);
-            return Ok(await dentist.SetConcessionAsync(id, concession));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var concession = await this.ConcessionAsync(ConcessionBill.Dental, request.Amount, request.Reason);
+        return Ok(await dentist.SetConcessionAsync(id, concession));
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

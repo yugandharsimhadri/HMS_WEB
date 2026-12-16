@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import type {
+  ReminderDay,
   ReminderFilter,
   ReminderItem,
   ReminderSendSummary,
@@ -109,12 +110,10 @@ export function RemindersPage() {
 
   const load = useCallback(async (lead: number, show: ReminderFilter) => {
     try {
-      const [rows, counts] = await Promise.all([
-        api.get<ReminderItem[]>(`/api/appointments/reminders?leadDays=${lead}&filter=${show}`),
-        api.get<ReminderSummary>('/api/appointments/reminders/summary'),
-      ]);
-      setReminders(rows);
-      setSummary(counts);
+      const day = await api.get<ReminderDay>(`/api/appointments/reminders/day?leadDays=${lead}&filter=${show}`);
+      if (!day.items || !day.summary) { setError('Could not load reminders.'); return; }
+      setReminders(day.items);
+      setSummary(day.summary);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load reminders.');
@@ -126,7 +125,7 @@ export function RemindersPage() {
 
   useEffect(() => {
     void api
-      .get<WhatsAppReminderStatus>('/api/appointments/reminders/whatsapp')
+      .remembered<WhatsAppReminderStatus>('/api/appointments/reminders/whatsapp')
       .then(setWaStatus)
       .catch(() => setWaStatus(null));
   }, []);

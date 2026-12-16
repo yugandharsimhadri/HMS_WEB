@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { DentalCase, DentalCaseProcedure, DentalPackageMaster, DentalToothCondition, Doctor, LabOrder, Patient, Procedure } from '../api/types';
+import type { DentalCase, DentalCaseProcedure, DentalPackageMaster, DentalToothCondition, Doctor, LabOrder, PatientLookup, Procedure } from '../api/types';
 import { CancelWithTestsDialog } from './CancelWithTests';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
 import { useHotkey } from '../shell/hotkeys';
@@ -70,7 +70,7 @@ const lineProblem = (l: { procedureId: string; name: string; price: string }) =>
  * each at its own price), or against a package.
  */
 export function NewCaseCard({ patient, doctors, procedures, packages, packagesFailed, marks, onOpened, onCancel }: {
-  patient: Patient | null;
+  patient: PatientLookup | null;
   doctors: Doctor[];
   procedures: Procedure[];
   packages: DentalPackageMaster[];

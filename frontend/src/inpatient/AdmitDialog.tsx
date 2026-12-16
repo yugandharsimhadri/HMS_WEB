@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { BedBoardItem, Doctor, Patient, PayerType, PaymentMode } from '../api/types';
+import type { BedBoardItem, Doctor, PatientLookup, PayerType, PaymentMode } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { PatientPicker } from '../shell/PatientPicker';
 import { usePatientSearch } from '../shell/usePatientSearch';
@@ -12,7 +12,7 @@ interface Props {
   /** A bed chosen on the board, or none. */
   bedId?: string | null;
   /** Filled in when admitting from an OPD visit. */
-  patient?: Patient | null;
+  patient?: PatientLookup | null;
   doctorId?: string | null;
   visitId?: string | null;
   reason?: string | null;
@@ -26,7 +26,7 @@ interface Props {
  * filled in later from the IP file.
  */
 export function AdmitDialog({ bedId, patient: initialPatient, doctorId, visitId, reason: initialReason, onClose, onAdmitted }: Props) {
-  const [patient, setPatient] = useState<Patient | null>(initialPatient ?? null);
+  const [patient, setPatient] = useState<PatientLookup | null>(initialPatient ?? null);
   const [addingPatient, setAddingPatient] = useState(false);
   const { search, setSearch, matches, reset } = usePatientSearch({ onSingleMatch: setPatient });
 
@@ -58,7 +58,7 @@ export function AdmitDialog({ bedId, patient: initialPatient, doctorId, visitId,
     void api.get<BedBoardItem[]>('/api/inpatient/board').then((all) => {
       setBeds(all.filter((b) => b.status === 'Available'));
     });
-    void api.get<Doctor[]>('/api/doctors').then((all) => {
+    void api.remembered<Doctor[]>('/api/doctors').then((all) => {
       const active = all.filter((d) => d.isActive);
       setDoctors(active);
       if (!doctorId && active.length === 1) setDoctor(active[0].id);

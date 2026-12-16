@@ -182,7 +182,7 @@ public sealed class WhatsAppMessages(
             throw new InvalidOperationException($"This appointment is {appointment.Status.ToString().ToLowerInvariant()}; there is nothing to welcome the patient to.");
 
         // The patient as on file now, not as when the appointment was made.
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == appointment.PatientId);
+        var patient = await db.FindPatientAsync(appointment.PatientId);
         if (patient is null) return null;
         if (string.IsNullOrWhiteSpace(patient.Phone))
             throw new InvalidOperationException($"{patient.Name} has no phone number on file.");
@@ -289,7 +289,7 @@ public sealed class WhatsAppMessages(
     private async Task<Patient?> PatientAsync(Guid id)
     {
         await using var db = await factory.CreateDbContextAsync();
-        return await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        return await db.FindPatientAsync(id);
     }
 
     /// <summary>WhatsApp refuses a template value with a newline, a tab or more than four spaces in a row.</summary>

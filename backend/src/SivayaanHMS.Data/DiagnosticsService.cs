@@ -150,7 +150,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             throw new InvalidOperationException("One of the tests is no longer in the test master. Pick the tests again.");
 
         if (package.IncludesConsultation && package.ConsultationDoctorId is { } doctorId
-            && !await db.Doctors.AnyAsync(d => d.Id == doctorId))
+            && !await db.DoctorExistsAsync(doctorId))
             throw new InvalidOperationException("That doctor is no longer on the list.");
 
         var name = package.Name.Trim();
@@ -209,19 +209,11 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
         await db.SaveChangesAsync();
     }
 
-    /// <summary>The visit number that used this package bill's consultation, or null while it is unused.</summary>
-    private static Task<string?> ConsultationVisitAsync(AppDbContext db, Guid billId) =>
-        db.Visits.Where(v => v.PackageBillId == billId && v.Status != VisitStatus.Cancelled)
-            .Select(v => v.VisitNo).FirstOrDefaultAsync();
-
     /// <summary>What a package bill's consultation is doing: unused (and until when), or used on which visit.</summary>
     public async Task<(string? UsedOnVisit, DateTime? UsedOn)> PackageConsultationAsync(Guid billId)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var visit = await db.Visits.AsNoTracking()
-            .Where(v => v.PackageBillId == billId && v.Status != VisitStatus.Cancelled)
-            .Select(v => new { v.VisitNo, v.ScheduledOn }).FirstOrDefaultAsync();
-        return (visit?.VisitNo, visit?.ScheduledOn);
+        return await PackageCover.UsedForBillAsync(db, billId);
     }
 
     // ── Billing ────────────────────────────────────────────────────────────
@@ -264,7 +256,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
             : null;
 
         if (existing?.PackageId is { } soldPackage && soldPackage != packageId
-            && await ConsultationVisitAsync(db, existing.Id) is { } usedBy)
+            && (await PackageCover.UsedForBillAsync(db, existing.Id)).VisitNo is { } usedBy)
             throw new InvalidOperationException(
                 $"The consultation in {existing.PackageName} on this bill was used on visit {usedBy}, so the package cannot be removed or changed.");
 
@@ -430,7 +422,7 @@ public class DiagnosticsService(IDbContextFactory<AppDbContext> factory)
 
         if (bill.Status == DiagnosticBillStatus.Completed)
             throw new InvalidOperationException("This bill is Completed and can no longer be deleted.");
-        if (await ConsultationVisitAsync(db, bill.Id) is { } usedBy)
+        if ((await PackageCover.UsedForBillAsync(db, bill.Id)).VisitNo is { } usedBy)
             throw new InvalidOperationException(
                 $"The consultation in {bill.PackageName} on this bill was used on visit {usedBy}, so the bill cannot be deleted.");
         await IpLink.EnsureOpenAsync(db, bill.AdmissionId);

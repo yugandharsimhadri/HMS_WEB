@@ -9,7 +9,7 @@ import {
 } from '../clinical/growthReference';
 
 interface Props {
-  patient: Patient;
+  patient: Partial<Pick<Patient, 'dateOfBirth' | 'age' | 'ageMonths'>>;
   history: GrowthMeasurement[];
   metric: GrowthMetric;
 }

@@ -226,5 +226,8 @@ Added after parity, on the clinic's request — not in HMS_WPF. Details in `docs
 - **Cancellation reasons + audit** (eb75a1d): cancelling a case, taking a procedure off, cancelling
   lab tests or dental lab work requires a reason and writes `AuditLog`. Cancelling a case cancels
   its unsampled lab tests; a procedure removal offers to.
+- **Lab results are the shared panel** (Dec 2026, `clinical/LabResults.tsx`): the same list and the
+  same verified-only rule (`LabRelease`) as every other department. The chosen patient is carried
+  from and to the other patient screens.
 - Several procedures per case, tooth chart, treatment plans, lab work, X-rays (78c898f); tooth
   drawings (ebfa76f).

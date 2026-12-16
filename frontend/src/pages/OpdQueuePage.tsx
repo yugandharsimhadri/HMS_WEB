@@ -2,7 +2,7 @@ import { useGeneralSettings, useSettings } from '../settings/SettingsContext';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { ClinicProfile, ClinicSession, Doctor, Visit, VisitPharmacyBill, VisitStatus } from '../api/types';
+import type { ClinicProfile, ClinicSession, Doctor, OpdDay, Visit, VisitPharmacyBill, VisitStatus } from '../api/types';
 import { describeSession, isInSession, SESSIONS } from '../opd/session';
 import { BookVisitDialog } from '../opd/BookVisitDialog';
 import { CollectFeeDialog } from '../opd/CollectFeeDialog';
@@ -80,25 +80,23 @@ export function OpdQueuePage() {
 
   const refresh = useCallback(async (forDate: string) => {
     try {
-      const [visits, bills] = await Promise.all([
-        api.get<Visit[]>(`/api/visits?date=${forDate}`),
-        // Optional: without it the queue simply offers no Med bill button.
-        api.get<VisitPharmacyBill[]>(`/api/pharmacy/visit-bills?date=${forDate}`).catch(() => [] as VisitPharmacyBill[]),
-      ]);
-      setAll(visits);
-      // Oldest first from the server, so the last one kept for a visit is its latest bill.
-      setMedBills(new Map(bills.map((b) => [b.visitId, b])));
+      const day = await api.get<OpdDay>(`/api/visits/day?date=${forDate}`);
+      if (day.visits) setAll(day.visits);
+      else setError('Could not load the queue.');
+      // Optional: without them the queue simply offers no Med bill button. Oldest first from
+      // the server, so the last one kept for a visit is its latest bill.
+      setMedBills(new Map((day.pharmacyBills ?? []).map((b) => [b.visitId, b])));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load the queue.');
     }
   }, []);
 
   useEffect(() => {
-    void api.get<Doctor[]>('/api/doctors').then(setDoctors).catch(() => {
+    void api.remembered<Doctor[]>('/api/doctors').then(setDoctors).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
-    void api.get<ClinicProfile>('/api/settings/clinic').then(setClinic).catch(() => {
+    void api.remembered<ClinicProfile>('/api/settings/clinic').then(setClinic).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });

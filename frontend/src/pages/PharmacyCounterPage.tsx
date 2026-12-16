@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, ApiError, openPdf } from '../api/client';
-import type { AdmissionRow, Batch, CounterVisit, DispensingUnit, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
+import type { AdmissionRow, Batch, CounterDay, CounterVisit, DispensingUnit, PaymentMode, PharmacyProfile, Product, Sale, Visit } from '../api/types';
 import { CounterPatientBox } from '../pharmacy/CounterPatientBox';
 import { awaitingPharmacy, type CounterCustomer } from '../pharmacy/counterCustomer';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
@@ -144,23 +144,24 @@ export function PharmacyCounterPage() {
   // accident.
   const [highlight, setHighlight] = useState(-1);
 
-  // Only fetched when the clinic bills medicines to IP; the patient box is handed an empty
-  // list otherwise (see below), so nothing needs emptying here.
-  useEffect(() => {
-    if (!linkedBilling) return;
-    void api.get<AdmissionRow[]>('/api/inpatient/admissions?status=Admitted')
-      .then(setAdmitted).catch(() => setAdmitted([]));
-  }, [linkedBilling]);
-
-  /** Today's OPD for the patient box - again whenever it is opened, as the doctor finishes more. */
+  /** Today's OPD for the patient box, and who is in a bed where medicines go on the IP bill -
+   *  again whenever it is opened, as the doctor finishes more. Opening the screen also opens
+   *  the box, so asking twice within a couple of seconds asks once. */
+  const askedForVisits = useRef(0);
   const reloadVisits = () => {
-    void api.get<CounterVisit[]>('/api/pharmacy/counter-visits').then(setCounterVisits).catch(() => {
+    if (Date.now() - askedForVisits.current < 2000) return;
+    askedForVisits.current = Date.now();
+    void api.get<CounterDay>('/api/pharmacy/counter').then((day) => {
+      if (day.visits) setCounterVisits(day.visits);
+      if (day.admitted) setAdmitted(day.admitted);
+    }).catch(() => {
       // Optional enrichment: the register search and walk-in names still work without it.
+      askedForVisits.current = 0;
     });
   };
 
   useEffect(() => {
-    void api.get<PharmacyProfile>('/api/settings/pharmacy')
+    void api.remembered<PharmacyProfile>('/api/settings/pharmacy')
       .then((p) => setGstRegistered(p.gstRegistered))
       .catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
@@ -340,7 +341,7 @@ export function PharmacyCounterPage() {
     const alreadyOnBill = lines.filter((l) => l.productId === product.id).reduce((s, l) => s + l.quantity, 0);
 
     try {
-      const result = await api.post<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
+      const result = await api.ask<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
         productId: product.id,
         units: alreadyOnBill + adding,
         preferBatchId,
@@ -437,7 +438,7 @@ export function PharmacyCounterPage() {
     }
 
     try {
-      const result = await api.post<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
+      const result = await api.ask<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
         productId: row.productId,
         units: wanted,
       });
@@ -509,30 +510,13 @@ export function PharmacyCounterPage() {
     try {
       const visit = await api.get<Visit>(`/api/visits/${visitId}`);
 
-      // A prescription is a handful of lines, so it asks about a handful of
-      // medicines. Fetching the entire catalogue with every batch to match
-      // them cost 1.7 MB; a few small searches cost a few kilobytes, and the
-      // name fallback below still works because the search matches on name.
-      const wanted = new Map<string, Product>();
-      for (const item of visit.prescription) {
-        if (item.productId && !wanted.has(item.productId)) {
-          const p = await api.get<Product>(`/api/pharmacy/products/${item.productId}`).catch(() => null);
-          if (p) wanted.set(p.id, p);
-        }
-        if (!item.productId) {
-          // Written by hand ("Dolo 650 mg"), not picked from the catalogue: search for it as
-          // written, and by its first word too, since the strength is its own field here.
-          const firstWord = item.medicineName.trim().split(/\s+/)[0] ?? '';
-          for (const term of [item.medicineName, firstWord]) {
-            if (!term) continue;
-            const found = await api
-              .get<Product[]>(`/api/pharmacy/products?term=${encodeURIComponent(term)}&take=10`)
-              .catch(() => [] as Product[]);
-            for (const p of found) if (!wanted.has(p.id)) wanted.set(p.id, p);
-          }
-        }
-      }
-      const catalogue = [...wanted.values()];
+      // A prescription is a handful of lines, so it asks about a handful of medicines, in
+      // one question: those picked from the catalogue by id, and for one written by hand
+      // ("Dolo 650 mg") whatever that name, or its first word, finds. Which of them the
+      // doctor meant is decided below.
+      const catalogue = visit.prescription.length === 0 ? [] : await api.ask<Product[]>('/api/pharmacy/products/match', {
+        lines: visit.prescription.map((item) => ({ productId: item.productId ?? null, medicineName: item.medicineName })),
+      });
 
       // Name and strength together, the way the doctor writes it: "Dolo 650 mg" is the
       // medicine "Dolo" at strength "650 mg", never its 500 mg sibling.
@@ -545,20 +529,25 @@ export function PharmacyCounterPage() {
           ?? catalogue.find((p) => p.name.toLowerCase().includes(w));
       };
 
+      const found = visit.prescription.map((item) => ({
+        item,
+        product: (item.productId ? catalogue.find((p) => p.id === item.productId) : undefined) ?? byName(item.medicineName),
+        wanted: Math.max(1, item.quantity),
+      }));
+
+      // The batches for all of them, again in one question.
+      const asks = found.flatMap((f) => (f.product ? [{ productId: f.product.id, units: f.wanted }] : []));
+      const stock = asks.length === 0 ? [] : await api.ask<{ allocations: Allocation[]; shortfall: number }[]>(
+        '/api/pharmacy/allocate-many', asks);
+
       const missing: string[] = [];
       const partial: string[] = [];
       let next = lines;
+      let answer = 0;
 
-      for (const item of visit.prescription) {
-        let product = item.productId ? catalogue.find((p) => p.id === item.productId) : undefined;
-        product ??= byName(item.medicineName);
-
+      for (const { item, product, wanted } of found) {
         if (!product) { missing.push(item.medicineName); continue; }
-
-        const wanted = Math.max(1, item.quantity);
-        const result = await api.post<{ allocations: Allocation[]; shortfall: number }>('/api/pharmacy/allocate', {
-          productId: product.id, units: wanted,
-        });
+        const result = stock[answer++];
 
         if (result.allocations.length === 0) { missing.push(`${item.medicineName} (no stock)`); continue; }
         // Say so rather than quietly billing less than the doctor wrote.

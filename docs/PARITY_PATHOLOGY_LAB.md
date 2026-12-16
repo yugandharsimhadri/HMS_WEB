@@ -296,6 +296,11 @@ git show origin/Dentist_Pathology:src/Pharma.App/Views/PathologyLabView.xaml
   active one is refused; Masters marks those already there. A result whose analyte has since left
   the report stays on the screen and can be corrected.
 
+- **Results outside the lab** (Dec 2026, not on the desktop): Patients, Pediatrics, Gynecology, the
+  in-patient file, the Dentist and the consultation show a patient's results to Doctor and Admin
+  (`GET /api/patients/{id}/lab-results`). Readings and summary only once Verified or Completed
+  (`LabRelease`); before that, just how far the test has got.
+
 - **A summary at the end of each test** (Dec 2026, a clinic's request; not on the desktop).
   Stored in `LabOrderReport.Notes`, saved with the test's results, printed as "Summary" by all
   three formats, optional at Verify.

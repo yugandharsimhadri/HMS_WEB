@@ -30,25 +30,18 @@ public class PlatformMastersController(SharedMasterService masters) : Controller
     [HttpPost("import-profiles")]
     public async Task<ActionResult<SharedImportProfileDto>> SaveImportProfile([FromBody] SharedImportProfileDto input)
     {
-        try
+        var saved = await masters.SaveImportProfileAsync(new ImportProfile
         {
-            var saved = await masters.SaveImportProfileAsync(new ImportProfile
-            {
-                Id = input.Id,
-                Name = input.Name ?? "",
-                Description = input.Description,
-                ColumnMap = input.ColumnMap ?? "",
-                DateFormats = input.DateFormats ?? "",
-                ExpiryFormats = input.ExpiryFormats ?? "",
-                DefaultGstRate = input.DefaultGstRate,
-                IsActive = input.IsActive,
-            });
-            return Ok(ToDto(saved));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+            Id = input.Id,
+            Name = input.Name ?? "",
+            Description = input.Description,
+            ColumnMap = input.ColumnMap ?? "",
+            DateFormats = input.DateFormats ?? "",
+            ExpiryFormats = input.ExpiryFormats ?? "",
+            DefaultGstRate = input.DefaultGstRate,
+            IsActive = input.IsActive,
+        });
+        return Ok(ToDto(saved));
     }
 
     private static SharedImportProfileDto ToDto(ImportProfile p) => new(

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { DentalToothCondition, DentalToothRecord, Patient } from '../api/types';
+import type { DentalToothCondition, DentalToothRecord, PatientLookup } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ToothChart, ToothLegend } from './ToothChart';
 import { CONDITIONS, conditionLabel, day } from './teeth';
@@ -14,7 +14,7 @@ const LOWER_JAW = ['3', '4', '7', '8'];
  * with it. Click a tooth to set or clear its condition.
  */
 export function ChartTab({ patient, records, onChanged, onStatus }: {
-  patient: Patient;
+  patient: PatientLookup;
   records: DentalToothRecord[];
   onChanged: () => Promise<void>;
   onStatus: (message: string) => void;

@@ -19,7 +19,7 @@ export function DoctorEditorDialog({ existing, onClose, onSaved }: Props) {
     existing?.specialityIds?.length ? existing.specialityIds : existing?.specialityId ? [existing.specialityId] : []);
   const [specialities, setSpecialities] = useState<DoctorSpeciality[]>([]);
   useEffect(() => {
-    void api.get<DoctorSpeciality[]>('/api/doctors/specialities?includeInactive=true').then((list) => {
+    void api.remembered<DoctorSpeciality[]>('/api/doctors/specialities?includeInactive=true').then((list) => {
       setSpecialities(list);
       setSpecialityIds((current) => current.length > 0 ? current
         : list.filter((s) => s.code === 'general-physician').map((s) => s.id));

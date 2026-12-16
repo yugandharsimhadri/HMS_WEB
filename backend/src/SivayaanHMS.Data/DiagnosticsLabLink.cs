@@ -145,7 +145,7 @@ public static class DiagnosticsLabLink
 
         var reached = order.Status switch
         {
-            LabOrderStatus.Verified or LabOrderStatus.Completed => DiagnosticBillStatus.ResultReceived,
+            _ when order.Status.IsReleased() => DiagnosticBillStatus.ResultReceived,
             LabOrderStatus.SampleCollected or LabOrderStatus.ResultEntered => DiagnosticBillStatus.SampleCollected,
             _ => DiagnosticBillStatus.Ordered,
         };

@@ -11,6 +11,7 @@ Read next, only as needed:
 - `docs/DATABASE_RELEASES.md` — how a release migrates the clinic's real database.
 - `docs/PERFORMANCE.md` — many clinics on one server: rules, load test, tuning.
 - `docs/SHARED_MASTERS.md` — lists kept once for every clinic, and how to add one.
+- `docs/architecture/MODULAR_API_PLAN.md` — fewer API calls, shared patient search and lab results, modules: phases 0–4 built, 5–6 (separate APIs) only if needed.
 - `dev/README.md` — the scripts below in detail.
 
 ---
@@ -22,6 +23,7 @@ Read next, only as needed:
 | Run the API (http://localhost:5130, db `sivayaanhms_localdev`) | `.\dev\Start-DevApi.ps1` |
 | Run the frontend (http://localhost:5173) | `cd frontend; npm run dev` |
 | Backend tests (Release; can run while the dev API is up) | `.\dev\Run-Tests.ps1` or `-Filter "FullyQualifiedName~Dental"` |
+| Browser tests: real browser, API and throwaway database (~3 min); `-Calls` counts each screen's API calls | `.\dev\Run-BrowserTests.ps1` |
 | Frontend gate (tsc + oxlint at 0 warnings) | `.\dev\Check-Frontend.ps1` |
 | Commit + push, with secret scan | `.\dev\Commit-Push.ps1 -Paths backend,frontend/src,docs -MessageFile msg.txt` |
 | Release packages (API zip, frontend zip, migration SQL) | `.\dev\Build-Package.ps1` (or `-FrontendOnly`) |
@@ -43,7 +45,8 @@ Read next, only as needed:
    A change to queries, indexes, search, reports or the dashboard also passes
    `.\dev\Run-LoadTest.ps1 -Quick` (the full run before a release) — `docs/PERFORMANCE.md`.
 2. `.\dev\Check-Frontend.ps1` passes (tsc clean, oxlint **0** warnings).
-3. Checked in the browser against the dev API + `npm run dev`.
+3. Checked in the browser against the dev API + `npm run dev`; `.\dev\Run-BrowserTests.ps1` passes when
+   a screen, its calls or its labels changed.
 4. **Docs updated in the same commit** — see "Keep the docs current".
 5. Commit only your own files via `dev\Commit-Push.ps1`; end Claude-made commits with the
    `Co-Authored-By:` trailer.
@@ -92,13 +95,37 @@ Read next, only as needed:
 - `BaseEntity`: Id, TenantId, concurrency token, `IsDeleted` (soft delete; global filter hides it).
 - Services take `IDbContextFactory<AppDbContext>` and `IClock` (use `clock.Now`, never
   `DateTime.Now`). Rule violations throw `InvalidOperationException("plain sentence")`;
-  controllers turn that into `400` with the message, which the screen shows as-is.
+  `RuleErrorFilter` turns that into `400` with the message, which the screen shows as-is. Don't
+  catch it in a controller, unless the answer is something other than a 400.
 - Money-changing operations run in a transaction.
 - Enums are the API contract — check `Enums.cs` before writing TypeScript unions.
 - Print = server-side PDF returned inline; the frontend fetches it as a blob (`openPdf`).
 - Reports: add a `ReportKind` + title/file stem/range flag in `ReportTable.cs`, a builder in
   `ReportsController`, the kind in `frontend/src/api/types.ts`, a tab in `ReportsPage.tsx`.
   A report's range is at most a year (`[ReportRangeLimit]`, 366 days).
+
+### Modules — one owner for each table
+
+`ModuleBoundaryTests` says which module owns each table and which file belongs to which module. A
+new table or a new file that reads the database must be added there. To use another module's data,
+call its service or its piece in `Data/Modules` (`PatientDirectory`, `DoctorDirectory`, `Stock`,
+`LabOrdering`, `PackageCover`, `AppointmentBook`) — they take the caller's context, so it stays one
+transaction. The list of exceptions may only get shorter.
+
+### One call per screen
+
+- A screen asks **at most 2 things to open, 1 when a patient is chosen** (`ScreenCallsWorkflow`, run
+  by `Run-BrowserTests.ps1 -Calls`). Add what a screen needs to its grouped endpoint
+  (`/api/app/start`, `.../workspace`, `.../lists`, `/day`, `/counter`, `/consultation`, `/record`).
+- Grouped endpoints call the existing services, never copy their rules, and read through
+  `ScreenParts`: at most 3 at a time, and a part that fails is `null` and named in `notLoaded`. Each part
+  keeps the role and module check of its own endpoint; `ScreenEndpointTests` compares the two.
+
+### Lab values leave the laboratory only once verified
+
+`LabRelease` (Verified or Completed) decides it on the server, for every screen. Show a patient's
+results with `LabResultsService` / `clinical/LabResults.tsx`; a new way of reading `LabResults` outside
+the lab must ask `LabRelease` too. Outside the lab they are for Doctor and Admin.
 
 ### Many clinics on one server — performance rules (`docs/PERFORMANCE.md`)
 
@@ -196,6 +223,14 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
   the server's message).
 - Load screen data with `useLoad(loader)` (`shell/useLoad.ts`) — a `useEffect` that sets state
   fails lint (`react/set-state-in-effect`). Memoise loaders with `useCallback`.
+- `api.remembered(path)` for lists that hardly change (doctors, tests, packages, procedures, settings);
+  `api.get` for everything else. Never remember stock, queue, bills, beds, results or a patient. A
+  save drops what is remembered unless its path is a day's transaction in `api/store.ts`. Copy a
+  remembered answer before changing it. `api.ask` is a POST that only reads.
+- Patient boxes: `usePatientSearch`, or `findPatients` where the box is its own (counter, Book visit,
+  Ctrl K). Pass `onSingleMatch` for "one exact match is chosen". `useCarriedPatient` keeps the patient
+  when moving between departments — the id in the address, never a name or phone.
+- Master editors: `shell/MasterEditorDialog` + `useMasterEditor`; write only the fields.
 - Modals: `overlay` / `overlay-card` / `overlay-head` / `overlay-body` / `overlay-actions` markup
   with `useModalBehaviour(onClose)` (Esc, focus). Confirmations of cancels use `ReasonDialog`.
 - **Never `window.confirm` / `alert` / `prompt`.** They ignore the theme, cannot carry a reason,

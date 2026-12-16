@@ -28,7 +28,7 @@ export function useLoadedList<T>(path: string, enabled = true) {
     if (!enabled) return;
     setLoading(true);
     try {
-      setItems(await api.get<T[]>(path));
+      setItems(await api.remembered<T[]>(path));
       setFailed(false);
     } catch {
       // Keeps whatever was already loaded. A failed refresh should not make

@@ -17,15 +17,17 @@ public sealed class ReportsWorkflow() : Workflow(
             "Reports opens on the Day Book, already showing today.",
             async () =>
             {
-                await c.NavigateAsync("Reports", "Reports");
-                await c.ExpectVisibleAsync("Day Book");
+                // The heading is the report's own name, not the menu's.
+                await c.NavigateAsync("Reports", "Day book");
             });
 
         await c.StepAsync(
             "Switching to the OPD Register lists every visit booked today by name — including the one just booked in this run.",
             async () =>
             {
-                await c.Button("OPD Register").ClickAsync();
+                await c.Button("Choose report").ClickAsync();
+                await c.Dialog.GetByText("OPD register").First.ClickAsync();
+                await c.ExpectHeadingAsync("OPD register");
                 await c.ExpectVisibleAsync(DemoData.PatientOneName);
             });
     }

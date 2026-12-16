@@ -42,6 +42,12 @@ public record AddXrayRequest(
 /// <summary>The medical alert as the screen reads it, with the patient's allergies beside it.</summary>
 public record MedicalHistoryDto(List<string> Conditions, string? Notes, string? Allergies, DateTime? UpdatedOn, string? UpdatedBy);
 
+/// <summary>What the Dentist screen shows on choosing a patient. A part is null when its module is
+/// off or it could not be read (then it is in <paramref name="NotLoaded"/>).</summary>
+public record DentalWorkspace(
+    List<DentalCase>? Cases, List<DentalToothRecord>? Chart, MedicalHistoryDto? MedicalHistory,
+    IReadOnlyList<string> MedicalConditions, List<LabOrder>? LabTests, IReadOnlyList<string> NotLoaded);
+
 /// <summary>
 /// The dental records around the cases: tooth chart, medical alerts, treatment plans, lab
 /// work and X-rays. Cases themselves are in <see cref="DentistController"/>.
@@ -51,14 +57,34 @@ public record MedicalHistoryDto(List<string> Conditions, string? Notes, string? 
 [Route("api/dentist")]
 public class DentalRecordsController(DentalRecordsService records, IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
+    /// <summary>The patient's cases, chart, medical alert and lab tests in one answer.</summary>
+    [HttpGet("patients/{patientId:guid}/workspace")]
+    public async Task<ActionResult<DentalWorkspace>> Workspace(
+        Guid patientId, [FromServices] DentistService dentist, [FromServices] SettingsService settings,
+        [FromServices] ILogger<DentalRecordsController> logger)
+    {
+        var labOn = (await settings.GetGeneralAsync()).PathologyLabEnabled;
+        using var parts = new ScreenParts(logger);
+        var cases = parts.ReadAsync("cases", async () => (List<DentalCase>?)await dentist.GetCasesByPatientAsync(patientId));
+        var chart = parts.ReadAsync("chart", async () => (List<DentalToothRecord>?)await records.GetChartAsync(patientId));
+        var history = parts.ReadAsync("medicalHistory", () => MedicalHistoryOfAsync(patientId));
+        var labTests = parts.ReadAsync("labTests", async () => (List<LabOrder>?)await records.GetLabTestsAsync(patientId), wanted: labOn);
+        await Task.WhenAll(cases, chart, history, labTests);
+        return Ok(new DentalWorkspace(cases.Result, chart.Result, history.Result,
+            DentalRecordsService.MedicalConditions, labTests.Result, parts.NotLoaded()));
+    }
+
     // ── Tooth chart ─────────────────────────────────────────────────────────
 
     [HttpGet("patients/{patientId:guid}/chart")]
     public async Task<List<DentalToothRecord>> Chart(Guid patientId) => await records.GetChartAsync(patientId);
 
     [HttpPost("patients/{patientId:guid}/chart")]
-    public Task<IActionResult> SetTooth(Guid patientId, SetToothRequest request)
-        => Run(async () => { await records.SetToothAsync(patientId, request.Tooth, request.Condition, request.Note); return NoContent(); });
+    public async Task<IActionResult> SetTooth(Guid patientId, SetToothRequest request)
+    {
+        await records.SetToothAsync(patientId, request.Tooth, request.Condition, request.Note);
+        return NoContent();
+    }
 
     // ── Medical alerts ──────────────────────────────────────────────────────
 
@@ -67,10 +93,13 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
 
     [HttpGet("patients/{patientId:guid}/medical-history")]
     public async Task<ActionResult<MedicalHistoryDto>> MedicalHistory(Guid patientId)
+        => await MedicalHistoryOfAsync(patientId) is { } history ? history : NotFound();
+
+    private async Task<MedicalHistoryDto?> MedicalHistoryOfAsync(Guid patientId)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId);
-        if (patient is null) return NotFound();
+        var patient = await db.FindPatientAsync(patientId);
+        if (patient is null) return null;
         var history = await records.GetMedicalHistoryAsync(patientId);
         return new MedicalHistoryDto(
             history?.Conditions.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() ?? [],
@@ -78,12 +107,11 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
     }
 
     [HttpPost("patients/{patientId:guid}/medical-history")]
-    public Task<IActionResult> SaveMedicalHistory(Guid patientId, SaveMedicalHistoryRequest request)
-        => Run(async () =>
-        {
-            await records.SaveMedicalHistoryAsync(patientId, request.Conditions, request.Notes, User.Identity?.Name);
-            return NoContent();
-        });
+    public async Task<IActionResult> SaveMedicalHistory(Guid patientId, SaveMedicalHistoryRequest request)
+    {
+        await records.SaveMedicalHistoryAsync(patientId, request.Conditions, request.Notes, User.Identity?.Name);
+        return NoContent();
+    }
 
     // ── Treatment plans ─────────────────────────────────────────────────────
 
@@ -96,18 +124,21 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
     [HttpPut("plans/{id:guid}")]
     public Task<IActionResult> UpdatePlan(Guid id, SavePlanRequest request) => SavePlan(id, request);
 
-    private Task<IActionResult> SavePlan(Guid? id, SavePlanRequest request)
-        => Run(async () => Ok(await records.SavePlanAsync(
+    private async Task<IActionResult> SavePlan(Guid? id, SavePlanRequest request)
+        => Ok(await records.SavePlanAsync(
             id, request.PatientId, request.DoctorId, request.Title, request.Notes,
-            request.Items.Select(i => new DentalRecordsService.PlanLine(i.Id, i.ProcedureId, i.Teeth, i.Price, i.Notes, i.Name)).ToList())));
+            request.Items.Select(i => new DentalRecordsService.PlanLine(i.Id, i.ProcedureId, i.Teeth, i.Price, i.Notes, i.Name)).ToList()));
 
     [HttpPost("plans/{id:guid}/status")]
-    public Task<IActionResult> SetPlanStatus(Guid id, SetPlanStatusRequest request)
-        => Run(async () => { await records.SetPlanStatusAsync(id, request.Status); return NoContent(); });
+    public async Task<IActionResult> SetPlanStatus(Guid id, SetPlanStatusRequest request)
+    {
+        await records.SetPlanStatusAsync(id, request.Status);
+        return NoContent();
+    }
 
     [HttpPost("plans/{id:guid}/start")]
-    public Task<IActionResult> StartPlanItems(Guid id, StartPlanItemsRequest request)
-        => Run(async () => Ok(await records.StartPlanItemsAsync(id, request.ItemIds, request.Together)));
+    public async Task<IActionResult> StartPlanItems(Guid id, StartPlanItemsRequest request)
+        => Ok(await records.StartPlanItemsAsync(id, request.ItemIds, request.Together));
 
     // ── Lab work ────────────────────────────────────────────────────────────
 
@@ -126,17 +157,17 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
     [HttpPut("lab-work/{id:guid}")]
     public Task<IActionResult> UpdateLabWork(Guid id, SaveLabWorkRequest request) => SaveLabWork(id, request);
 
-    private Task<IActionResult> SaveLabWork(Guid id, SaveLabWorkRequest r)
-        => Run(async () => Ok(await records.SaveLabWorkAsync(new DentalLabWork
+    private async Task<IActionResult> SaveLabWork(Guid id, SaveLabWorkRequest r)
+        => Ok(await records.SaveLabWorkAsync(new DentalLabWork
         {
             Id = id, PatientId = r.PatientId, CaseId = r.CaseId, LabName = r.LabName ?? "", WorkType = r.WorkType ?? "",
             Teeth = r.Teeth, Shade = r.Shade, Material = r.Material, SentOn = r.SentOn ?? default, DueOn = r.DueOn,
             LabCost = r.LabCost, Notes = r.Notes,
-        })));
+        }));
 
     [HttpPost("lab-work/{id:guid}/status")]
-    public Task<IActionResult> SetLabStatus(Guid id, SetLabStatusRequest request)
-        => Run(async () => Ok(await records.SetLabStatusAsync(id, request.Status, request.Reason, User.Identity?.Name)));
+    public async Task<IActionResult> SetLabStatus(Guid id, SetLabStatusRequest request)
+        => Ok(await records.SetLabStatusAsync(id, request.Status, request.Reason, User.Identity?.Name));
 
     // ── Lab tests (Pathology Lab) ───────────────────────────────────────────
 
@@ -144,8 +175,8 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
     public async Task<List<LabOrder>> LabTests(Guid patientId) => await records.GetLabTestsAsync(patientId);
 
     [HttpPost("lab-tests")]
-    public Task<IActionResult> OrderLabTests(OrderLabTestsRequest r)
-        => Run(async () => Ok(await records.OrderLabTestsAsync(r.PatientId, r.CaseId, r.DoctorId, r.ReportIds ?? [], r.PackageId, r.Remarks)));
+    public async Task<IActionResult> OrderLabTests(OrderLabTestsRequest r)
+        => Ok(await records.OrderLabTestsAsync(r.PatientId, r.CaseId, r.DoctorId, r.ReportIds ?? [], r.PackageId, r.Remarks));
 
     [HttpPost("patients/{patientId:guid}/lab-tests/seen")]
     public async Task<IActionResult> LabTestsSeen(Guid patientId)
@@ -155,8 +186,11 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
     }
 
     [HttpPost("lab-tests/{id:guid}/cancel")]
-    public Task<IActionResult> CancelLabTests(Guid id, CancelReasonRequest request)
-        => Run(async () => { await records.CancelLabTestsAsync(id, request.Reason, User.Identity?.Name); return NoContent(); });
+    public async Task<IActionResult> CancelLabTests(Guid id, CancelReasonRequest request)
+    {
+        await records.CancelLabTestsAsync(id, request.Reason, User.Identity?.Name);
+        return NoContent();
+    }
 
     // ── X-rays ──────────────────────────────────────────────────────────────
 
@@ -165,21 +199,20 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
 
     [HttpPost("xrays")]
     [RequestSizeLimit(16 * 1024 * 1024)]
-    public Task<IActionResult> AddXray(AddXrayRequest r)
-        => Run(async () =>
+    public async Task<IActionResult> AddXray(AddXrayRequest r)
+    {
+        var image = Decode(r.Image);
+        return Ok(await records.AddXrayAsync(new DentalXray
         {
-            var image = Decode(r.Image);
-            return Ok(await records.AddXrayAsync(new DentalXray
-            {
-                PatientId = r.PatientId, CaseId = r.CaseId, Type = r.Type, Teeth = r.Teeth,
-                TakenOn = r.TakenOn ?? default, Findings = r.Findings, Charge = r.Charge,
-            }, image, r.Image?.ContentType, r.Image?.FileName));
-        });
+            PatientId = r.PatientId, CaseId = r.CaseId, Type = r.Type, Teeth = r.Teeth,
+            TakenOn = r.TakenOn ?? default, Findings = r.Findings, Charge = r.Charge,
+        }, image, r.Image?.ContentType, r.Image?.FileName));
+    }
 
     [HttpPost("xrays/{id:guid}/image")]
     [RequestSizeLimit(16 * 1024 * 1024)]
-    public Task<IActionResult> SetXrayImage(Guid id, XrayImageRequest request)
-        => Run(async () => Ok(await records.SetXrayImageAsync(id, Decode(request)!, request.ContentType, request.FileName)));
+    public async Task<IActionResult> SetXrayImage(Guid id, XrayImageRequest request)
+        => Ok(await records.SetXrayImageAsync(id, Decode(request)!, request.ContentType, request.FileName));
 
     [HttpGet("xrays/{id:guid}/image")]
     public async Task<IActionResult> XrayImage(Guid id)
@@ -191,8 +224,11 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
     }
 
     [HttpPost("xrays/{id:guid}/remove")]
-    public Task<IActionResult> RemoveXray(Guid id)
-        => Run(async () => { await records.DeleteXrayAsync(id); return NoContent(); });
+    public async Task<IActionResult> RemoveXray(Guid id)
+    {
+        await records.DeleteXrayAsync(id);
+        return NoContent();
+    }
 
     private static byte[]? Decode(XrayImageRequest? image)
     {
@@ -209,11 +245,5 @@ public class DentalRecordsController(DentalRecordsService records, IDbContextFac
         {
             throw new InvalidOperationException("The picture could not be read.");
         }
-    }
-
-    private async Task<IActionResult> Run(Func<Task<IActionResult>> action)
-    {
-        try { return await action(); }
-        catch (InvalidOperationException ex) { return BadRequest(ex.Message); }
     }
 }

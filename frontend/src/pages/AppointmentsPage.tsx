@@ -7,7 +7,7 @@ import type {
   BookAppointmentResult,
   CheckInResult,
   Doctor,
-  Patient,
+  PatientLookup,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ShortcutHints } from '../shell/ShortcutHints';
@@ -73,7 +73,7 @@ export function AppointmentsPage() {
   const [dailyError, setDailyError] = useState<string | null>(null);
 
   // ── Book ───────────────────────────────────────────────────────────────
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<PatientLookup | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
   const [doctorId, setDoctorId] = useState('');
   const [chosenContext, setChosenContext] = useState<AppointmentModuleContext>('General');
@@ -97,7 +97,7 @@ export function AppointmentsPage() {
 
   useEffect(() => {
     void api
-      .get<Doctor[]>('/api/doctors')
+      .remembered<Doctor[]>('/api/doctors')
       .then((d) => {
         setDoctors(d);
         // Match the previous pick back up by id, never by object identity —

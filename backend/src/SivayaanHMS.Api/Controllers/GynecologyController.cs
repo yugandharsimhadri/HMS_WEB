@@ -119,14 +119,7 @@ public class GynecologyController(GynecologyService gynecology, SettingsService 
     private async Task<ActionResult<T>> Run<T>(Func<Task<ActionResult<T>>> action)
     {
         if (!(await settings.GetGeneralAsync()).GynecologyEnabled) return Conflict(Off);
-        try
-        {
-            return await action();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return await action();
     }
 
     /// <summary>Runs a change to a pregnancy and answers with the patient's chart as it now stands.</summary>

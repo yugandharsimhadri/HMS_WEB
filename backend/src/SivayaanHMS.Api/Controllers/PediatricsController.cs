@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -63,6 +64,11 @@ public record RecordGrowthRequest(
     DateTime MeasuredOn, decimal? WeightKg, decimal? HeightCm, decimal? HeadCircumferenceCm);
 
 public record SetProcedureBillStatusRequest(ProcedureBillStatus Status);
+
+/// <summary>What the Pediatrics screen shows on choosing a child.</summary>
+public record PediatricWorkspace(
+    Patient? Patient, List<GrowthMeasurement>? Growth, List<VaccinationRecord>? Vaccinations, List<ImmunizationCardRow>? ImmunizationCard,
+    IReadOnlyList<string> NotLoaded);
 
 /// <summary>
 /// What saving produced, so the screen can report the bill and how many
@@ -166,15 +172,8 @@ public class PediatricsController(
         vaccine.SequenceOrder = request.SequenceOrder;
         vaccine.Active = request.Active;
 
-        try
-        {
-            await pediatrics.SaveVaccineAsync(vaccine);
-            return Ok(vaccine);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await pediatrics.SaveVaccineAsync(vaccine);
+        return Ok(vaccine);
     }
 
     [HttpPost("vaccines/{id:guid}/active")]
@@ -191,15 +190,8 @@ public class PediatricsController(
     [HttpPost("vaccines/{id:guid}/remove")]
     public async Task<IActionResult> DeleteVaccine(Guid id)
     {
-        try
-        {
-            await pediatrics.DeleteVaccineAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await pediatrics.DeleteVaccineAsync(id);
+        return NoContent();
     }
 
     /// <summary>
@@ -229,18 +221,29 @@ public class PediatricsController(
         procedure.Price = request.Price;
         procedure.Active = request.Active;
 
-        try
-        {
-            await bills.SaveProcedureAsync(procedure);
-            return Ok(procedure);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await bills.SaveProcedureAsync(procedure);
+        return Ok(procedure);
     }
 
     // ── Per-patient reads ──────────────────────────────────────────────────
+
+    /// <summary>Growth, doses given and the immunization card in one answer.</summary>
+    [HttpGet("patients/{patientId:guid}/workspace")]
+    public async Task<ActionResult<PediatricWorkspace>> Workspace(
+        Guid patientId, [FromServices] ILogger<PediatricsController> logger)
+    {
+        using var parts = new ScreenParts(logger);
+        var growth = parts.ReadAsync("growth", async () => (List<GrowthMeasurement>?)await pediatrics.GetGrowthHistoryAsync(patientId));
+        var doses = parts.ReadAsync("vaccinations", async () => (List<VaccinationRecord>?)await pediatrics.GetVaccinationHistoryAsync(patientId));
+        var card = parts.ReadAsync("immunizationCard", async () => (List<ImmunizationCardRow>?)await pediatrics.GetImmunizationCardAsync(patientId));
+        var patient = parts.ReadAsync("patient", async () =>
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            return await db.FindPatientAsync(patientId);
+        });
+        await Task.WhenAll(growth, doses, card, patient);
+        return Ok(new PediatricWorkspace(patient.Result, growth.Result, doses.Result, card.Result, parts.NotLoaded()));
+    }
 
     [HttpGet("patients/{patientId:guid}/vaccinations")]
     public async Task<ActionResult<List<VaccinationRecord>>> VaccinationHistory(Guid patientId)
@@ -307,17 +310,19 @@ public class PediatricsController(
 
         await using var db = await factory.CreateDbContextAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PatientId);
-        if (patient is null) return BadRequest("Select a patient first.");
+        var start = await this.StartCounterBillAsync(db, settings, ConcessionBill.Procedures,
+            request.PatientId, request.ChargeToIp, request.TransactionNo, request.Discount, request.ConcessionReason);
+        var patient = start.Patient;
 
         var bill = new ProcedureBill
         {
+            AdmissionId = start.AdmissionId,
             Id = request.Id ?? Guid.Empty,
             PatientId = patient.Id,
             PatientName = patient.Name,
             PatientNo = patient.PatientNo,
             PaymentMode = request.PaymentMode,
-            TransactionNo = NullIfBlank(request.TransactionNo),
+            TransactionNo = start.TransactionNo,
             Discount = request.Discount,
             VisitId = request.VisitId,
             ReferredBy = request.VisitId is null ? NullIfBlank(request.ReferredBy) : null
@@ -333,18 +338,7 @@ public class PediatricsController(
             })
             .ToList();
 
-        ProcedureBill saved;
-        try
-        {
-            bill.AdmissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
-            if (bill.AdmissionId is not null) bill.TransactionNo = null;
-            var concession = await this.ConcessionAsync(ConcessionBill.Procedures, request.Discount, request.ConcessionReason);
-            saved = await bills.SaveBillAsync(bill, lines, concession);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var saved = await bills.SaveBillAsync(bill, lines, start.Concession);
 
         var recorded = 0;
         foreach (var draft in request.Vaccinations)
@@ -403,16 +397,7 @@ public class PediatricsController(
     [HttpPost("bills/{id:guid}/remove")]
     public async Task<IActionResult> DeleteBill(Guid id)
     {
-        try
-        {
-            await bills.DeleteBillAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await bills.DeleteBillAsync(id);
+        return NoContent();
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

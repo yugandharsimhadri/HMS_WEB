@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Patient } from '../api/types';
+import type { PatientLookup } from '../api/types';
 import { useHotkey } from './hotkeys';
 
 /**
@@ -15,7 +15,7 @@ import { useHotkey } from './hotkeys';
  * other fields — a quantity, a tooth number — without losing their own keys.
  */
 
-const defaultLabel = (p: Patient): ReactNode => (
+const defaultLabel = (p: PatientLookup): ReactNode => (
   <>
     {p.name} · {p.patientNo} · {`${p.ageText} `}
     {p.gender.charAt(0)}
@@ -37,12 +37,12 @@ export function PatientPicker({
 }: {
   search: string;
   onSearchChange: (value: string) => void;
-  matches: Patient[];
-  onPick: (patient: Patient) => void;
+  matches: PatientLookup[];
+  onPick: (patient: PatientLookup) => void;
   onNewPatient?: () => void;
   /** The shortcut sheet's heading for this screen. */
   group: string;
-  label?: (patient: Patient) => ReactNode;
+  label?: (patient: PatientLookup) => ReactNode;
   placeholder?: string;
   newPatientLabel?: string;
   /** Enter with nothing highlighted chooses the first match. For a picker that is not

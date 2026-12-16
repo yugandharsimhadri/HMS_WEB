@@ -12,6 +12,52 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Fewer calls, lab results in every department, one owner for each table (branch `modular-api`)
+
+Phases 0-4 of `docs/architecture/MODULAR_API_PLAN.md`. **No database change, no migration.** Every
+old endpoint still answers as before, so a browser tab left open keeps working through the release.
+
+**What users see**
+
+- **Lab results** for a Doctor or Admin on Patients, Pediatrics, Gynecology and the in-patient file,
+  beside the Dentist's tab and the consultation history. One look: out of range in red, Print.
+- **A lab value shows only once the lab has verified it.** The consultation history used to show
+  values while they were still being typed, without saying so. They now read "Lab tests in progress".
+- **The chosen patient goes with you** between Patients, Diagnostics, Pediatrics, Gynecology, Dentist
+  and Pathology Lab. **Change patient** lets go of them.
+- Screens open faster, above all the second time.
+- Removing a row in a Masters window asks in the app's own box, not the browser's.
+
+**Fixed**
+
+- Dentist: typing a whole phone number into the patient box emptied it and chose nobody.
+- Dentist: a test's values are listed in the order the report prints them.
+- Dentist: the alerts strip and the open tab shared a React key, which could show a panel twice.
+
+**Rules**
+
+- Lab values leave the laboratory only when Verified or Completed - `LabRelease` is the one place.
+- A screen asks at most 2 things to open, 1 to choose a patient: `dev\Run-BrowserTests.ps1 -Calls`.
+- One module owns each table; `ModuleBoundaryTests` holds the known exceptions, which only shrink.
+- A refusal our code throws becomes a 400 in `RuleErrorFilter`; controllers no longer catch it. The
+  framework's own `InvalidOperationException` is now a 500, no longer shown to the desk as a message.
+- Only slow lists are remembered in the browser (2 minutes, dropped by a save and at sign-in/out).
+  Never stock, queue, bills, beds, results or a patient.
+
+**New endpoints**: `GET /api/app/start`; `/api/patients/lookup`, `/{id}`, `/{id}/lab-results`,
+`/{id}/record`; `/api/visits/day`, `/api/visits/{id}/consultation`; `/api/appointments/reminders/day`;
+`/api/dentist/lists`, `/api/dentist/patients/{id}/workspace`; `/api/pediatrics/patients/{id}/workspace`;
+`/api/diagnostics/lists`, `/workspace`, `/bills/{id}/full`; `/api/lab/lists`; `/api/pharmacy/counter`;
+`POST /api/pharmacy/products/match`, `/allocate-many`. Answers are compressed, and a browser keeps its
+cross-site permission for 2 hours, so most calls are no longer sent twice.
+
+**Files**: backend `Data/Modules/*`, `Data/LabResultsService.cs`, `Core/LabRelease.cs`,
+`Api/{RuleErrorFilter,ScreenParts,CounterBillAccess}.cs`, `Controllers/AppController.cs`; frontend
+`api/{client,store}.ts`, `clinical/LabResults.tsx`, `shell/{findPatients,carriedPatient,useMasterEditor}.ts`,
+`shell/MasterEditorDialog.tsx`. Tests: `ScreenEndpointTests` (each grouped answer equals the old ones),
+`LabResultsServiceTests`, `RuleErrorFilterTests`, `ModuleBoundaryTests`, `ScreenCallsWorkflow`.
+`ClinicalHistoryTests` was changed on purpose, for the verified-only rule.
+
 ### Lab report: room for a clinic's own letterhead, top and bottom
 
 No database change. A clinic prints on paper that carries its name at the top and its address at

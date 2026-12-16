@@ -51,11 +51,14 @@ const phone = () => String(9000000000 + Math.floor(Math.random() * 999999999)).s
 
 // What a clinic does all day, weighted: the queue and searches most, reports least.
 const screens = [
-  ['OPD queue', 30, () => `/api/visits?date=${local(today)}`],
-  // The queue's second call: the pharmacy bills raised against the day's tokens (Med bill).
-  ['OPD queue med bills', 15, () => `/api/pharmacy/visit-bills?date=${local(today)}`],
-  ['patient search (name)', 20, () => `/api/patients?term=${encodeURIComponent(pick(words))}`],
-  ['patient search (phone)', 10, () => `/api/patients?term=${phone()}`],
+  // The day's tokens and the pharmacy bills raised against them, in one answer.
+  ['OPD queue', 30, () => `/api/visits/day?date=${local(today)}`],
+  ['patient search (name)', 20, () => `/api/patients/lookup?term=${encodeURIComponent(pick(words))}&take=20`],
+  ['patient search (phone)', 10, () => `/api/patients/lookup?term=${phone()}&take=20`],
+  ['patients page', 4, () => '/api/patients?term=&take=200'],
+  ['patient record', 8, (c) => `/api/patients/${pick(c.patients)}/record`],
+  ['pharmacy counter', 8, () => '/api/pharmacy/counter'],
+  ['signing in', 5, () => '/api/app/start'],
   ['medicine search', 15, () => `/api/pharmacy/products?term=${pick(medicines)}`],
   ['settings', 10, () => '/api/settings/general'],
   // The waiting-room television, which asks every five seconds from the moment
@@ -73,12 +76,18 @@ function choose() {
   return screens[0];
 }
 
+// Somebody's record has to be asked for by id: a hundred of each clinic's patients.
+const clinicsAsked = await Promise.all(tokens.map(async (token) => {
+  const r = await fetch(base + '/api/patients?term=&take=100', { headers: { Authorization: `Bearer ${token}` } });
+  return { token, patients: (await r.json()).map((p) => p.id) };
+}));
+
 // Warm up: every screen once for every clinic, not timed. A server that has been up a
 // while has compiled its code and filled its caches; the first minute after a start is
 // not what a clinic sees all day.
-for (const token of tokens) {
+for (const clinic of clinicsAsked) {
   await Promise.all(screens.map(([, , path]) =>
-    fetch(base + path(), { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.arrayBuffer()).catch(() => null)));
+    fetch(base + path(clinic), { headers: { Authorization: `Bearer ${clinic.token}` } }).then((r) => r.arrayBuffer()).catch(() => null)));
 }
 
 const results = new Map(screens.map(([name]) => [name, { ms: [], errors: 0, sample: '' }]));
@@ -86,13 +95,13 @@ const users = Number(usersArg);
 const until = Date.now() + Number(secondsArg) * 1000;
 
 async function user(u) {
-  const token = tokens[u % tokens.length]; // users spread over the clinics
+  const clinic = clinicsAsked[u % clinicsAsked.length]; // users spread over the clinics
   while (Date.now() < until) {
     const [name, , path] = choose();
     const r = results.get(name);
     const t = performance.now();
     try {
-      const res = await fetch(base + path(), { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(base + path(clinic), { headers: { Authorization: `Bearer ${clinic.token}` } });
       await res.arrayBuffer();
       if (!res.ok) { r.errors++; r.sample ||= `HTTP ${res.status}`; }
     } catch (e) { r.errors++; r.sample ||= String(e.message ?? e); }

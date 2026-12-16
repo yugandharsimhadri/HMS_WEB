@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, ApiError } from '../api/client';
-import type { LabOrder, MedicalHistory, Patient } from '../api/types';
+import type { LabOrder, MedicalHistory, PatientLookup } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { day, MEDICAL_LABELS } from './teeth';
 import { missingChecks, recentFlagged } from './labTests';
@@ -10,28 +10,19 @@ import { missingChecks, recentFlagged } from './labTests';
  * or an extraction - blood thinners, diabetes, pregnancy, allergies. Loud when there is
  * something, quiet when nothing has been recorded.
  */
-export function MedicalAlerts({ patient, onStatus, labTests, onOrderTests }: {
-  patient: Patient;
+export function MedicalAlerts({ patient, history, conditions, onHistory, onStatus, labTests, onOrderTests }: {
+  patient: PatientLookup;
+  /** Null until it has been read, or when it could not be. */
+  history: MedicalHistory | null;
+  /** Every condition there is a tick for. */
+  conditions: string[];
+  onHistory: (history: MedicalHistory) => void;
   onStatus: (message: string) => void;
   /** The patient's lab tests, or null when the clinic has no Pathology Lab. */
   labTests: LabOrder[] | null;
   onOrderTests: () => void;
 }) {
-  const [history, setHistory] = useState<MedicalHistory | null>(null);
-  const [conditions, setConditions] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void api.get<MedicalHistory>(`/api/dentist/patients/${patient.id}/medical-history`)
-      .then((h) => { if (live) setHistory(h); })
-      .catch(() => { if (live) setHistory(null); });
-    return () => { live = false; };
-  }, [patient.id]);
-
-  useEffect(() => {
-    void api.get<string[]>('/api/dentist/medical-conditions').then(setConditions).catch(() => setConditions(Object.keys(MEDICAL_LABELS)));
-  }, []);
 
   if (!history) return null;
   const alerts = history.conditions.map((c) => MEDICAL_LABELS[c] ?? c);
@@ -71,11 +62,11 @@ export function MedicalAlerts({ patient, onStatus, labTests, onOrderTests }: {
       {editing && (
         <MedicalHistoryDialog
           history={history}
-          conditions={conditions}
+          conditions={conditions.length > 0 ? conditions : Object.keys(MEDICAL_LABELS)}
           onClose={() => setEditing(false)}
           onSave={async (chosen, notes) => {
             await api.post(`/api/dentist/patients/${patient.id}/medical-history`, { conditions: chosen, notes });
-            setHistory(await api.get<MedicalHistory>(`/api/dentist/patients/${patient.id}/medical-history`));
+            onHistory(await api.get<MedicalHistory>(`/api/dentist/patients/${patient.id}/medical-history`));
             onStatus('Medical history saved.');
             setEditing(false);
           }}

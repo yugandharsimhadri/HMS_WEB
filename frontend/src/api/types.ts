@@ -254,6 +254,16 @@ export interface ResetPasswordResponse {
 
 export type Gender = 'Male' | 'Female' | 'Other';
 
+/** One row of a patient search: GET /api/patients/lookup. Any Patient is one too. */
+export interface PatientLookup {
+  id: string;
+  patientNo: string;
+  name: string;
+  ageText: string;
+  gender: Gender;
+  phone: string;
+}
+
 export interface Patient {
   id: string;
   patientNo: string;
@@ -2031,6 +2041,111 @@ export interface ClinicalHistory {
   pregnancy: { edd: string | null; weeks: number | null; days: number | null; riskFlags: string[]; riskNotes: string | null } | null;
   visits: HistoryVisit[];
   otherLabReports: HistoryLabReport[];
+  /** Asked for, not verified by the lab yet: named, with no values. */
+  labInProgress: { orderNo: string; orderDate: string; status: LabOrderStatus; tests: string[] }[];
+}
+
+// ── One call per screen ──────────────────────────────────────────────────
+// A part is null when it was left out (its module is off, or not for this login) or could not
+// be read; only the second is named in notLoaded.
+
+/** GET /api/patients/{id}/record */
+export interface PatientRecord {
+  visits: Visit[] | null;
+  sales: Sale[] | null;
+  diagnosticBills: DiagnosticBill[] | null;
+  vaccinations: VaccinationRecord[] | null;
+  growth: GrowthMeasurement[] | null;
+  stays: PatientAdmission[] | null;
+  labResults: PatientLabOrder[] | null;
+  notLoaded: string[];
+}
+
+/** GET /api/dentist/patients/{id}/workspace */
+export interface DentalWorkspace {
+  cases: DentalCase[] | null;
+  chart: DentalToothRecord[] | null;
+  medicalHistory: MedicalHistory | null;
+  medicalConditions: string[];
+  labTests: LabOrder[] | null;
+  notLoaded: string[];
+}
+
+/** GET /api/pediatrics/patients/{id}/workspace */
+export interface PediatricWorkspace {
+  patient: Patient | null;
+  growth: GrowthMeasurement[] | null;
+  vaccinations: VaccinationRecord[] | null;
+  immunizationCard: ImmunizationCardRow[] | null;
+  notLoaded: string[];
+}
+
+/** GET /api/appointments/reminders/day */
+export interface ReminderDay {
+  items: ReminderItem[] | null;
+  summary: ReminderSummary | null;
+  notLoaded: string[];
+}
+
+/** GET /api/pharmacy/counter - admitted is null unless medicines go on the IP bill */
+export interface CounterDay {
+  visits: CounterVisit[] | null;
+  admitted: AdmissionRow[] | null;
+  notLoaded: string[];
+}
+
+/** GET /api/diagnostics/workspace */
+export interface DiagnosticsWorkspace {
+  bills: DiagnosticBill[] | null;
+  pendingVisits: Visit[] | null;
+  notLoaded: string[];
+}
+
+/** GET /api/diagnostics/bills/{id}/full */
+export interface DiagnosticBillView {
+  bill: DiagnosticBill;
+  patient: Patient | null;
+  lab: DiagnosticBillLab | null;
+  consultation: PackageConsultationStatus | null;
+  notLoaded: string[];
+}
+
+/** GET /api/visits/{id}/consultation - history is null for a login that may not see it */
+export interface ConsultationStart {
+  visit: Visit;
+  history: ClinicalHistory | null;
+  medicines: CatalogueEntry[] | null;
+  notLoaded: string[];
+}
+
+/** GET /api/visits/day */
+export interface OpdDay {
+  visits: Visit[] | null;
+  pharmacyBills: VisitPharmacyBill[] | null;
+  notLoaded: string[];
+}
+
+export interface PatientLabTest {
+  id: string;
+  name: string;
+  /** The lab could not report it - a haemolysed sample, say. */
+  notReported: boolean;
+  results: { analyte: string; value: string; units: string; range: string; flag: LabResultFlag }[];
+  summary: string | null;
+}
+
+/** A lab order as any department reads it: GET /api/patients/{id}/lab-results. */
+export interface PatientLabOrder {
+  id: string;
+  orderNo: string;
+  orderDate: string;
+  packageName: string | null;
+  referredBy: string | null;
+  status: LabOrderStatus;
+  /** Verified by the lab. Until then there are no readings in it at all. */
+  released: boolean;
+  tests: PatientLabTest[];
+  visitId: string | null;
 }
 
 /** A supplier import format, a shared master kept once for every clinic and edited in the

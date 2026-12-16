@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -41,6 +42,19 @@ public record SetBillStatusRequest(DiagnosticBillStatus Status);
 /// which tests it runs (and any it could not report).</summary>
 public record DiagnosticBillLab(Guid OrderId, string OrderNo, LabOrderStatus Status, List<string> Tests, List<string> NotReported);
 
+/// <summary>What the Diagnostics desk opens on: today's bills, and the OPD visits whose tests are
+/// waiting to be billed.</summary>
+public record DiagnosticsWorkspace(List<DiagnosticBill>? Bills, List<Visit>? PendingVisits, IReadOnlyList<string> NotLoaded);
+
+/// <summary>What the desk can bill. A list that could not be read is null and named.</summary>
+public record DiagnosticsLists(List<DiagnosticTest>? Tests, List<HealthPackage>? Packages, IReadOnlyList<string> NotLoaded);
+
+/// <summary>A saved bill as the desk reopens it: with its patient, where its tests are at the lab
+/// (null when none went there) and its package's consultation (null when it has none).</summary>
+public record DiagnosticBillView(
+    DiagnosticBill Bill, Patient? Patient, DiagnosticBillLab? Lab, PackageConsultationStatus? Consultation,
+    IReadOnlyList<string> NotLoaded);
+
 /// <summary>What the package editor may set. The tests are ids from the test master.</summary>
 public record SaveHealthPackageRequest(
     Guid? Id, string Name, decimal Price, bool IncludesConsultation, Guid? ConsultationDoctorId,
@@ -65,6 +79,17 @@ public class DiagnosticsController(
     SettingsService settings) : ControllerBase
 {
     // ── Test master ────────────────────────────────────────────────────────
+
+    /// <summary>Every test and every package, in one answer.</summary>
+    [HttpGet("lists")]
+    public async Task<ActionResult<DiagnosticsLists>> Lists([FromServices] ILogger<DiagnosticsController> logger)
+    {
+        using var parts = new ScreenParts(logger);
+        var tests = parts.ReadAsync("tests", async () => (List<DiagnosticTest>?)await diagnostics.SearchTestsAsync(null, activeOnly: false));
+        var packages = parts.ReadAsync("packages", async () => (List<HealthPackage>?)await diagnostics.GetPackagesAsync(activeOnly: false));
+        await Task.WhenAll(tests, packages);
+        return Ok(new DiagnosticsLists(tests.Result, packages.Result, parts.NotLoaded()));
+    }
 
     /// <summary>
     /// The master search returns inactive tests too; the picker passes
@@ -117,15 +142,8 @@ public class DiagnosticsController(
             return BadRequest("That lab report is no longer on the list. Choose it again.");
         test.LabReportId = request.LabReportId;
 
-        try
-        {
-            await diagnostics.SaveTestAsync(test);
-            return Ok(test);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await diagnostics.SaveTestAsync(test);
+        return Ok(test);
     }
 
     [HttpPost("tests/{id:guid}/active")]
@@ -144,15 +162,8 @@ public class DiagnosticsController(
     [HttpPost("tests/{id:guid}/remove")]
     public async Task<IActionResult> DeleteTest(Guid id)
     {
-        try
-        {
-            await diagnostics.DeleteTestAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await diagnostics.DeleteTestAsync(id);
+        return NoContent();
     }
 
     // ── Health packages ────────────────────────────────────────────────────
@@ -164,24 +175,17 @@ public class DiagnosticsController(
     [HttpPost("packages")]
     public async Task<ActionResult<HealthPackage>> SavePackage(SaveHealthPackageRequest request)
     {
-        try
+        return Ok(await diagnostics.SavePackageAsync(new HealthPackage
         {
-            return Ok(await diagnostics.SavePackageAsync(new HealthPackage
-            {
-                Id = request.Id ?? Guid.Empty,
-                Name = request.Name ?? "",
-                Price = request.Price,
-                IncludesConsultation = request.IncludesConsultation,
-                ConsultationDoctorId = request.ConsultationDoctorId,
-                ValidDays = request.ValidDays,
-                Description = request.Description,
-                Active = request.Active,
-            }, request.TestIds ?? []));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+            Id = request.Id ?? Guid.Empty,
+            Name = request.Name ?? "",
+            Price = request.Price,
+            IncludesConsultation = request.IncludesConsultation,
+            ConsultationDoctorId = request.ConsultationDoctorId,
+            ValidDays = request.ValidDays,
+            Description = request.Description,
+            Active = request.Active,
+        }, request.TestIds ?? []));
     }
 
     [HttpPost("packages/{id:guid}/active")]
@@ -194,31 +198,23 @@ public class DiagnosticsController(
     [HttpPost("packages/{id:guid}/remove")]
     public async Task<IActionResult> DeletePackage(Guid id)
     {
-        try
-        {
-            await diagnostics.DeletePackageAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await diagnostics.DeletePackageAsync(id);
+        return NoContent();
     }
 
     /// <summary>Whether a package bill's consultation has been used, for the bill screen.</summary>
     [HttpGet("bills/{id:guid}/package-consultation")]
     public async Task<ActionResult<PackageConsultationStatus>> PackageConsultation(Guid id)
-    {
-        await using var db = await factory.CreateDbContextAsync();
-        var bill = await db.DiagnosticBills.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
-        if (bill is null) return NotFound();
-        if (!bill.PackageIncludesConsultation) return Ok(new PackageConsultationStatus(false, null, null, null, null));
+        => await diagnostics.GetBillAsync(id) is { } bill ? Ok(await ConsultationOfAsync(bill)) : NotFound();
 
-        var doctor = bill.PackageDoctorId is { } d
-            ? await db.Doctors.AsNoTracking().Where(x => x.Id == d).Select(x => x.Name).FirstOrDefaultAsync()
-            : null;
-        var (visitNo, usedOn) = await diagnostics.PackageConsultationAsync(id);
-        return Ok(new PackageConsultationStatus(true, visitNo, usedOn, bill.PackageValidUntil, doctor));
+    private async Task<PackageConsultationStatus> ConsultationOfAsync(DiagnosticBill bill)
+    {
+        if (!bill.PackageIncludesConsultation) return new PackageConsultationStatus(false, null, null, null, null);
+
+        await using var db = await factory.CreateDbContextAsync();
+        var doctor = await db.DoctorNameAsync(bill.PackageDoctorId);
+        var (visitNo, usedOn) = await diagnostics.PackageConsultationAsync(bill.Id);
+        return new PackageConsultationStatus(true, visitNo, usedOn, bill.PackageValidUntil, doctor);
     }
 
     // ── Tests requested during a consultation ──────────────────────────────
@@ -238,6 +234,38 @@ public class DiagnosticsController(
         return bill is null ? NotFound() : Ok(bill);
     }
 
+    /// <summary>The bill with everything the screen shows beside it, in one answer.</summary>
+    [HttpGet("bills/{id:guid}/full")]
+    public async Task<ActionResult<DiagnosticBillView>> FullBill(Guid id, [FromServices] ILogger<DiagnosticsController> logger)
+    {
+        var bill = await diagnostics.GetBillAsync(id);
+        if (bill is null) return NotFound();
+
+        using var parts = new ScreenParts(logger);
+        var patient = parts.ReadAsync("patient", async () =>
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            return await db.FindPatientAsync(bill.PatientId);
+        });
+        var lab = parts.ReadAsync("lab", () => LabOfAsync(id));
+        var consultation = parts.ReadAsync("consultation", async () => (PackageConsultationStatus?)await ConsultationOfAsync(bill),
+            wanted: bill.PackageIncludesConsultation);
+        await Task.WhenAll(patient, lab, consultation);
+        return Ok(new DiagnosticBillView(bill, patient.Result, lab.Result, consultation.Result, parts.NotLoaded()));
+    }
+
+    /// <summary>Today's bills and the visits waiting to be billed, in one answer.</summary>
+    [HttpGet("workspace")]
+    public async Task<ActionResult<DiagnosticsWorkspace>> Workspace([FromServices] ILogger<DiagnosticsController> logger)
+    {
+        var today = DateTime.Today;
+        using var parts = new ScreenParts(logger);
+        var bills = parts.ReadAsync("bills", async () => (List<DiagnosticBill>?)await diagnostics.SearchBillsAsync(today, today));
+        var pending = parts.ReadAsync("pendingVisits", async () => (List<Visit>?)await diagnostics.GetVisitsWithPendingRequestsAsync(today));
+        await Task.WhenAll(bills, pending);
+        return Ok(new DiagnosticsWorkspace(bills.Result, pending.Result, parts.NotLoaded()));
+    }
+
     [HttpGet("bills")]
     public async Task<ActionResult<List<DiagnosticBill>>> Bills(
         [FromQuery] DateTime? from, [FromQuery] DateTime? to)
@@ -255,11 +283,9 @@ public class DiagnosticsController(
 
         await using var db = await factory.CreateDbContextAsync();
 
-        // The patient's name and number are read, not accepted — they are
-        // denormalised onto the bill and printed on it. The lookup is also a
-        // tenant-scoped existence check.
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PatientId);
-        if (patient is null) return BadRequest("Select a patient first.");
+        var start = await this.StartCounterBillAsync(db, settings, ConcessionBill.Diagnostics,
+            request.PatientId, request.ChargeToIp, request.TransactionNo, request.Discount, request.ConcessionReason);
+        var patient = start.Patient;
 
         var bill = new DiagnosticBill
         {
@@ -268,7 +294,8 @@ public class DiagnosticsController(
             PatientName = patient.Name,
             PatientNo = patient.PatientNo,
             PaymentMode = request.PaymentMode,
-            TransactionNo = NullIfBlank(request.TransactionNo),
+            AdmissionId = start.AdmissionId,
+            TransactionNo = start.TransactionNo,
             Discount = request.Discount,
             Remarks = NullIfBlank(request.Remarks),
             VisitId = request.VisitId,
@@ -287,30 +314,23 @@ public class DiagnosticsController(
             })
             .ToList();
 
-        try
-        {
-            bill.AdmissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
-            if (bill.AdmissionId is not null) bill.TransactionNo = null;
-            var concession = await this.ConcessionAsync(ConcessionBill.Diagnostics, request.Discount, request.ConcessionReason);
-            var sendToLab = (await settings.GetGeneralAsync()).PathologyLabEnabled;
-            return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId, concession, sendToLab));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var sendToLab = (await settings.GetGeneralAsync()).PathologyLabEnabled;
+        return Ok(await diagnostics.SaveBillAsync(bill, lines, request.PackageId, start.Concession, sendToLab));
     }
 
     /// <summary>Where the bill's lab tests are in the Pathology Lab, or 204 when none went there.</summary>
     [HttpGet("bills/{id:guid}/lab")]
     public async Task<ActionResult<DiagnosticBillLab>> BillLab(Guid id)
     {
-        var order = await diagnostics.GetLabOrderForBillAsync(id);
-        if (order is null) return NoContent();
-        return Ok(new DiagnosticBillLab(order.Id, order.OrderNo, order.Status,
-            order.Reports.Where(r => !r.IsCancelled).Select(r => r.ReportName).ToList(),
-            order.Reports.Where(r => r.IsCancelled).Select(r => r.ReportName).ToList()));
+        var lab = await LabOfAsync(id);
+        return lab is null ? NoContent() : Ok(lab);
     }
+
+    private async Task<DiagnosticBillLab?> LabOfAsync(Guid billId)
+        => await diagnostics.GetLabOrderForBillAsync(billId) is not { } order ? null
+            : new DiagnosticBillLab(order.Id, order.OrderNo, order.Status,
+                order.Reports.Where(r => !r.IsCancelled).Select(r => r.ReportName).ToList(),
+                order.Reports.Where(r => r.IsCancelled).Select(r => r.ReportName).ToList());
 
     [HttpPost("bills/{id:guid}/status")]
     public async Task<IActionResult> SetBillStatus(Guid id, SetBillStatusRequest request)
@@ -322,16 +342,7 @@ public class DiagnosticsController(
     [HttpPost("bills/{id:guid}/remove")]
     public async Task<IActionResult> DeleteBill(Guid id)
     {
-        try
-        {
-            await diagnostics.DeleteBillAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await diagnostics.DeleteBillAsync(id);
+        return NoContent();
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

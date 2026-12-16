@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { useAuth } from '../auth/AuthContext';
 import { firstReportFor, groupOf, reportGroupsFor } from '../reports/catalogue';
 import { CommandPalette, type Destination, type PaletteAction } from '../shell/CommandPalette';
+import { withCarriedPatient } from '../shell/carriedPatient';
 import { ShortcutSheet } from '../shell/ShortcutSheet';
 import { ANYWHERE, describeCombo, useHotkey } from '../shell/hotkeys';
 import {
@@ -299,7 +300,7 @@ export function AppShell() {
               return (
                 <div className="nav-branch" key={item.to}>
                   <div className="nav-row">
-                    <NavLink to={item.to} end={item.end} aria-label={item.label}>
+                    <NavLink to={withCarriedPatient(item.to, searchParams)} end={item.end} aria-label={item.label}>
                       <Icon />
                       <span className="nav-label">{item.label}</span>
                     </NavLink>
@@ -367,7 +368,7 @@ export function AppShell() {
             }
 
             return (
-              <NavLink to={item.to} end={item.end} key={item.to} aria-label={item.label}>
+              <NavLink to={withCarriedPatient(item.to, searchParams)} end={item.end} key={item.to} aria-label={item.label}>
                 <Icon />
                 <span className="nav-label">{item.label}</span>
               </NavLink>

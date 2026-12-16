@@ -542,7 +542,7 @@ public class ReportsController(
 
     private static ReportTable DentalLabTests(List<LabOrder> orders, string title, string label)
     {
-        static bool Ready(LabOrder o) => o.Status is LabOrderStatus.Verified or LabOrderStatus.Completed;
+        static bool Ready(LabOrder o) => o.Status.IsReleased();
         var rows = orders.Select(o => new ReportRow(
             [o.OrderDate, o.OrderNo, o.ReferredBy ?? "", o.PatientName,
              string.Join(", ", o.Reports.Where(r => !r.IsDeleted).Select(r => r.ReportName)),

@@ -34,5 +34,17 @@ public static class TenantClaimTypes
     /// as well, for the same reason as above.</summary>
     public const string ClinicDoctorOrAdminPolicy = "ClinicDoctorOrAdmin";
 
+    /// <summary>Who may read a patient's lab results away from the lab: Doctor, Admin and the
+    /// Diagnosis role - not the pharmacy counter.</summary>
+    public const string LabResultsPolicy = "LabResults";
+
     public const string PlatformAdminPolicy = "PlatformAdmin";
+}
+
+public static class ClinicRoles
+{
+    /// <summary>The same rule as <see cref="TenantClaimTypes.LabResultsPolicy"/>, for an answer that
+    /// leaves the results out rather than refusing.</summary>
+    public static bool MaySeeLabResults(this System.Security.Claims.ClaimsPrincipal user)
+        => user.IsInRole("Doctor") || user.IsInRole("Admin") || user.IsInRole("Diagnosis");
 }

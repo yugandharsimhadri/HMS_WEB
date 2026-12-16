@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -192,6 +193,4 @@ public class DoctorsController(OpdService opd, IDbContextFactory<AppDbContext> f
         await SpecialitySeeder.SeedAsync(db);
         return await db.DoctorSpecialities.FirstOrDefaultAsync(s => s.Code == SpecialityCodes.Default);
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

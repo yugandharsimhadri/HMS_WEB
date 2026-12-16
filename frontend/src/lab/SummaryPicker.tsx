@@ -22,7 +22,7 @@ export function SummaryPicker({ reportId, reportName, onPick, onClose }: Props) 
 
   const load = useCallback(async () => {
     try {
-      setSummaries(await api.get<LabReportSummary[]>(`/api/lab/reports/${reportId}/summaries?activeOnly=true`));
+      setSummaries(await api.remembered<LabReportSummary[]>(`/api/lab/reports/${reportId}/summaries?activeOnly=true`));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not load the summaries.');
     }

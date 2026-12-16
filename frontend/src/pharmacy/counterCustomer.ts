@@ -1,4 +1,4 @@
-import type { AdmissionRow, CounterVisit, Patient } from '../api/types';
+import type { AdmissionRow, CounterVisit, PatientLookup } from '../api/types';
 
 /**
  * Who the bill is for, as the counter's patient box chose it.
@@ -11,7 +11,7 @@ import type { AdmissionRow, CounterVisit, Patient } from '../api/types';
  */
 export type CounterCustomer =
   | { kind: 'visit'; visit: CounterVisit }
-  | { kind: 'patient'; patient: Patient; visit: CounterVisit | null }
+  | { kind: 'patient'; patient: PatientLookup; visit: CounterVisit | null }
   | { kind: 'admitted'; admission: AdmissionRow }
   | { kind: 'walkIn'; name: string };
 

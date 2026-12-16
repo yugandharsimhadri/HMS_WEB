@@ -71,3 +71,13 @@ public sealed class ModuleToggleUatTests(UatFixture fixture, ITestOutputHelper o
     [Fact]
     public Task Turning_on_a_module_from_settings() => RunWorkflowAsync("ModuleToggle");
 }
+
+/// <summary>
+/// The calls every screen makes, counted. Run it alone with
+/// <c>dev\Run-BrowserTests.ps1 -Calls</c>, which prints the table.
+/// </summary>
+public sealed class ScreenCallsUatTests(UatFixture fixture, ITestOutputHelper output) : UatTestBase(fixture, output)
+{
+    [Fact]
+    public Task No_screen_asks_for_more_than_it_should() => RunWorkflowAsync("ScreenCalls");
+}

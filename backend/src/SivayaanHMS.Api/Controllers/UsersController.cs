@@ -140,17 +140,10 @@ public class UsersController(
         user.IsActive = request.IsActive;
         user.Phone = phone.Length == 0 ? null : phone;
 
-        try
-        {
-            // SaveUserAsync owns the rules that matter — platform-wide
-            // username uniqueness, the reserved EnterpriseAdmin name, and
-            // forcing a change on any password set here.
-            await auth.SaveUserAsync(user, password);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        // SaveUserAsync owns the rules that matter — platform-wide
+        // username uniqueness, the reserved EnterpriseAdmin name, and
+        // forcing a change on any password set here.
+        await auth.SaveUserAsync(user, password);
 
         logger.LogInformation(
             "{Action} clinic user {Username} ({Role}).",
@@ -178,14 +171,7 @@ public class UsersController(
 
         var temporary = GenerateTemporaryPassword();
 
-        try
-        {
-            await auth.SaveUserAsync(user, temporary);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await auth.SaveUserAsync(user, temporary);
 
         logger.LogWarning("Admin reset the password for {Username}.", user.Username);
         return Ok(new TemporaryPasswordResponse(user.Username, temporary));

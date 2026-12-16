@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLoad } from '../shell/useLoad';
 import { api, ApiError, fetchBlobUrl } from '../api/client';
-import type { DentalCase, DentalToothCondition, DentalXray, DentalXrayType, Patient } from '../api/types';
+import type { DentalCase, DentalToothCondition, DentalXray, DentalXrayType, PatientLookup } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { TeethField } from './ToothChart';
 import { day, money } from './teeth';
@@ -36,7 +36,7 @@ function readPicture(file: File): Promise<Picture> {
  * photo of the film, what was seen, and the charge, which goes onto a case as a line.
  */
 export function XraysTab({ patient, cases, marks, onStatus, onCaseChanged }: {
-  patient: Patient;
+  patient: PatientLookup;
   cases: DentalCase[];
   marks: Record<string, DentalToothCondition>;
   onStatus: (message: string) => void;
@@ -151,7 +151,7 @@ export function XraysTab({ patient, cases, marks, onStatus, onCaseChanged }: {
 }
 
 function XrayEditor({ patient, cases, marks, onSaved, onClose }: {
-  patient: Patient;
+  patient: PatientLookup;
   cases: DentalCase[];
   marks: Record<string, DentalToothCondition>;
   onSaved: (charged: boolean, message: string) => Promise<void>;

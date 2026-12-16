@@ -53,7 +53,7 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
     public async Task<GynecChart?> GetChartAsync(Guid patientId, bool confidential = true)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId);
+        var patient = await db.FindPatientAsync(patientId);
         if (patient is null) return null;
 
         var profile = await db.GynecProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.PatientId == patientId);
@@ -349,7 +349,7 @@ public class GynecologyService(IDbContextFactory<AppDbContext> factory, IClock c
 
     private static async Task EnsurePatientAsync(AppDbContext db, Guid patientId)
     {
-        if (!await db.Patients.AnyAsync(p => p.Id == patientId))
+        if (!await db.PatientExistsAsync(patientId))
             throw new InvalidOperationException("That patient no longer exists.");
     }
 

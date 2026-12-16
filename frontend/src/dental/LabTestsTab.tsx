@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
-import type { DentalCase, Doctor, LabOrder, LabPackageMaster, LabReport, Patient } from '../api/types';
+import type { DentalCase, Doctor, LabOrder, LabPackageMaster, LabReport, PatientLookup } from '../api/types';
 import { day, money } from './teeth';
 import { isReady, LAB_STATUS } from './labTests';
+import { LabResultBlock } from '../clinical/LabResults';
 import { ReasonDialog } from '../shell/ReasonDialog';
 
 const caseLabel = (c: DentalCase) => `${c.procedureName ?? c.packageName ?? 'Case'}${c.toothNumber ? ` · ${c.toothNumber}` : ''}`;
@@ -13,7 +14,7 @@ const caseLabel = (c: DentalCase) => `${c.procedureName ?? c.packageName ?? 'Cas
  * paid with the case. Results come back here once the lab has checked them.
  */
 export function LabTestsTab({ patient, cases, doctors, orders, onReload, onStatus, onCaseChanged }: {
-  patient: Patient;
+  patient: PatientLookup;
   cases: DentalCase[];
   doctors: Doctor[];
   orders: LabOrder[];
@@ -149,24 +150,17 @@ function LabOrderRows({ order: o, caseName, expanded, onToggle, onCancel, onPrin
         <tr className="lab-results-row">
           <td colSpan={5}>
             {o.reports.map((r) => (
-              <div key={r.id} className="lab-result-block">
-                <strong>{r.reportName}</strong>
-                {r.results.length === 0 ? <p className="hint">No values entered.</p> : (
-                  <table className="lab-result-table">
-                    <thead><tr><th>Test</th><th>Result</th><th>Normal range</th></tr></thead>
-                    <tbody>
-                      {r.results.map((x) => (
-                        <tr key={x.id} className={x.flag === 'Normal' ? undefined : 'lab-out'}>
-                          <td>{x.analyteName}</td>
-                          <td><strong>{x.resultValue}</strong> {x.units}{x.flag !== 'Normal' && <span className="lab-flag"> ({x.flag})</span>}</td>
-                          <td>{x.referenceRangeDisplay || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-                {r.notes && <p className="test-summary-text"><span className="hint">Summary</span> {r.notes}</p>}
-              </div>
+              <LabResultBlock
+                key={r.id}
+                test={{
+                  name: r.reportName,
+                  notReported: false,
+                  results: r.results.map((x) => ({
+                    analyte: x.analyteName, value: x.resultValue, units: x.units, range: x.referenceRangeDisplay, flag: x.flag,
+                  })),
+                  summary: r.notes ?? null,
+                }}
+              />
             ))}
           </td>
         </tr>
@@ -176,7 +170,7 @@ function LabOrderRows({ order: o, caseName, expanded, onToggle, onCancel, onPrin
 }
 
 function LabOrderForm({ patient, cases, doctors, onSaved, onClose }: {
-  patient: Patient;
+  patient: PatientLookup;
   cases: DentalCase[];
   doctors: Doctor[];
   onSaved: (order: LabOrder) => Promise<void>;
@@ -195,15 +189,15 @@ function LabOrderForm({ patient, cases, doctors, onSaved, onClose }: {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void api.get<LabReport[]>('/api/lab/reports').then(setReports).catch(() => setError('Could not load the lab\'s tests.'));
-    void api.get<LabPackageMaster[]>('/api/lab/packages').then(setPanels).catch(() => {
+    void api.remembered<LabReport[]>('/api/lab/reports').then(setReports).catch(() => setError('Could not load the lab\'s tests.'));
+    void api.remembered<LabPackageMaster[]>('/api/lab/packages').then(setPanels).catch(() => {
       // Panels are a shortcut; single tests still work without them.
     });
   }, []);
 
   const choosePanel = async (id: string) => {
     setPanelId(id);
-    setPanelReports(id ? (await api.get<LabReport[]>(`/api/lab/packages/${id}/reports`)).map((r) => r.id) : []);
+    setPanelReports(id ? (await api.remembered<LabReport[]>(`/api/lab/packages/${id}/reports`)).map((r) => r.id) : []);
   };
 
   const panel = panels.find((p) => p.id === panelId) ?? null;

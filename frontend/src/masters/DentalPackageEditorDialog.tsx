@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent, useRef } from 'react';
-import { api, ApiError } from '../api/client';
+import { useEffect, useMemo, useState, useRef } from 'react';
+import { api } from '../api/client';
 import type { DentalPackageItem, DentalPackageMaster, Procedure } from '../api/types';
-import { useModalBehaviour } from '../shell/useModalBehaviour';
-import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { MasterEditorDialog } from '../shell/MasterEditorDialog';
+import { useMasterEditor } from '../shell/useMasterEditor';
 
 interface Props {
   existing: DentalPackageMaster | null;
@@ -38,11 +38,10 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
   const [procedures, setProcedures] = useState<Procedure[]>([]);
   const [picked, setPicked] = useState('');
   const [nameMissing, setNameMissing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { error, setError, busy, run } = useMasterEditor();
 
   useEffect(() => {
-    void api.get<Procedure[]>('/api/pediatrics/procedures?department=Dentist&activeOnly=true')
+    void api.remembered<Procedure[]>('/api/pediatrics/procedures?department=Dentist&activeOnly=true')
       .then(setProcedures).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
@@ -110,9 +109,7 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
     setError(null);
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-
+  const save = () => {
     if (!name.trim()) {
       setNameMissing(true);
       setError('Package name is required.');
@@ -120,9 +117,7 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
     }
 
     setNameMissing(false);
-    setError(null);
-    setBusy(true);
-    try {
+    void run(async () => {
       const saved = await api.post<DentalPackageMaster>('/api/dentist/packages', {
         id: existing?.id ?? null,
         name: name.trim(),
@@ -132,147 +127,125 @@ export function DentalPackageEditorDialog({ existing, onClose, onSaved }: Props)
         items,
       });
       onSaved(`${saved.name} saved.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the package.');
-      setBusy(false);
-    }
+    }, 'Could not save the package.');
   };
 
-  const remove = async () => {
-    if (!existing) return;
-    if (!window.confirm(`Delete ${existing.name}?`)) return;
-
-    setError(null);
-    setBusy(true);
-    try {
+  // "Already used by a case, deactivate instead" arrives here.
+  const remove = existing && {
+    question: `Delete ${existing.name}?`,
+    run: async () => {
       await api.post(`/api/dentist/packages/${existing.id}/remove`);
       onSaved(`${existing.name} deleted.`);
-    } catch (err) {
-      // "Already used by a case, deactivate instead" arrives here.
-      setError(err instanceof ApiError ? err.message : 'Could not delete the package.');
-      setBusy(false);
-    }
+    },
   };
 
   const price = Number(packagePrice) || 0;
 
-  const cardRef = useModalBehaviour(onClose);
-
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Dental package">
-      <div className="overlay-card wide" ref={cardRef}>
-        <div className="overlay-head">
-          <h2>{existing ? existing.name : 'New package'}</h2>
-        </div>
-
-        <form className="overlay-body settings-form" onSubmit={save}>
-          {error && <p className="auth-error">{error}</p>}
-
-          <div className="settings-row">
-            <label>Package name</label>
-            <input
-              value={name}
-              onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameMissing(false); }}
-              className={nameMissing ? 'field-missing' : undefined}
-              autoFocus
-            />
-          </div>
-
-          <div className="settings-row span-2">
-            <label>Description</label>
-            <input value={description} onChange={(e) => setDescription(e.target.value)} />
-          </div>
-
-          <div className="settings-row">
-            <label>Package price</label>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              value={packagePrice}
-              onChange={(e) => setPackagePrice(e.target.value)}
-            />
-            {listPrice > 0 && (
-              <p className="hint">
-                Separately these come to <strong>{listPrice.toFixed(2)}</strong>
-                {price > 0 && price < listPrice && ` — a discount of ${(listPrice - price).toFixed(2)}`}
-                {price > listPrice && ' — which is less than this package charges'}.
-              </p>
-            )}
-          </div>
-
-          <h3 className="sub-heading">What is included</h3>
-          <div className="inline-form">
-            <select value={picked} onChange={(e) => setPicked(e.target.value)}>
-              <option value="">Add a procedure…</option>
-              {procedures.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} · {p.price.toFixed(2)}</option>
-              ))}
-            </select>
-            <button type="button" className="ghost" disabled={!picked} onClick={addPicked}>Add</button>
-          </div>
-
-          {procedures.length === 0 && (
-            <p className="hint warn">
-              No dentist procedures exist yet. Add them on the Procedures tab first — a package with
-              nothing in it quotes a price for nothing.
-            </p>
-          )}
-
-          <table className="rc-2">
-            <thead><tr><th>Procedure</th><th>Qty</th><th>Each</th><th></th></tr></thead>
-            <tbody>
-              {items.map((item, index) => {
-                const p = procedures.find((x) => x.id === item.procedureId);
-                return (
-                  <tr key={item.procedureId ?? index}>
-                    <td>{item.procedureName}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min={1}
-                        value={item.quantity}
-                        style={{ width: '5rem' }}
-                        onChange={(e) => {
-                          const next = [...items];
-                          next[index] = { ...item, quantity: Math.max(1, Number(e.target.value) || 1) };
-                          setItems(next);
-                        }}
-                      />
-                    </td>
-                    <td>{p ? p.price.toFixed(2) : '—'}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => setItems(items.filter((_, i) => i !== index))}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {items.length === 0 && <tr><td colSpan={4}>Nothing included yet.</td></tr>}
-            </tbody>
-          </table>
-
-          <label className="checkbox-label">
-            <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
-            <span>Active — an inactive package stays on open cases but leaves the picker</span>
-          </label>
-
-          <div className="overlay-actions">
-            <button type="submit" disabled={busy}>Save</button>
-            {existing && (
-              <button type="button" className="ghost" disabled={busy} onClick={() => void remove()}>
-                Delete
-              </button>
-            )}
-            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
-          </div>
-        </form>
+    <MasterEditorDialog
+      label="Dental package"
+      title={existing ? existing.name : 'New package'}
+      wide
+      error={error}
+      busy={busy}
+      onSave={save}
+      remove={remove}
+      onClear={clear}
+      onClose={onClose}
+    >
+      <div className="settings-row">
+        <label>Package name</label>
+        <input
+          value={name}
+          onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameMissing(false); }}
+          className={nameMissing ? 'field-missing' : undefined}
+          autoFocus
+        />
       </div>
-    </div>
+
+      <div className="settings-row span-2">
+        <label>Description</label>
+        <input value={description} onChange={(e) => setDescription(e.target.value)} />
+      </div>
+
+      <div className="settings-row">
+        <label>Package price</label>
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          value={packagePrice}
+          onChange={(e) => setPackagePrice(e.target.value)}
+        />
+        {listPrice > 0 && (
+          <p className="hint">
+            Separately these come to <strong>{listPrice.toFixed(2)}</strong>
+            {price > 0 && price < listPrice && ` — a discount of ${(listPrice - price).toFixed(2)}`}
+            {price > listPrice && ' — which is less than this package charges'}.
+          </p>
+        )}
+      </div>
+
+      <h3 className="sub-heading">What is included</h3>
+      <div className="inline-form">
+        <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">Add a procedure…</option>
+          {procedures.map((p) => (
+            <option key={p.id} value={p.id}>{p.name} · {p.price.toFixed(2)}</option>
+          ))}
+        </select>
+        <button type="button" className="ghost" disabled={!picked} onClick={addPicked}>Add</button>
+      </div>
+
+      {procedures.length === 0 && (
+        <p className="hint warn">
+          No dentist procedures exist yet. Add them on the Procedures tab first — a package with
+          nothing in it quotes a price for nothing.
+        </p>
+      )}
+
+      <table className="rc-2">
+        <thead><tr><th>Procedure</th><th>Qty</th><th>Each</th><th></th></tr></thead>
+        <tbody>
+          {items.map((item, index) => {
+            const p = procedures.find((x) => x.id === item.procedureId);
+            return (
+              <tr key={item.procedureId ?? index}>
+                <td>{item.procedureName}</td>
+                <td>
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.quantity}
+                    style={{ width: '5rem' }}
+                    onChange={(e) => {
+                      const next = [...items];
+                      next[index] = { ...item, quantity: Math.max(1, Number(e.target.value) || 1) };
+                      setItems(next);
+                    }}
+                  />
+                </td>
+                <td>{p ? p.price.toFixed(2) : '—'}</td>
+                <td>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => setItems(items.filter((_, i) => i !== index))}
+                  >
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+          {items.length === 0 && <tr><td colSpan={4}>Nothing included yet.</td></tr>}
+        </tbody>
+      </table>
+
+      <label className="checkbox-label">
+        <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
+        <span>Active — an inactive package stays on open cases but leaves the picker</span>
+      </label>
+    </MasterEditorDialog>
   );
 }

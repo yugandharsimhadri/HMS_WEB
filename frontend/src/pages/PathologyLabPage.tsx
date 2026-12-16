@@ -11,6 +11,7 @@ import type {
   LabResultRow,
   PaymentMode,
   Patient,
+  PatientLookup,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ConcessionFields } from '../shell/ConcessionFields';
@@ -19,6 +20,7 @@ import { useHotkey } from '../shell/hotkeys';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
+import { useCarriedPatient } from '../shell/carriedPatient';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
@@ -56,7 +58,7 @@ const money = (n: number) => `₹${n.toFixed(2)}`;
 export function PathologyLabPage() {
   const navigate = useNavigate();
   // ── Patient ────────────────────────────────────────────────────────────
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<PatientLookup | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
 
   // ── Catalogues ─────────────────────────────────────────────────────────
@@ -122,11 +124,11 @@ export function PathologyLabPage() {
   const selectedOrder = orders.find((o) => o.id === selectedOrderId) ?? null;
 
   useEffect(() => {
-    void api.get<LabReport[]>('/api/lab/reports').then(setReports).catch(() => {
+    void api.remembered<LabReport[]>('/api/lab/reports').then(setReports).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
-    void api.get<LabPackageMaster[]>('/api/lab/packages').then(setPackages).catch(() => {
+    void api.remembered<LabPackageMaster[]>('/api/lab/packages').then(setPackages).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
@@ -140,7 +142,7 @@ export function PathologyLabPage() {
     }
   }, []);
 
-  const selectPatient = useCallback((p: Patient) => {
+  const selectPatient = useCallback((p: PatientLookup) => {
     setPatient(p);
     setError(null);
     setSelectedOrderId(null);
@@ -148,6 +150,8 @@ export function PathologyLabPage() {
     setSummaries({});
     void loadOrders(p.id);
   }, [loadOrders]);
+
+  useCarriedPatient(patient?.id ?? null, selectPatient);
 
   // One hook for the debounce, the fetch, the cancel and the single-match
   // rule - see usePatientSearch for why this stopped being written per page.
@@ -172,7 +176,7 @@ export function PathologyLabPage() {
   // prints with; the print itself still asks the server, not this.
   const loadHeaderDefault = useCallback(async () => {
     try {
-      const theme = await api.get<DocumentTheme>('/api/settings/document-theme');
+      const theme = await api.remembered<DocumentTheme>('/api/settings/document-theme');
       setClinicHeader(theme.printLetterhead);
     } catch {
       setClinicHeader(true);
@@ -184,14 +188,12 @@ export function PathologyLabPage() {
   const openRequest = async (o: LabOrder) => {
     setError(null);
     try {
-      const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(o.patientNo)}`);
-      const p = found.find((x) => x.id === o.patientId);
-      if (!p) { setError(`Could not find ${o.patientName}.`); return; }
-      selectPatient(p);
+      selectPatient(await api.get<Patient>(`/api/patients/${o.patientId}`));
       resetSearch();
       setSelectedOrderId(o.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not open the request.');
+      setError(err instanceof ApiError && err.status === 404 ? `Could not find ${o.patientName}.`
+        : err instanceof ApiError ? err.message : 'Could not open the request.');
     }
   };
 
@@ -286,7 +288,7 @@ export function PathologyLabPage() {
 
     setError(null);
     try {
-      const pkgReports = await api.get<LabReport[]>(`/api/lab/packages/${pkg.id}/reports`);
+      const pkgReports = await api.remembered<LabReport[]>(`/api/lab/packages/${pkg.id}/reports`);
       if (pkgReports.length === 0) {
         setError('This package has no reports configured.');
         return;

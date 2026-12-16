@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
-import { api } from '../api/client';
-import type { AdmissionRow, CounterVisit, Patient } from '../api/types';
+import type { AdmissionRow, CounterVisit, PatientLookup } from '../api/types';
+import { findPatients } from '../shell/findPatients';
 import { awaitingPharmacy, type CounterCustomer } from './counterCustomer';
 
 type Option =
   | { key: string; group: 'opd'; visit: CounterVisit }
   | { key: string; group: 'ip'; admission: AdmissionRow }
-  | { key: string; group: 'register'; patient: Patient }
+  | { key: string; group: 'register'; patient: PatientLookup }
   | { key: string; group: 'walkIn'; name: string };
 
 const GROUP_TITLE: Record<Option['group'], string> = {
@@ -55,7 +55,7 @@ export function CounterPatientBox({ visits, admitted, chosen, onChoose, onOpen, 
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
   // The register's answer, kept with the term it answers so a stale one is never shown.
-  const [found, setFound] = useState<{ term: string; patients: Patient[] }>({ term: '', patients: [] });
+  const [found, setFound] = useState<{ term: string; patients: PatientLookup[] }>({ term: '', patients: [] });
   const term = query.trim();
   const register = useMemo(() => (found.term === term ? found.patients : []), [found, term]);
 
@@ -64,7 +64,7 @@ export function CounterPatientBox({ visits, admitted, chosen, onChoose, onOpen, 
     if (!searchesRegister(term)) return;
     const controller = new AbortController();
     const handle = setTimeout(() => {
-      api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(term)}&take=10`, controller.signal)
+      findPatients(term, 10, controller.signal)
         .then((patients) => setFound({ term, patients }))
         .catch(() => { if (!controller.signal.aborted) setFound({ term, patients: [] }); });
     }, 250);

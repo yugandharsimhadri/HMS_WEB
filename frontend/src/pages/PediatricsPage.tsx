@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
   GrowthMeasurement,
@@ -6,6 +6,8 @@ import type {
   ImmunizationStatus,
   PaymentMode,
   Patient,
+  PatientLookup,
+  PediatricWorkspace,
   Procedure,
   ProcedureBillResult,
   VaccinationRecord,
@@ -23,6 +25,9 @@ import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
 import { useActiveAdmission } from '../inpatient/useActiveAdmission';
+import { LabResultsPanel } from '../clinical/LabResults';
+import { useSeesLabResults } from '../clinical/useSeesLabResults';
+import { useCarriedPatient } from '../shell/carriedPatient';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
@@ -67,17 +72,23 @@ const STATUS_LABELS: Record<ImmunizationStatus, string> = {
   Upcoming: 'Upcoming',
 };
 
-type Tab = 'growth' | 'care' | 'immunization';
+/** As the search found them, then - once their record is read - with the rest. */
+type Child = PatientLookup & Partial<Patient>;
+
+type Tab = 'growth' | 'care' | 'immunization' | 'lab';
 
 export function PediatricsPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('growth');
 
   // ── The one patient, chosen above the tabs ─────────────────────────────
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<Child | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
 
   // ── Per-patient data ───────────────────────────────────────────────────
+  /** Whose record was asked for last. */
+  const openFor = useRef('');
+  const seesLab = useSeesLabResults();
   const [growth, setGrowth] = useState<GrowthMeasurement[]>([]);
   const [history, setHistory] = useState<VaccinationRecord[]>([]);
   const [card, setCard] = useState<ImmunizationCardRow[]>([]);
@@ -125,12 +136,12 @@ export function PediatricsPage() {
   // ── Loading ────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    void api.get<Procedure[]>('/api/pediatrics/procedures?department=Pediatrics&activeOnly=true')
+    void api.remembered<Procedure[]>('/api/pediatrics/procedures?department=Pediatrics&activeOnly=true')
       .then(setProcedures).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
-    void api.get<VaccineMaster[]>('/api/pediatrics/vaccines?activeOnly=true')
+    void api.remembered<VaccineMaster[]>('/api/pediatrics/vaccines?activeOnly=true')
       .then(setVaccines).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
@@ -140,17 +151,19 @@ export function PediatricsPage() {
   /** Everything about this child, in one go — the desktop loads all four
    * the moment a patient is picked, and the tabs each read from them. */
   const loadPatientData = useCallback(async (id: string) => {
-    const [g, h, c] = await Promise.all([
-      api.get<GrowthMeasurement[]>(`/api/pediatrics/patients/${id}/growth`).catch(() => []),
-      api.get<VaccinationRecord[]>(`/api/pediatrics/patients/${id}/vaccinations`).catch(() => []),
-      api.get<ImmunizationCardRow[]>(`/api/pediatrics/patients/${id}/immunization-card`).catch(() => []),
-    ]);
-    setGrowth(g);
-    setHistory(h);
-    setCard(c);
+    openFor.current = id;
+    const w = await api.get<PediatricWorkspace>(`/api/pediatrics/patients/${id}/workspace`).catch(() => null);
+    // A slow answer about the previous child is not this one's.
+    if (openFor.current !== id) return;
+    setGrowth(w?.growth ?? []);
+    setHistory(w?.vaccinations ?? []);
+    setCard(w?.immunizationCard ?? []);
+    // The search gave a name and an age; this brings the rest, the date of birth above all.
+    if (w?.patient) setPatient(w.patient);
+    if (!w || w.notLoaded.length > 0) setError("Could not load all of this child's record. Choose the patient again to retry.");
   }, []);
 
-  const selectPatient = useCallback((p: Patient) => {
+  const selectPatient = useCallback((p: PatientLookup) => {
     setPatient(p);
     setLastBillId(null);
     setError(null);
@@ -160,6 +173,8 @@ export function PediatricsPage() {
     setMetric('Weight');
     void loadPatientData(p.id);
   }, [loadPatientData]);
+
+  useCarriedPatient(patient?.id ?? null, selectPatient);
 
   // One hook for the debounce, the fetch, the cancel and the single-match
   // rule - see usePatientSearch for why this stopped being written per page.
@@ -385,14 +400,14 @@ export function PediatricsPage() {
             <strong>{patient.name}</strong>
             <span className="hint">
               {' · '}{patient.patientNo}{' · '}{patient.ageText} {patient.gender.charAt(0)}
-              {patient.dateOfBirth
+              {patient.dateOfBirth === undefined ? '' : patient.dateOfBirth
                 ? ` · DOB ${new Date(patient.dateOfBirth).toLocaleDateString()}`
                 : ' · no date of birth on file'}
             </span>
             <button
               type="button"
               className="ghost"
-              onClick={() => { setPatient(null); resetSearch(); setGrowth([]); setHistory([]); setCard([]); }}
+              onClick={() => { openFor.current = ''; setPatient(null); resetSearch(); setGrowth([]); setHistory([]); setCard([]); }}
             >
               Change patient
             </button>
@@ -427,6 +442,11 @@ export function PediatricsPage() {
         <button type="button" className={tab === 'immunization' ? 'tab active' : 'tab'} onClick={() => setTab('immunization')}>
           Immunization
         </button>
+        {seesLab && (
+          <button type="button" className={tab === 'lab' ? 'tab active' : 'tab'} onClick={() => setTab('lab')}>
+            Lab results
+          </button>
+        )}
       </div>
 
       {error && <p className="auth-error">{error}</p>}
@@ -627,7 +647,7 @@ export function PediatricsPage() {
             </span>
           </h2>
 
-          {patient && !patient.dateOfBirth && (
+          {patient && patient.dateOfBirth === null && (
             <p className="hint">
               No date of birth on file for {patient.name}, so nothing can be compared against the
               recommended ages — every dose not yet given reads Upcoming.
@@ -677,6 +697,10 @@ export function PediatricsPage() {
           </table>
         </section>
       )}
+
+      {tab === 'lab' && seesLab && (patient
+        ? <LabResultsPanel key={patient.id} patientId={patient.id} />
+        : <p className="hint">Choose a patient first.</p>)}
 
       {addingProcedure && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Add procedure">

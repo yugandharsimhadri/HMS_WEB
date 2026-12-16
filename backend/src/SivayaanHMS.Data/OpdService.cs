@@ -475,41 +475,8 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
     /// </summary>
     public async Task<PackageConsultationCover?> FindPackageCoverAsync(Guid patientId, Guid doctorId, DateTime onDate)
     {
-        var day = onDate.Date;
-        var next = day.AddDays(1);
         await using var db = await factory.CreateDbContextAsync();
-
-        var live = db.Visits.Where(v => v.Status != VisitStatus.Cancelled);
-        var usedBills = live.Where(v => v.PackageBillId != null).Select(v => v.PackageBillId!.Value);
-        var usedOrders = live.Where(v => v.PackageLabOrderId != null).Select(v => v.PackageLabOrderId!.Value);
-
-        var bill = await db.DiagnosticBills.AsNoTracking()
-            .Where(b => b.PatientId == patientId
-                        && b.PackageId != null
-                        && b.PackageIncludesConsultation
-                        && (b.PackageDoctorId == null || b.PackageDoctorId == doctorId)
-                        && b.BillDate < next
-                        && (b.PackageValidUntil == null || b.PackageValidUntil >= day)
-                        && !usedBills.Contains(b.Id))
-            .OrderBy(b => b.BillDate)
-            .Select(b => new PackageConsultationCover(b.Id, false, b.BillNo, b.PackageName ?? "Health package", b.BillDate, b.PackageValidUntil))
-            .FirstOrDefaultAsync();
-
-        var order = await db.LabOrders.AsNoTracking()
-            .Where(o => o.PatientId == patientId
-                        && o.PackageId != null
-                        && o.PackageIncludesConsultation
-                        && (o.PackageDoctorId == null || o.PackageDoctorId == doctorId)
-                        && o.OrderDate < next
-                        && (o.PackageValidUntil == null || o.PackageValidUntil >= day)
-                        && !usedOrders.Contains(o.Id))
-            .OrderBy(o => o.OrderDate)
-            .Select(o => new PackageConsultationCover(o.Id, true, o.OrderNo, o.PackageName ?? "Lab package", o.OrderDate, o.PackageValidUntil))
-            .FirstOrDefaultAsync();
-
-        if (bill is null) return order;
-        if (order is null) return bill;
-        return order.BillDate < bill.BillDate ? order : bill;
+        return await PackageCover.FindUnusedAsync(db, patientId, doctorId, onDate);
     }
 
     /// <param name="reason">Required to cancel a token: it goes into the audit log.</param>

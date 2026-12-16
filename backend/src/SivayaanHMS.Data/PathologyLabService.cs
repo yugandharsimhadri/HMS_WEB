@@ -451,7 +451,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         if (!package.IncludesConsultation) package.ConsultationDoctorId = null;
 
         await using var db = await factory.CreateDbContextAsync();
-        if (package.ConsultationDoctorId is { } doctorId && !await db.Doctors.AnyAsync(d => d.Id == doctorId))
+        if (package.ConsultationDoctorId is { } doctorId && !await db.DoctorExistsAsync(doctorId))
             throw new InvalidOperationException("That doctor is no longer on the list.");
 
         var existing = package.Id == Guid.Empty ? null : await db.LabPackageMasters.FirstOrDefaultAsync(p => p.Id == package.Id);
@@ -524,7 +524,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         // cannot come off the order: the visit was free because of it.
         var packageChanged = existing is null || existing.PackageId != order.PackageId;
         if (existing is { PackageIncludesConsultation: true } && packageChanged
-            && await ConsultationVisitAsync(db, existing.Id) is { } usedOn)
+            && (await PackageCover.UsedForLabOrderAsync(db, existing.Id)).VisitNo is { } usedOn)
             throw new InvalidOperationException(
                 $"This package's consultation has already been used on visit {usedOn}, so the package cannot be taken off this order.");
 
@@ -543,7 +543,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         }
         else
         {
-            if (existing.Status is LabOrderStatus.Verified or LabOrderStatus.Completed)
+            if (existing.Status.IsReleased())
                 throw new InvalidOperationException($"This order is {existing.Status} and can no longer be edited.");
             if (existing.DentalCaseId is not null)
                 throw new InvalidOperationException("This order was placed from the Dentist screen and is billed on the dental case. The dentist changes or cancels it there.");
@@ -626,19 +626,11 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
         return entity;
     }
 
-    /// <summary>The visit number that used this lab order's package consultation, or null while it is unused.</summary>
-    private static Task<string?> ConsultationVisitAsync(AppDbContext db, Guid orderId) =>
-        db.Visits.Where(v => v.PackageLabOrderId == orderId && v.Status != VisitStatus.Cancelled)
-            .Select(v => v.VisitNo).FirstOrDefaultAsync();
-
     /// <summary>What a lab order's package consultation is doing: unused, or used on which visit and when.</summary>
     public async Task<(string? UsedOnVisit, DateTime? UsedOn)> PackageConsultationAsync(Guid orderId)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var visit = await db.Visits.AsNoTracking()
-            .Where(v => v.PackageLabOrderId == orderId && v.Status != VisitStatus.Cancelled)
-            .Select(v => new { v.VisitNo, v.ScheduledOn }).FirstOrDefaultAsync();
-        return (visit?.VisitNo, visit?.ScheduledOn);
+        return await PackageCover.UsedForLabOrderAsync(db, orderId);
     }
 
     public async Task<LabOrder?> GetOrderAsync(Guid orderId)
@@ -745,7 +737,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null) return [];
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == order.PatientId);
+        var patient = await db.FindPatientAsync(order.PatientId);
 
         var lines = order.Reports.Where(r => !r.IsDeleted && r.ReportId is not null).ToList();
         var reportIds = lines.Select(r => r.ReportId!.Value).Distinct().ToList();
@@ -966,8 +958,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             .FirstOrDefaultAsync(r => r.Id == orderReportId);
         if (orderReport is null) throw new InvalidOperationException("That ordered report no longer exists.");
 
-        var patient = await db.Patients.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
+        var patient = await db.FindPatientAsync(orderReport.Order.PatientId);
         var ranges = analyteId is { } id
             ? await db.LabAnalyteReferenceRanges.AsNoTracking().Where(r => r.AnalyteId == id).ToListAsync()
             : [];
@@ -1052,8 +1043,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
                 throw new InvalidOperationException($"{stray.AnalyteName} is not part of {orderReport.ReportName}.");
         }
 
-        var patient = await db.Patients.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
+        var patient = await db.FindPatientAsync(orderReport.Order.PatientId);
         var analyteIds = entries.Where(e => e.AnalyteId is not null).Select(e => e.AnalyteId!.Value).Distinct().ToList();
         var ranges = await db.LabAnalyteReferenceRanges.AsNoTracking()
             .Where(r => analyteIds.Contains(r.AnalyteId)).ToListAsync();
@@ -1069,7 +1059,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             ApplyResult(db, orderReportId, existing, patient, ranges, entry, by);
 
         var order = orderReport.Order;
-        var released = order.Status is LabOrderStatus.Verified or LabOrderStatus.Completed;
+        var released = order.Status.IsReleased();
 
         // What this save actually moved. The screen sends every analyte on the
         // panel, most of them blank, and a blank analyte with no row yet is
@@ -1207,8 +1197,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             throw new InvalidOperationException(
                 $"Enter the results for {orderReport.ReportName} first - the suggestion is written from them.");
 
-        var patient = await db.Patients.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == orderReport.Order.PatientId);
+        var patient = await db.FindPatientAsync(orderReport.Order.PatientId);
         var analyteIds = entries.Where(e => e.AnalyteId is not null).Select(e => e.AnalyteId!.Value).Distinct().ToList();
         var ranges = await db.LabAnalyteReferenceRanges.AsNoTracking()
             .Where(r => analyteIds.Contains(r.AnalyteId)).ToListAsync();
@@ -1371,7 +1360,7 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
             throw new InvalidOperationException($"{line.ReportName} is already cancelled on this order.");
         if (order.DentalCaseId is not null)
             throw new InvalidOperationException("This order was placed from the Dentist screen and is billed on the dental case. The dentist changes or cancels it there.");
-        if (order.Status is LabOrderStatus.Verified or LabOrderStatus.Completed)
+        if (order.Status.IsReleased())
             throw new InvalidOperationException($"This order is {order.Status} and its report has been released, so a test can no longer be cancelled on it.");
         if (line.Results.Any(r => !r.IsDeleted && !string.IsNullOrWhiteSpace(r.ResultValue)))
             throw new InvalidOperationException($"Results have already been entered for {line.ReportName}. Clear them before cancelling the test.");

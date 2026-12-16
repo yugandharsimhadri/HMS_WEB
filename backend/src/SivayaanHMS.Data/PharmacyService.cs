@@ -1116,6 +1116,42 @@ public class PharmacyService(IDbContextFactory<AppDbContext> factory, IClock clo
     }
 
     /// <summary>
+    /// Every medicine a prescription's lines could mean: the one picked from the catalogue, or,
+    /// for one written by hand ("Dolo 650 mg"), what a search finds for it as written and by its
+    /// first word - the strength is a field of its own here. Which of them a hand-written line
+    /// means is the counter's rule; these are the candidates, in line order, each once.
+    /// </summary>
+    public async Task<List<Product>> MatchProductsAsync(IReadOnlyList<(Guid? ProductId, string MedicineName)> lines)
+    {
+        var ids = lines.Select(l => l.ProductId).OfType<Guid>().Distinct().ToList();
+        Dictionary<Guid, Product> byId = [];
+        if (ids.Count > 0)
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            byId = await db.Products.AsNoTracking().Include(p => p.Batches)
+                .Where(p => ids.Contains(p.Id) && !p.IsDeleted).ToDictionaryAsync(p => p.Id);
+        }
+
+        var found = new List<Product>();
+        var seen = new HashSet<Guid>();
+        var searched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (productId, name) in lines)
+        {
+            if (productId is { } id)
+            {
+                if (byId.TryGetValue(id, out var picked) && seen.Add(id)) found.Add(picked);
+                continue;
+            }
+            foreach (var term in new[] { name.Trim(), name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "" })
+            {
+                if (term.Length == 0 || !searched.Add(term)) continue;
+                found.AddRange((await SearchProductsAsync(term, 10)).Where(p => seen.Add(p.Id)));
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
     /// The catalogue as a picker needs it: what a medicine is called and how
     /// it is dispensed, with the price of the batch that would actually go
     /// out — and **not** every batch of every product.

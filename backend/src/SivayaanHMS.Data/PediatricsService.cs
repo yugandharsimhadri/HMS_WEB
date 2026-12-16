@@ -173,7 +173,7 @@ public class PediatricsService(IDbContextFactory<AppDbContext> factory, IClock c
 
                 if (next is not null)
                 {
-                    var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == record.PatientId);
+                    var patient = await db.FindPatientAsync(record.PatientId);
                     if (patient?.DateOfBirth is { } dob)
                         record.NextDueOn = dob.Date.AddDays(next.RecommendedAgeDays);
                 }
@@ -184,16 +184,7 @@ public class PediatricsService(IDbContextFactory<AppDbContext> factory, IClock c
         // way a pharmacy sale would move it — one place stock is ever
         // deducted from, not a second ledger Pediatrics keeps on the side.
         if (record.BatchId is { } batchId)
-        {
-            var batch = await db.Batches.FirstOrDefaultAsync(b => b.Id == batchId)
-                        ?? throw new InvalidOperationException($"Batch not found for {record.ProductName}.");
-
-            if (batch.QtyOnHand < 1)
-                throw new InvalidOperationException(
-                    $"No stock left of {record.ProductName} (batch {batch.BatchNo}) to record this dose.");
-
-            batch.QtyOnHand -= 1;
-        }
+            await Stock.TakeFromBatchAsync(db, batchId, 1, record.ProductName, "record this dose");
 
         db.VaccinationRecords.Add(record);
         await db.SaveChangesAsync();
@@ -216,7 +207,7 @@ public class PediatricsService(IDbContextFactory<AppDbContext> factory, IClock c
     {
         await using var db = await factory.CreateDbContextAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId);
+        var patient = await db.FindPatientAsync(patientId);
         if (patient?.DateOfBirth is not { } dob) return [];
 
         var vaccines = await db.VaccineMasters.AsNoTracking().Where(v => !v.IsDeleted && v.Active).ToListAsync();
@@ -319,7 +310,7 @@ public class PediatricsService(IDbContextFactory<AppDbContext> factory, IClock c
     {
         await using var db = await factory.CreateDbContextAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId);
+        var patient = await db.FindPatientAsync(patientId);
         var dob = patient?.DateOfBirth?.Date;
 
         var vaccines = await db.VaccineMasters.AsNoTracking()
@@ -381,7 +372,7 @@ public class PediatricsService(IDbContextFactory<AppDbContext> factory, IClock c
     {
         await using var db = await factory.CreateDbContextAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == measurement.PatientId);
+        var patient = await db.FindPatientAsync(measurement.PatientId);
         if (patient?.DateOfBirth is { } dob)
             measurement.AgeDays = Math.Max(0, (measurement.MeasuredOn.Date - dob.Date).Days);
 

@@ -59,16 +59,15 @@ export function InpatientPage() {
     return () => clearTimeout(t);
   }, [loadRows]);
 
-  // Admit from an OPD visit: /ip?admit=1&patientNo=P00012&doctor=…&visit=…
+  // Admit from an OPD visit: /ip?admit=1&patient=<id>&doctor=…&visit=…
   useEffect(() => {
     if (params.get('admit') !== '1') return;
-    const patientNo = params.get('patientNo');
+    const patientId = params.get('patient');
     const open = (patient: Patient | null) => setAdmitting({
       patient, doctorId: params.get('doctor'), visitId: params.get('visit'), reason: params.get('reason'),
     });
-    if (patientNo) {
-      void api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(patientNo)}&take=5`)
-        .then((found) => open(found.find((p) => p.patientNo === patientNo) ?? null));
+    if (patientId) {
+      void api.get<Patient>(`/api/patients/${encodeURIComponent(patientId)}`).then(open).catch(() => open(null));
     } else {
       open(null);
     }

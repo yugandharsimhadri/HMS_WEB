@@ -42,14 +42,17 @@ public sealed class ClinicalHistoryTests : IAsyncLifetime
         // A lab order for the November visit, and a walk-in one.
         db.LabOrders.Add(Order("LO0001", _november, new DateTime(2026, 11, 10, 12, 0, 0), "Complete blood count", ("Haemoglobin", "10.2", LabResultFlag.Low)));
         db.LabOrders.Add(Order("LO0002", null, new DateTime(2026, 11, 20, 9, 0, 0), "Thyroid profile", ("TSH", "2.1", LabResultFlag.Normal)));
-        // Ordered but no result yet: not shown.
-        db.LabOrders.Add(Order("LO0003", null, new DateTime(2026, 12, 1, 9, 0, 0), "Lipid profile", ("Cholesterol", "", LabResultFlag.Normal)));
+        // Ordered but no result yet: named as on its way, with no values.
+        db.LabOrders.Add(Order("LO0003", null, new DateTime(2026, 12, 1, 9, 0, 0), "Lipid profile", ("Cholesterol", "", LabResultFlag.Normal), LabOrderStatus.Ordered));
+        // Typed in but not verified: the value may yet be corrected, so it is not shown either.
+        db.LabOrders.Add(Order("LO0004", _november, new DateTime(2026, 11, 11, 9, 0, 0), "Creatinine", ("Creatinine", "9.9", LabResultFlag.High), LabOrderStatus.ResultEntered));
         await db.SaveChangesAsync();
     }
 
-    private LabOrder Order(string no, Guid? visitId, DateTime on, string report, (string Analyte, string Value, LabResultFlag Flag) result)
+    private LabOrder Order(string no, Guid? visitId, DateTime on, string report, (string Analyte, string Value, LabResultFlag Flag) result,
+        LabOrderStatus status = LabOrderStatus.Verified)
     {
-        var order = new LabOrder { OrderNo = no, OrderDate = on, PatientId = _patient, PatientName = "Lakshmi Devi", PatientNo = "H00001", VisitId = visitId };
+        var order = new LabOrder { OrderNo = no, OrderDate = on, PatientId = _patient, PatientName = "Lakshmi Devi", PatientNo = "H00001", VisitId = visitId, Status = status };
         var r = new LabOrderReport { ReportName = report };
         r.Results.Add(new LabResult { AnalyteName = result.Analyte, ResultValue = result.Value, Units = "g/dL", ReferenceRangeDisplay = "12-15", Flag = result.Flag });
         order.Reports.Add(r);
@@ -97,6 +100,17 @@ public sealed class ClinicalHistoryTests : IAsyncLifetime
 
         // The walk-in order with a result; the one still awaiting results is left out.
         Assert.Equal(["Thyroid profile"], h.OtherLabReports.Select(r => r.ReportName));
+    }
+
+    [Fact]
+    public async Task A_value_the_lab_has_not_verified_is_never_in_the_history_only_that_it_is_coming()
+    {
+        var h = (await Service().ForVisitAsync(_today))!;
+
+        Assert.Equal(["LO0003", "LO0004"], h.LabInProgress.Select(o => o.OrderNo));
+        Assert.Equal(["Creatinine"], h.LabInProgress[1].Tests);
+        Assert.Equal(LabOrderStatus.ResultEntered, h.LabInProgress[1].Status);
+        Assert.DoesNotContain("9.9", System.Text.Json.JsonSerializer.Serialize(h));
     }
 
     [Fact]

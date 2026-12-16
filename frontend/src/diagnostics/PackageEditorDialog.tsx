@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, ApiError } from '../api/client';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../api/client';
 import type { DiagnosticTest, Doctor, HealthPackage } from '../api/types';
-import { useModalBehaviour } from '../shell/useModalBehaviour';
-import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { MasterEditorDialog } from '../shell/MasterEditorDialog';
+import { useMasterEditor } from '../shell/useMasterEditor';
 
 interface Props {
   existing: HealthPackage | null;
@@ -29,12 +29,11 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
   const [tests, setTests] = useState<DiagnosticTest[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [search, setSearch] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { error, setError, busy, run } = useMasterEditor();
 
   useEffect(() => {
-    void api.get<DiagnosticTest[]>('/api/diagnostics/tests?activeOnly=true').then(setTests).catch(() => setTests([]));
-    void api.get<Doctor[]>('/api/doctors').then(setDoctors).catch(() => setDoctors([]));
+    void api.remembered<DiagnosticTest[]>('/api/diagnostics/tests?activeOnly=true').then(setTests).catch(() => setTests([]));
+    void api.remembered<Doctor[]>('/api/doctors').then(setDoctors).catch(() => setDoctors([]));
   }, []);
 
   const chosen = useMemo(() => testIds
@@ -69,14 +68,11 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
     setError(null);
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = () => {
     if (!name.trim()) { setError('Package name is required.'); return; }
     if (testIds.length === 0 && !consultation) { setError('Add at least one test, or include a consultation.'); return; }
 
-    setError(null);
-    setBusy(true);
-    try {
+    void run(async () => {
       const saved = await api.post<HealthPackage>('/api/diagnostics/packages', {
         id: existing?.id ?? null,
         name: name.trim(),
@@ -89,119 +85,101 @@ export function PackageEditorDialog({ existing, onClose, onSaved }: Props) {
         testIds,
       });
       onSaved(`${saved.name} saved.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the package.');
-      setBusy(false);
-    }
+    }, 'Could not save the package.');
   };
 
-  const remove = async () => {
-    if (!existing) return;
-    if (!window.confirm(`Delete the ${existing.name} package?`)) return;
-    setError(null);
-    setBusy(true);
-    try {
+  // "Already sold, deactivate instead" lands here.
+  const remove = existing && {
+    question: `Delete the ${existing.name} package?`,
+    run: async () => {
       await api.post(`/api/diagnostics/packages/${existing.id}/remove`);
       onSaved(`${existing.name} deleted.`);
-    } catch (err) {
-      // "Already sold, deactivate instead" lands here.
-      setError(err instanceof ApiError ? err.message : 'Could not delete the package.');
-      setBusy(false);
-    }
+    },
   };
 
-  const cardRef = useModalBehaviour(onClose);
-
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Health package">
-      <div className="overlay-card" ref={cardRef}>
-        <div className="overlay-head">
-          <h2>{existing ? existing.name : 'New package'}</h2>
-        </div>
-
-        <form className="overlay-body settings-form" onSubmit={save}>
-          {error && <p className="auth-error">{error}</p>}
-
-          <div className="settings-row">
-            <label>Package name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Diabetes package" autoFocus />
-          </div>
-
-          <div className="settings-row">
-            <label>Package price</label>
-            <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
-            {listTotal > 0 && (
-              <p className="hint">The tests on their own: ₹{listTotal.toFixed(2)}{consultation ? ', plus the consultation' : ''}.</p>
-            )}
-          </div>
-
-          <div className="settings-row">
-            <label>Tests</label>
-            <input placeholder="Search tests to add" value={search} onChange={(e) => setSearch(e.target.value)} />
-            {matches.length > 0 && (
-              <div className="package-matches">
-                {matches.map((t) => (
-                  <button key={t.id} type="button" className="ghost"
-                          onClick={() => { setTestIds((ids) => [...ids, t.id]); setSearch(''); }}>
-                    + {t.name} <span className="hint">₹{t.price.toFixed(0)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            <ul className="package-tests">
-              {chosen.map((t) => {
-                const id = 'testId' in t ? t.testId : t.id;
-                const label = 'testName' in t ? t.testName : t.name;
-                return (
-                  <li key={id}>
-                    {label}
-                    <button type="button" className="ghost" onClick={() => setTestIds((ids) => ids.filter((x) => x !== id))}>Remove</button>
-                  </li>
-                );
-              })}
-              {chosen.length === 0 && <li className="hint">No tests yet.</li>}
-            </ul>
-          </div>
-
-          <label className="checkbox-label">
-            <input type="checkbox" checked={consultation} onChange={() => setConsultation(!consultation)} />
-            <span>Includes one doctor consultation</span>
-          </label>
-
-          {consultation && (
-            <>
-              <div className="settings-row">
-                <label>Consultation with</label>
-                <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                  <option value="">Any doctor</option>
-                  {doctors.filter((d) => d.isActive || d.id === doctorId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </div>
-              <div className="settings-row">
-                <label>Use within (days)</label>
-                <input type="number" min={0} step={1} value={validDays} onChange={(e) => setValidDays(e.target.value)} />
-                <p className="hint">Days after the bill that the consultation can still be used. 0 for no limit.</p>
-              </div>
-            </>
-          )}
-
-          <div className="settings-row span-2">
-            <label>Description</label>
-            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" />
-          </div>
-
-          <label className="checkbox-label">
-            <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
-            <span>Active <span className="hint">(only active packages can be sold)</span></span>
-          </label>
-
-          <div className="settings-actions">
-            <button type="submit" className="primary" disabled={busy}>Save</button>
-            {existing && <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>Delete</button>}
-            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
-          </div>
-        </form>
+    <MasterEditorDialog
+      label="Health package"
+      title={existing ? existing.name : 'New package'}
+      error={error}
+      busy={busy}
+      onSave={save}
+      remove={remove}
+      onClear={clear}
+      onClose={onClose}
+    >
+      <div className="settings-row">
+        <label>Package name</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Diabetes package" autoFocus />
       </div>
-    </div>
+
+      <div className="settings-row">
+        <label>Package price</label>
+        <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        {listTotal > 0 && (
+          <p className="hint">The tests on their own: ₹{listTotal.toFixed(2)}{consultation ? ', plus the consultation' : ''}.</p>
+        )}
+      </div>
+
+      <div className="settings-row">
+        <label>Tests</label>
+        <input placeholder="Search tests to add" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {matches.length > 0 && (
+          <div className="package-matches">
+            {matches.map((t) => (
+              <button key={t.id} type="button" className="ghost"
+                      onClick={() => { setTestIds((ids) => [...ids, t.id]); setSearch(''); }}>
+                + {t.name} <span className="hint">₹{t.price.toFixed(0)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <ul className="package-tests">
+          {chosen.map((t) => {
+            const id = 'testId' in t ? t.testId : t.id;
+            const label = 'testName' in t ? t.testName : t.name;
+            return (
+              <li key={id}>
+                {label}
+                <button type="button" className="ghost" onClick={() => setTestIds((ids) => ids.filter((x) => x !== id))}>Remove</button>
+              </li>
+            );
+          })}
+          {chosen.length === 0 && <li className="hint">No tests yet.</li>}
+        </ul>
+      </div>
+
+      <label className="checkbox-label">
+        <input type="checkbox" checked={consultation} onChange={() => setConsultation(!consultation)} />
+        <span>Includes one doctor consultation</span>
+      </label>
+
+      {consultation && (
+        <>
+          <div className="settings-row">
+            <label>Consultation with</label>
+            <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+              <option value="">Any doctor</option>
+              {doctors.filter((d) => d.isActive || d.id === doctorId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+          <div className="settings-row">
+            <label>Use within (days)</label>
+            <input type="number" min={0} step={1} value={validDays} onChange={(e) => setValidDays(e.target.value)} />
+            <p className="hint">Days after the bill that the consultation can still be used. 0 for no limit.</p>
+          </div>
+        </>
+      )}
+
+      <div className="settings-row span-2">
+        <label>Description</label>
+        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" />
+      </div>
+
+      <label className="checkbox-label">
+        <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
+        <span>Active <span className="hint">(only active packages can be sold)</span></span>
+      </label>
+    </MasterEditorDialog>
   );
 }

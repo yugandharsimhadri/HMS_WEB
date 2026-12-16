@@ -111,6 +111,7 @@ builder.Services.AddScoped<DentalRecordsService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<DiagnosticsService>();
 builder.Services.AddScoped<PathologyLabService>();
+builder.Services.AddScoped<LabResultsService>();
 builder.Services.AddScoped<ProcedureBillsService>();
 builder.Services.AddScoped<InpatientService>();
 builder.Services.AddScoped<DataHealthService>();
@@ -261,6 +262,10 @@ builder.Services.AddAuthorization(options =>
               .RequireClaim(TenantClaimTypes.TenantId)
               .RequireRole(nameof(UserRole.Doctor), nameof(UserRole.Admin)));
 
+    options.AddPolicy(TenantClaimTypes.LabResultsPolicy, policy =>
+        policy.RequireAuthenticatedUser().RequireClaim(TenantClaimTypes.TenantId)
+            .RequireRole(nameof(UserRole.Doctor), nameof(UserRole.Admin), nameof(UserRole.Diagnosis)));
+
     options.AddPolicy(TenantClaimTypes.PlatformAdminPolicy, policy =>
         policy.RequireAuthenticatedUser().RequireRole(TenantClaimTypes.PlatformAdminRole));
 
@@ -278,7 +283,8 @@ builder.Services.AddAuthorization(options =>
 // detected" here in real browser testing, not a hunch - this guards every
 // future endpoint against the same class of bug rather than patching one
 // controller.
-builder.Services.AddControllers()
+// A rule a service refuses comes back as a 400 with its sentence - see RuleErrorFilter.
+builder.Services.AddControllers(o => o.Filters.Add<SivayaanHMS.Api.RuleErrorFilter>())
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
@@ -299,8 +305,19 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(FrontendCorsPolicy, policy =>
-        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod());
+        policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()
+            // The browser asks permission (an OPTIONS request) before a call to another origin.
+            // Letting it remember the answer saves that extra trip on every repeated call; two
+            // hours is the longest Chrome will keep one.
+            .SetPreflightMaxAge(TimeSpan.FromHours(2)));
 });
+
+// ── Compression ─────────────────────────────────────────────────────────
+// The lists are JSON - the same property names on every row - and shrink to about a tenth. Over
+// HTTPS too, which is the only way a clinic reaches this: the known attack on compressed HTTPS
+// needs a cookie the browser sends by itself, and this API only takes a bearer token. PDFs and
+// pictures are already compressed and are not in the default list of types.
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 
 var app = builder.Build();
 
@@ -422,6 +439,8 @@ foreach (var cidr in builder.Configuration.GetSection("ForwardedHeaders:KnownNet
 app.UseForwardedHeaders(forwarded);
 
 app.UseHttpsRedirection();
+
+app.UseResponseCompression();
 
 app.UseCors(FrontendCorsPolicy);
 

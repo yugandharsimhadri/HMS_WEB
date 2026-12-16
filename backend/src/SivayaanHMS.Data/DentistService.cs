@@ -239,18 +239,11 @@ public class DentistService(IDbContextFactory<AppDbContext> factory, IClock cloc
     /// their charges off the case. Saved by the caller, with whatever else it is changing.</summary>
     private static async Task<int> CancelPendingLabTestsAsync(AppDbContext db, Guid caseId, string reason, string? by, DateTime now)
     {
-        var pending = await db.LabOrders
-            .Where(o => o.DentalCaseId == caseId && o.Status == LabOrderStatus.Ordered).ToListAsync();
+        var pending = await LabOrdering.PendingForCaseAsync(db, caseId);
         var lineIds = pending.Where(o => o.DentalChargeLineId != null).Select(o => o.DentalChargeLineId!.Value).ToList();
         var lines = await db.DentalCaseReplacements.Where(r => lineIds.Contains(r.Id)).ToListAsync();
         foreach (var line in lines) line.IsDeleted = true;
-        foreach (var order in pending)
-        {
-            order.IsDeleted = true;
-            order.CancelReason = reason;
-            AuditLog.Cancelled(db, now, by, "Dentist", "Lab tests cancelled", order.Id, order.OrderNo,
-                order.PatientId, order.PatientName, order.FinalAmount, reason);
-        }
+        foreach (var order in pending) LabOrdering.Cancel(db, order, "Dentist", reason, by, now);
         return pending.Count;
     }
 

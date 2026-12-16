@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../api/client';
-import type { Patient } from '../api/types';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { PatientLookup } from '../api/types';
+import { withCarriedPatient } from './carriedPatient';
+import { findPatients } from './findPatients';
 import { describeCombo } from './hotkeys';
 
 /**
@@ -43,7 +44,7 @@ interface Row {
 const MIN_PATIENT_QUERY = 2;
 
 /** One empty array, not a new one per render: `rows` below memoizes on it. */
-const NO_PATIENTS: Patient[] = [];
+const NO_PATIENTS: PatientLookup[] = [];
 
 /**
  * Mounted only while open - AppShell renders it conditionally - so the query,
@@ -60,9 +61,10 @@ export function CommandPalette({
   actions: PaletteAction[];
 }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [query, setQuery] = useState('');
   const [chosenIndex, setChosenIndex] = useState(0);
-  const [found, setFound] = useState<Patient[]>([]);
+  const [found, setFound] = useState<PatientLookup[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -80,21 +82,20 @@ export function CommandPalette({
   useEffect(() => {
     if (term.length < MIN_PATIENT_QUERY) return;
 
-    let cancelled = false;
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void api
-        .get<Patient[]>(`/api/patients?term=${encodeURIComponent(term)}&take=6`)
+      void findPatients(term, 6, controller.signal)
         .then((rows) => {
-          if (!cancelled) setFound(rows);
+          if (!controller.signal.aborted) setFound(rows);
         })
         .catch(() => {
           // A failed lookup must not empty the modules underneath it.
-          if (!cancelled) setFound([]);
+          if (!controller.signal.aborted) setFound([]);
         });
     }, 180);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [term]);
@@ -111,7 +112,7 @@ export function CommandPalette({
         key: `nav:${d.to}`,
         label: d.label,
         group: d.group,
-        run: () => navigate(d.to),
+        run: () => navigate(withCarriedPatient(d.to, params)),
       });
     }
 
@@ -132,12 +133,12 @@ export function CommandPalette({
         label: p.name,
         sub: `${p.patientNo} · ${p.ageText} ${p.gender.charAt(0)}${p.phone ? ` · ${p.phone}` : ''}`,
         group: 'Patients',
-        run: () => navigate(`/patients?focus=${p.id}`),
+        run: () => navigate(`/patients?patient=${p.id}`),
       });
     }
 
     return out;
-  }, [query, destinations, actions, patients, navigate]);
+  }, [query, destinations, actions, patients, navigate, params]);
 
   // Clamp rather than reset: results change on every keystroke, and sending
   // the highlight back to the top each time makes Enter unpredictable.

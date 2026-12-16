@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
-import type { Patient } from '../api/types';
+import type { PatientLookup } from '../api/types';
+import { findPatients } from './findPatients';
 
 /**
  * Find a patient by name, phone or number.
@@ -38,7 +38,7 @@ interface Options {
    * with the patient it gets, which is why this is a callback rather than
    * behaviour baked in here.
    */
-  onSingleMatch?: (patient: Patient) => void;
+  onSingleMatch?: (patient: PatientLookup) => void;
   /** Set false to stop searching — once a patient is chosen, say. */
   enabled?: boolean;
 }
@@ -46,21 +46,21 @@ interface Options {
 interface Result {
   search: string;
   setSearch: (value: string) => void;
-  matches: Patient[];
+  matches: PatientLookup[];
   /** Clears both the box and the list, for "start again" on a screen. */
   reset: () => void;
 }
 
 /** One empty array, so a caller may depend on `matches` without it
  *  changing identity on every render. */
-const NO_MATCHES: Patient[] = [];
+const NO_MATCHES: PatientLookup[] = [];
 
 /**
  * Whether one match is certainly the patient meant: the whole phone number, or the patient
  * number, was typed. A name never is - with a short register "R" is already one match, and
  * taking it then chose the patient (and cleared the box) after the first letter typed.
  */
-function isWholeKey(term: string, patient: Patient): boolean {
+function isWholeKey(term: string, patient: PatientLookup): boolean {
   const digits = term.replace(/\D/g, '');
   if (digits.length >= 10 && digits === term.replace(/[\s+-]/g, '')) {
     return (patient.phone ?? '').replace(/\D/g, '').endsWith(digits.slice(-10));
@@ -75,7 +75,7 @@ export function usePatientSearch({
   enabled = true,
 }: Options = {}): Result {
   const [search, setSearch] = useState('');
-  const [found, setFound] = useState<Patient[]>([]);
+  const [found, setFound] = useState<PatientLookup[]>([]);
 
   const term = search.trim();
   /** An empty box has no matches by definition, so that is read off the box
@@ -94,13 +94,13 @@ export function usePatientSearch({
     const handle = setTimeout(() => {
       void (async () => {
         try {
-          const found = await api.get<Patient[]>(
-            `/api/patients?term=${encodeURIComponent(term)}&take=${take}`,
-            controller.signal,
-          );
+          const found = await findPatients(term, take, controller.signal);
           setFound(found);
-          if (found.length === 1 && isWholeKey(term, found[0])) {
-            onSingleMatchRef.current?.(found[0]);
+          // Only where the screen takes it: clearing the box for a screen that does not
+          // would leave an empty box and nobody chosen.
+          const choose = onSingleMatchRef.current;
+          if (choose && found.length === 1 && isWholeKey(term, found[0])) {
+            choose(found[0]);
             // Clearing the box is what all five screens did for themselves,
             // so it belongs here. An empty box reads as no matches, which is
             // why the list is not cleared separately.

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
-import type { Doctor, FeeCover, Gender, PackageCover, Patient, Visit } from '../api/types';
+import type { Doctor, FeeCover, Gender, PackageCover, Patient, PatientLookup, Visit } from '../api/types';
+import { findPatients } from '../shell/findPatients';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { agePartsFromDob, parseMonths } from './age';
 
@@ -16,7 +17,7 @@ function looksLikePhone(term: string): boolean {
 
 /** Siblings share a phone number, so say how many came back — the operator
  * has to pick, and auto-picking sends the wrong child in to the doctor. */
-function describeFound(found: Patient[], term: string): string {
+function describeFound(found: PatientLookup[], term: string): string {
   return found.length === 0
     ? ''
     : found.length === 1
@@ -36,9 +37,9 @@ interface Props {
 
 export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onBooked }: Props) {
   const [search, setSearch] = useState('');
-  const [matches, setMatches] = useState<Patient[]>([]);
+  const [matches, setMatches] = useState<PatientLookup[]>([]);
   const [searched, setSearched] = useState(false);
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [selectedPatient, setSelectedPatient] = useState<PatientLookup | null>(null);
 
   const [addingPatient, setAddingPatient] = useState(false);
   const [newName, setNewName] = useState('');
@@ -167,7 +168,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
     const handle = setTimeout(() => {
       void (async () => {
         try {
-          const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(term)}&take=25`, controller.signal);
+          const found = await findPatients(term, 25, controller.signal);
           setMatches(found);
           setSearched(true);
           setStatus(found.length === 0
@@ -187,7 +188,7 @@ export function BookVisitDialog({ doctors, preferredDoctorId, date, onClose, onB
   const onFind = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    const found = await api.get<Patient[]>(`/api/patients?term=${encodeURIComponent(search)}&take=25`);
+    const found = await findPatients(search, 25);
     setMatches(found);
     setSearched(true);
     setSelectedPatient(null);

@@ -20,7 +20,7 @@ agree — because they are the actual four things running, not a stand-in for an
 
 | | |
 |---|---|
-| `Workflows/` | `IWorkflow`, the base class, the catalog, the runner, and the eight scenarios themselves |
+| `Workflows/` | `IWorkflow`, the base class, the catalog, the runner, and the scenarios themselves |
 | `ClinicSession.cs` | browser + page + sign-in; what a workflow is handed |
 | `ApiServer.cs` | publishes and runs the real API against a throwaway PostgreSQL database |
 | `WebDevServer.cs` | starts the real Vite dev server, or reuses yours |
@@ -33,10 +33,14 @@ agree — because they are the actual four things running, not a stand-in for an
 dotnet test backend/tests/SivayaanHMS.UatTests
 ```
 
+or `.\dev\Run-BrowserTests.ps1` from the repo root, which takes the PostgreSQL login from your local
+settings and prints only results. `-Calls` runs `ScreenCallsWorkflow` alone and prints what each screen
+asks the API for.
+
 That is the whole interface. Every environment variable below has a working default, so this needs
 no setup on a checkout that has never run it before, beyond the one-time development role in
 docs/POSTGRESQL_SETUP.md §2 — it publishes the API, creates a database,
-starts Vite, seeds a clinic, and runs all eight workflows headless.
+starts Vite, seeds a clinic, and runs every workflow headless.
 
 ## What a run actually does
 
@@ -53,9 +57,9 @@ starts Vite, seeds a clinic, and runs all eight workflows headless.
    same call the sign-up form makes — signs in as its admin, turns on Diagnostics and Pediatrics
    from Settings > Features (both off by default), adds two patients and books one visit.
 4. Starts Vite on its own dedicated port with `VITE_API_URL` pointed at the throwaway API.
-5. Runs the fourteen `[Fact]`s in `SivayaanHMS.UatTests`, each opening its own headless Chromium
-   session, signing in through the real login form, and running one workflow. Eight are the
-   product's own business journeys; six are negative paths — a taken clinic code refused by name,
+5. Runs the fifteen `[Fact]`s in `SivayaanHMS.UatTests`, each opening its own headless Chromium
+   session, signing in through the real login form, and running one workflow. One counts
+   the API calls each screen makes against its limit. Eight are the product's own business journeys; six are negative paths — a taken clinic code refused by name,
    every module switched off at once refused with the reason, an expired session bounced to sign-in
    with the stale token actually cleared, a stale link answered with a real page instead of a blank
    one, a patient search that matches nobody, and an existing patient's own record edited in place.

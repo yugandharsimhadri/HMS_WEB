@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using SivayaanHMS.Api.Auth;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -42,6 +43,13 @@ public record SaveConsultationRequest(
     bool Complete,
     string? CaseNotes = null);
 
+/// <summary>One day of the queue: its visits, and the pharmacy bill made for each.</summary>
+/// <summary>What a consultation opens with. <paramref name="History"/> is for Doctor and Admin, as on
+/// its own address; a part that could not be read is null and named.</summary>
+public record ConsultationStart(Visit Visit, ClinicalHistory? History, List<CatalogueEntry>? Medicines, IReadOnlyList<string> NotLoaded);
+
+public record OpdDay(List<Visit>? Visits, List<VisitPharmacyBill>? PharmacyBills, IReadOnlyList<string> NotLoaded);
+
 /// <summary>The OPD queue: today's visits, booking, status changes and fee
 /// collection. The consultation itself (SaveConsultationAsync) is deferred
 /// to a later pass - this is the front-desk half of the module.</summary>
@@ -54,11 +62,42 @@ public class VisitsController(OpdService opd) : ControllerBase
     public async Task<ActionResult<List<Visit>>> ForDate([FromQuery] DateTime? date)
         => Ok(await opd.GetVisitsAsync(date ?? DateTime.Today));
 
+    /// <summary>The queue screen's two lists for one day, in one answer. The pharmacy bills are
+    /// optional to it: without them it offers no Med bill button.</summary>
+    [HttpGet("day")]
+    public async Task<ActionResult<OpdDay>> Day(
+        [FromQuery] DateTime? date, [FromServices] PharmacyService pharmacy, [FromServices] ILogger<VisitsController> logger)
+    {
+        var day = date ?? DateTime.Today;
+        using var parts = new ScreenParts(logger);
+        var visits = parts.ReadAsync("visits", async () => (List<Visit>?)await opd.GetVisitsAsync(day));
+        var bills = parts.ReadAsync("pharmacyBills", async () => (List<VisitPharmacyBill>?)await pharmacy.GetVisitBillsAsync(day));
+        await Task.WhenAll(visits, bills);
+        return Ok(new OpdDay(visits.Result, bills.Result, parts.NotLoaded()));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<Visit>> Get(Guid id)
     {
         var visit = await opd.GetVisitAsync(id);
         return visit is null ? NotFound() : Ok(visit);
+    }
+
+    /// <summary>The visit, the patient's past and the medicines to prescribe from, in one answer.</summary>
+    [HttpGet("{id:guid}/consultation")]
+    public async Task<ActionResult<ConsultationStart>> Consultation(
+        Guid id, [FromServices] ClinicalHistoryService history, [FromServices] PharmacyService pharmacy,
+        [FromServices] ILogger<VisitsController> logger)
+    {
+        var visit = await opd.GetVisitAsync(id);
+        if (visit is null) return NotFound();
+
+        using var parts = new ScreenParts(logger);
+        var past = parts.ReadAsync("history", () => history.ForVisitAsync(id),
+            wanted: User.IsInRole(nameof(UserRole.Doctor)) || User.IsInRole(nameof(UserRole.Admin)));
+        var medicines = parts.ReadAsync("medicines", async () => (List<CatalogueEntry>?)await pharmacy.GetCatalogueAsync());
+        await Task.WhenAll(past, medicines);
+        return Ok(new ConsultationStart(visit, past.Result, medicines.Result, parts.NotLoaded()));
     }
 
     /// <summary>
@@ -97,61 +136,40 @@ public class VisitsController(OpdService opd) : ControllerBase
     [HttpPost]
     public async Task<ActionResult<Visit>> Book(BookVisitRequest request)
     {
-        try
-        {
-            // Re-checked here rather than trusted from the booking screen: the
-            // patient may have been picked before the doctor, or changed after
-            // it, and a fee typed back in means the desk decided to charge
-            // after all. The client never names the payment a review rides on —
-            // the server finds it, so a free visit cannot be claimed.
-            var cover = await opd.FindCoverForBookingAsync(
-                request.PatientId, request.DoctorId, request.ScheduledOn, request.Fee);
+        // Re-checked here rather than trusted from the booking screen: the
+        // patient may have been picked before the doctor, or changed after
+        // it, and a fee typed back in means the desk decided to charge
+        // after all. The client never names the payment a review rides on —
+        // the server finds it, so a free visit cannot be claimed.
+        var cover = await opd.FindCoverForBookingAsync(
+            request.PatientId, request.DoctorId, request.ScheduledOn, request.Fee);
 
-            // The same rule for a package's consultation: used when the fee was
-            // left at nothing, never when the desk typed one in.
-            var package = cover is null && request.Fee <= 0
-                ? await opd.FindPackageCoverAsync(request.PatientId, request.DoctorId, request.ScheduledOn)
-                : null;
+        // The same rule for a package's consultation: used when the fee was
+        // left at nothing, never when the desk typed one in.
+        var package = cover is null && request.Fee <= 0
+            ? await opd.FindPackageCoverAsync(request.PatientId, request.DoctorId, request.ScheduledOn)
+            : null;
 
-            var visit = await opd.BookVisitAsync(
-                request.PatientId, request.DoctorId, request.ScheduledOn, request.Complaint, request.Fee,
-                feeWaivedAgainstVisitId: cover?.Id, package: package);
-            return Ok(visit);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var visit = await opd.BookVisitAsync(
+            request.PatientId, request.DoctorId, request.ScheduledOn, request.Complaint, request.Fee,
+            feeWaivedAgainstVisitId: cover?.Id, package: package);
+        return Ok(visit);
     }
 
     [HttpPost("{id:guid}/status")]
     public async Task<IActionResult> SetStatus(Guid id, SetStatusRequest request)
     {
-        try
-        {
-            await opd.SetStatusAsync(id, request.Status, request.Reason, User.Identity?.Name);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await opd.SetStatusAsync(id, request.Status, request.Reason, User.Identity?.Name);
+        return NoContent();
     }
 
     [HttpPost("{id:guid}/collect-fee")]
     public async Task<ActionResult<Visit>> CollectFee(Guid id, CollectFeeRequest request)
     {
-        try
-        {
-            var concession = await this.ConcessionAsync(ConcessionBill.Opd, request.Concession, request.ConcessionReason);
-            var visit = await opd.CollectFeeAsync(id, request.Mode, request.Amount, request.TransactionNo, concession);
-            return visit is null ? NotFound() : Ok(visit);
-        }
-        catch (InvalidOperationException ex)
-        {
-            // A review owes nothing — see OpdService.CollectFeeAsync.
-            return BadRequest(ex.Message);
-        }
+        var concession = await this.ConcessionAsync(ConcessionBill.Opd, request.Concession, request.ConcessionReason);
+        // A review owes nothing, and is refused — see OpdService.CollectFeeAsync.
+        var visit = await opd.CollectFeeAsync(id, request.Mode, request.Amount, request.TransactionNo, concession);
+        return visit is null ? NotFound() : Ok(visit);
     }
 
     /// <summary>Saves the consultation. <c>Complete</c> also moves the visit
@@ -162,12 +180,12 @@ public class VisitsController(OpdService opd) : ControllerBase
         var visit = await opd.GetVisitAsync(id);
         if (visit is null) return NotFound();
 
-        visit.Complaint = Trim(request.Complaint);
-        visit.Diagnosis = Trim(request.Diagnosis);
-        visit.Notes = Trim(request.Notes);
-        visit.CaseNotes = Trim(request.CaseNotes);
+        visit.Complaint = NullIfBlank(request.Complaint);
+        visit.Diagnosis = NullIfBlank(request.Diagnosis);
+        visit.Notes = NullIfBlank(request.Notes);
+        visit.CaseNotes = NullIfBlank(request.CaseNotes);
         visit.WeightKg = request.WeightKg;
-        visit.BloodPressure = Trim(request.BloodPressure);
+        visit.BloodPressure = NullIfBlank(request.BloodPressure);
         visit.TemperatureF = request.TemperatureF;
         visit.HeightCm = request.HeightCm;
         visit.HeartRateBpm = request.HeartRateBpm;
@@ -181,11 +199,11 @@ public class VisitsController(OpdService opd) : ControllerBase
             {
                 ProductId = l.ProductId,
                 MedicineName = l.MedicineName.Trim(),
-                Dosage = Trim(l.Dosage),
-                Frequency = Trim(l.Frequency),
+                Dosage = NullIfBlank(l.Dosage),
+                Frequency = NullIfBlank(l.Frequency),
                 Days = l.Days,
                 Quantity = l.Quantity,
-                Instructions = Trim(l.Instructions),
+                Instructions = NullIfBlank(l.Instructions),
                 Form = l.Form,
             })
             .ToList();
@@ -195,15 +213,8 @@ public class VisitsController(OpdService opd) : ControllerBase
             .Select(t => new VisitDiagnosticRequest { TestId = t.TestId, TestName = t.TestName.Trim() })
             .ToList();
 
-        try
-        {
-            await opd.SaveConsultationAsync(visit, items, tests, request.Complete);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await opd.SaveConsultationAsync(visit, items, tests, request.Complete);
+        return NoContent();
     }
 
     /// <summary>Every visit this patient has ever made — the history panel
@@ -212,6 +223,4 @@ public class VisitsController(OpdService opd) : ControllerBase
     [HttpGet("by-patient/{patientId:guid}")]
     public async Task<ActionResult<List<Visit>>> ByPatient(Guid patientId)
         => Ok(await opd.GetPatientHistoryAsync(patientId));
-
-    private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

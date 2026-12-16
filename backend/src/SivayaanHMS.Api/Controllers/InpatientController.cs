@@ -168,17 +168,11 @@ public class InpatientController(InpatientService ip) : ControllerBase
         FollowUpOn = r.FollowUpOn, DoctorName = r.DoctorName
     }));
 
-    /// <summary>A rule the service refuses is the user's to fix, so it comes back as a 400 with the reason.</summary>
+    /// <summary>What the service answers, or 204 when there is nothing to say. A rule it refuses
+    /// becomes a 400 with the reason - see <see cref="RuleErrorFilter"/>.</summary>
     private async Task<IActionResult> Run(Func<Task<object?>> action)
     {
-        try
-        {
-            var result = await action();
-            return result is null ? NoContent() : Ok(result);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var result = await action();
+        return result is null ? NoContent() : Ok(result);
     }
 }

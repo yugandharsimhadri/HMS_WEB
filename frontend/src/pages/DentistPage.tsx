@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, openPdf } from '../api/client';
 import type {
   AnesthesiaTypeMaster,
@@ -9,10 +9,12 @@ import type {
   DentalReplacementMaster,
   DentalToothCondition,
   DentalToothRecord,
+  DentalWorkspace,
   Doctor,
   LabOrder,
+  MedicalHistory,
   PaymentMode,
-  Patient,
+  PatientLookup,
   Procedure,
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
@@ -22,6 +24,7 @@ import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { useNavigate } from 'react-router-dom';
 import { PatientEditorDialog } from '../opd/PatientEditorDialog';
+import { useCarriedPatient } from '../shell/carriedPatient';
 import { usePatientSearch } from '../shell/usePatientSearch';
 import { useLoadedList } from '../shell/useLoadedList';
 import { MedicalAlerts } from '../dental/MedicalAlerts';
@@ -59,6 +62,11 @@ const TABS: { id: Tab; label: string }[] = [
 
 const money = (n: number) => `₹${n.toFixed(2)}`;
 
+/** The parts of a patient's dental record, in the words for saying one did not load. */
+const PARTS: Record<string, string> = {
+  cases: 'the cases', chart: 'the tooth chart', medicalHistory: 'the medical alert', labTests: 'the lab tests',
+};
+
 export function DentistPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('cases');
@@ -66,7 +74,7 @@ export function DentistPage() {
   const labOn = useGeneralSettings()?.pathologyLabEnabled ?? false;
 
   // ── Patient ────────────────────────────────────────────────────────────
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patient, setPatient] = useState<PatientLookup | null>(null);
   const [addingPatient, setAddingPatient] = useState(false);
 
   // ── Catalogues ─────────────────────────────────────────────────────────
@@ -83,6 +91,9 @@ export function DentistPage() {
   // ── Cases ──────────────────────────────────────────────────────────────
   const [cases, setCases] = useState<DentalCase[]>([]);
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+
+  const [medicalHistory, setMedicalHistory] = useState<MedicalHistory | null>(null);
+  const [medicalConditions, setMedicalConditions] = useState<string[]>([]);
 
   // The tooth chart, loaded with the patient: the Chart tab shows it, and every teeth
   // picker colours the teeth by it.
@@ -124,7 +135,7 @@ export function DentistPage() {
   const selectedCase = cases.find((c) => c.id === selectedCaseId) ?? null;
 
   useEffect(() => {
-    void api.get<Doctor[]>('/api/doctors').then(setDoctors).catch(() => {
+    void api.remembered<Doctor[]>('/api/doctors').then(setDoctors).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
@@ -156,29 +167,50 @@ export function DentistPage() {
     }
   }, []);
 
-  const selectPatient = useCallback((p: Patient) => {
+  /** Whose record was asked for last: a slow answer about the previous patient is not theirs. */
+  const openFor = useRef('');
+
+  /** The whole record in one call - cases, chart, medical alert and lab tests. */
+  const selectPatient = useCallback(async (p: PatientLookup) => {
+    openFor.current = p.id;
     setPatient(p);
     setError(null);
     setSelectedCaseId(null);
+    setCases([]);
+    setChart([]);
+    setMedicalHistory(null);
     setLabTests([]);
-    void loadCases(p.id);
-    void loadChart(p.id);
-    void loadLabTests(p.id);
-  }, [loadCases, loadChart, loadLabTests]);
+    try {
+      const w = await api.get<DentalWorkspace>(`/api/dentist/patients/${p.id}/workspace`);
+      if (openFor.current !== p.id) return;
+      setCases(w.cases ?? []);
+      setChart(w.chart ?? []);
+      setMedicalHistory(w.medicalHistory);
+      setMedicalConditions(w.medicalConditions);
+      setLabTests(w.labTests ?? []);
+      // The medical alert above all: its absence must never read as "nothing recorded".
+      if (w.notLoaded.length > 0) setError(`Could not load ${w.notLoaded.map((n) => PARTS[n] ?? n).join(', ')}. Choose the patient again to retry.`);
+    } catch (err) {
+      if (openFor.current === p.id) setError(err instanceof ApiError ? err.message : 'Could not load the cases.');
+    }
+  }, []);
+  useCarriedPatient(patient?.id ?? null, selectPatient);
   const reloadLabTests = useCallback(async () => { if (patient) await loadLabTests(patient.id); }, [patient, loadLabTests]);
 
   // One hook for the debounce, the fetch, the cancel and the single-match
   // rule - see usePatientSearch for why this stopped being written per page.
-  // No picking by itself on one match: with a short register "Ra" is already one match,
-  // and the patient was chosen while the name was still being typed. The list stays up
-  // and the desk chooses - a click, or Enter for the first one.
+  // A whole phone or patient number chooses its one patient; part of a name never does,
+  // and the list stays up for the desk to choose from - a click, or Enter for the first one.
   const { search, setSearch, matches, reset: resetSearch } = usePatientSearch({
+    onSingleMatch: selectPatient,
     enabled: !patient,
   });
 
   /** A case belonging to the previous patient must not survive the switch. */
   const changePatient = () => {
+    openFor.current = '';
     setPatient(null);
+    setMedicalHistory(null);
     resetSearch();
     setCases([]);
     setChart([]);
@@ -359,8 +391,12 @@ export function DentistPage() {
 
       {patient && (
         <MedicalAlerts
-          key={patient.id}
+          // Its own key: the tab below is keyed by the same patient, beside it.
+          key={`alerts-${patient.id}`}
           patient={patient}
+          history={medicalHistory}
+          conditions={medicalConditions}
+          onHistory={setMedicalHistory}
           onStatus={setStatus}
           labTests={labOn ? labTests : null}
           onOrderTests={() => setTab('tests')}

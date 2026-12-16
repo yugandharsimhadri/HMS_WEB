@@ -3,11 +3,20 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
 /// <param name="PreferBatchId">Set when the counter chose a batch itself, rather
 /// than taking the nearest expiry the allocator would pick.</param>
+/// <summary>A prescription line to find in the catalogue: by id when it was picked from it, else by
+/// the name as it was written.</summary>
+public record MatchProductLine(Guid? ProductId, string? MedicineName);
+public record MatchProductsRequest(List<MatchProductLine> Lines);
+
+/// <summary>Who may be standing at the counter. <paramref name="Admitted"/> is null unless medicines go on the IP bill.</summary>
+public record CounterDay(List<CounterVisit>? Visits, List<AdmissionRow>? Admitted, IReadOnlyList<string> NotLoaded);
+
 public record AllocateRequest(Guid ProductId, int Units, Guid? PreferBatchId = null);
 
 /// <summary>The bill header the counter may set. Every amount on the saved
@@ -69,6 +78,13 @@ public class PharmacyController(
     [HttpGet("products")]
     public async Task<ActionResult<List<Product>>> SearchProducts([FromQuery] string? term, [FromQuery] int take = 50)
         => Ok(await pharmacy.SearchProductsAsync(term, take));
+
+    /// <summary>The medicines a prescription could mean, for all its lines in one answer.</summary>
+    [HttpPost("products/match")]
+    public async Task<ActionResult<List<Product>>> MatchProducts(MatchProductsRequest request)
+        => request.Lines is not { Count: <= 200 } lines
+            ? BadRequest("Send the prescription's lines.")
+            : Ok(await pharmacy.MatchProductsAsync(lines.Select(l => (l.ProductId, l.MedicineName ?? "")).ToList()));
 
     /// <summary>One product by id — so the counter does not fetch the whole
     /// catalogue to look up a single row.</summary>
@@ -146,14 +162,7 @@ public class PharmacyController(
     [HttpPost("products/{id:guid}/merge-into/{targetId:guid}")]
     public async Task<IActionResult> MergeProduct(Guid id, Guid targetId)
     {
-        try
-        {
-            return Ok(await pharmacy.MergeProductsAsync(id, targetId));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await pharmacy.MergeProductsAsync(id, targetId));
     }
 
     /// <summary>Medicines already in the catalogue that look like one another.</summary>
@@ -172,16 +181,24 @@ public class PharmacyController(
     [HttpPost("products/{productId:guid}/quick-add-stock")]
     public async Task<ActionResult<Batch>> QuickAddStock(Guid productId, QuickAddStockRequest request)
     {
-        try
-        {
-            var batch = await pharmacy.QuickAddStockAsync(
-                productId, request.Packs, request.Mrp, request.BatchNo, request.Expiry, request.PurchaseRate);
-            return Ok(batch);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var batch = await pharmacy.QuickAddStockAsync(
+            productId, request.Packs, request.Mrp, request.BatchNo, request.Expiry, request.PurchaseRate);
+        return Ok(batch);
+    }
+
+    /// <summary>Everybody the counter's patient box offers today: the OPD visits, and - where the
+    /// clinic puts medicines on the IP bill - the patients in a bed.</summary>
+    [HttpGet("counter")]
+    public async Task<ActionResult<CounterDay>> Counter(
+        [FromServices] InpatientService inpatient, [FromServices] ILogger<PharmacyController> logger)
+    {
+        var general = await settings.GetGeneralAsync();
+        using var parts = new ScreenParts(logger);
+        var visits = parts.ReadAsync("visits", async () => (List<CounterVisit>?)await pharmacy.GetCounterVisitsAsync(DateTime.Today));
+        var admitted = parts.ReadAsync("admitted", async () => (List<AdmissionRow>?)await inpatient.SearchAsync(AdmissionStatus.Admitted, null, null, null),
+            wanted: general.InpatientEnabled && general.IpLinkedBilling);
+        await Task.WhenAll(visits, admitted);
+        return Ok(new CounterDay(visits.Result, admitted.Result, parts.NotLoaded()));
     }
 
     /// <summary>The day's OPD visits for the counter's patient box (today unless a date is given).</summary>
@@ -209,6 +226,21 @@ public class PharmacyController(
         });
     }
 
+    /// <summary>The same for several medicines at once, answered in the order asked: loading a
+    /// prescription asked one at a time.</summary>
+    [HttpPost("allocate-many")]
+    public async Task<IActionResult> AllocateMany(List<AllocateRequest> requests)
+    {
+        if (requests.Count > 200) return BadRequest("Too many medicines at once.");
+        var answers = new List<object>(requests.Count);
+        foreach (var r in requests)
+        {
+            var (allocations, shortfall) = await pharmacy.AllocateAsync(r.ProductId, r.Units, r.PreferBatchId);
+            answers.Add(new { allocations = allocations.Select(a => new { batch = a.Batch, units = a.Units }), shortfall });
+        }
+        return Ok(answers);
+    }
+
     [HttpPost("sales")]
     public async Task<ActionResult<Sale>> SaveSale(SaveSaleRequest request)
     {
@@ -229,20 +261,13 @@ public class PharmacyController(
             IsTaxInvoice = header.IsTaxInvoice,
         };
 
-        try
-        {
-            // An admitted patient's medicines can go on their IP bill instead of being paid for here.
-            await using (var db = await factory.CreateDbContextAsync())
-                sale.AdmissionId = await IpLink.ResolveAsync(db, settings, header.PatientId, header.ChargeToIp);
-            if (sale.AdmissionId is not null) sale.TransactionNo = null;
+        // An admitted patient's medicines can go on their IP bill instead of being paid for here.
+        await using (var db = await factory.CreateDbContextAsync())
+            sale.AdmissionId = await IpLink.ResolveAsync(db, settings, header.PatientId, header.ChargeToIp);
+        if (sale.AdmissionId is not null) sale.TransactionNo = null;
 
-            var concession = await this.ConcessionAsync(ConcessionBill.Pharmacy, request.Concession, request.ConcessionReason);
-            return Ok(await pharmacy.SaveSaleAsync(sale, request.Lines, concession));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var concession = await this.ConcessionAsync(ConcessionBill.Pharmacy, request.Concession, request.ConcessionReason);
+        return Ok(await pharmacy.SaveSaleAsync(sale, request.Lines, concession));
     }
 
     [HttpGet("sales/{id:guid}")]
@@ -307,14 +332,7 @@ public class PharmacyController(
             Mrp = request.Mrp,
         };
 
-        try
-        {
-            return Ok(await pharmacy.ReceiveStockAsync(entry, [item]));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await pharmacy.ReceiveStockAsync(entry, [item]));
     }
 
     /// <summary>Corrects a shelf count and writes the audit row with it —
@@ -323,15 +341,8 @@ public class PharmacyController(
     [HttpPost("adjust-stock")]
     public async Task<ActionResult<StockAdjustment>> AdjustStock(AdjustStockRequest request)
     {
-        try
-        {
-            return Ok(await pharmacy.AdjustStockAsync(
-                request.BatchId, request.CorrectedQuantity, request.Reason, request.Notes));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await pharmacy.AdjustStockAsync(
+            request.BatchId, request.CorrectedQuantity, request.Reason, request.Notes));
     }
 
     [HttpGet("adjustments")]
@@ -347,15 +358,8 @@ public class PharmacyController(
     [HttpPost("products/{productId:guid}/repack")]
     public async Task<ActionResult<int>> Repack(Guid productId, RepackRequest request)
     {
-        try
-        {
-            var by = User.Identity?.Name;
-            return Ok(await pharmacy.RepackAsync(productId, request.UnitsPerPack, by));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        var by = User.Identity?.Name;
+        return Ok(await pharmacy.RepackAsync(productId, request.UnitsPerPack, by));
     }
 
     [HttpGet("low-stock")]
@@ -364,6 +368,4 @@ public class PharmacyController(
     [HttpGet("expiring")]
     public async Task<ActionResult<List<Batch>>> Expiring([FromQuery] int withinDays = 90)
         => Ok(await pharmacy.GetExpiringAsync(withinDays));
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

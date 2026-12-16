@@ -5,6 +5,8 @@ import type {
   AdmissionDetail, BedBoardItem, DischargeSummary, DischargeType, Doctor, IpBillView,
   IpChargeCategory, IpPaymentKind, IpService, PayerType, PaymentMode,
 } from '../api/types';
+import { LabResultsPanel } from '../clinical/LabResults';
+import { useSeesLabResults } from '../clinical/useSeesLabResults';
 import {
   CATEGORY_LABEL, DISCHARGE_LABEL, MANUAL_CATEGORIES, PAYMENT_KIND_LABEL,
   dateTime, dayOfStay, money, nowInput, shortDate, todayInput, toLocalInput,
@@ -15,7 +17,7 @@ import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
 
-type Tab = 'bill' | 'payments' | 'notes' | 'discharge' | 'details';
+type Tab = 'bill' | 'payments' | 'notes' | 'lab' | 'discharge' | 'details';
 
 /**
  * One admission, start to end. The header stays put; the tabs follow the order
@@ -30,6 +32,7 @@ export function AdmissionPage() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [transferring, setTransferring] = useState(false);
+  const seesLab = useSeesLabResults();
 
   const load = useCallback(async () => {
     try {
@@ -93,6 +96,7 @@ export function AdmissionPage() {
       <div className="tabs">
         {([
           ['bill', 'Bill'], ['payments', 'Payments'], ['notes', `Notes (${data.notes.length})`],
+          ...(seesLab ? [['lab', 'Lab results']] : []),
           ['discharge', isIn ? 'Discharge' : 'Final bill'], ['details', 'Details'],
         ] as [Tab, string][]).map(([t, label]) => (
           <button key={t} type="button" className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>{label}</button>
@@ -105,6 +109,7 @@ export function AdmissionPage() {
       {tab === 'bill' && <BillTab data={data} act={act} print={print} />}
       {tab === 'payments' && <PaymentsTab data={data} act={act} print={print} />}
       {tab === 'notes' && <NotesTab data={data} act={act} />}
+      {tab === 'lab' && seesLab && <LabResultsPanel key={a.patientId} patientId={a.patientId} />}
       {tab === 'discharge' && <DischargeTab data={data} act={act} print={print} />}
       {tab === 'details' && <DetailsTab data={data} act={act} onCancelled={() => navigate('/ip')} />}
 
@@ -155,8 +160,8 @@ function BillTab({ data, act, print }: { data: AdmissionDetail; act: Act; print:
   const nameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    void api.get<IpService[]>('/api/inpatient/services?activeOnly=true').then(setServices);
-    void api.get<Doctor[]>('/api/doctors').then((d) => setDoctors(d.filter((x) => x.isActive)));
+    void api.remembered<IpService[]>('/api/inpatient/services?activeOnly=true').then(setServices);
+    void api.remembered<Doctor[]>('/api/doctors').then((d) => setDoctors(d.filter((x) => x.isActive)));
   }, []);
 
   /** Typing a service's name fills its category and rate; anything else is a free-text charge. */
@@ -720,7 +725,7 @@ function DetailsTab({ data, act, onCancelled }: { data: AdmissionDetail; act: Ac
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
-  useEffect(() => { void api.get<Doctor[]>('/api/doctors').then(setDoctors); }, []);
+  useEffect(() => { void api.remembered<Doctor[]>('/api/doctors').then(setDoctors); }, []);
 
   const save = (e: FormEvent) => {
     e.preventDefault();

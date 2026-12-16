@@ -22,9 +22,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     // Separate from the settings read: a failure here hides the WhatsApp
     // buttons and nothing else.
-    void api.get<WhatsAppStatus>('/api/whatsapp/status').then(setWhatsApp).catch(() => setWhatsApp(null));
+    void api.remembered<WhatsAppStatus>('/api/whatsapp/status').then(setWhatsApp).catch(() => setWhatsApp(null));
     try {
-      setGeneral(await api.get<GeneralSettings>('/api/settings/general'));
+      setGeneral(await api.remembered<GeneralSettings>('/api/settings/general'));
       setLoadedFor(username);
       setError(null);
     } catch {

@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { api, ApiError } from '../api/client';
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
 import type { VaccineMaster } from '../api/types';
-import { useModalBehaviour } from '../shell/useModalBehaviour';
+import { MasterEditorDialog } from '../shell/MasterEditorDialog';
 import { describeAgeDays } from './vaccineAge';
-import { ClearAndCancel } from '../shell/ClearAndCancel';
+import { useMasterEditor } from '../shell/useMasterEditor';
 
 interface Props {
   existing: VaccineMaster | null;
@@ -41,11 +41,10 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
 
   const [categories, setCategories] = useState<string[]>([]);
   const [nameMissing, setNameMissing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { error, setError, busy, run } = useMasterEditor();
 
   useEffect(() => {
-    void api.get<string[]>('/api/pediatrics/vaccines/categories').then(setCategories).catch(() => {
+    void api.remembered<string[]>('/api/pediatrics/vaccines/categories').then(setCategories).catch(() => {
       // Optional enrichment: an empty list here costs a little typing, not
       // correctness, and no screen states anything about it being empty.
     });
@@ -67,9 +66,7 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
     setError(null);
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-
+  const save = () => {
     if (!name.trim()) {
       setNameMissing(true);
       setError('Vaccine name is required.');
@@ -77,9 +74,7 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
     }
 
     setNameMissing(false);
-    setError(null);
-    setBusy(true);
-    try {
+    void run(async () => {
       const saved = await api.post<VaccineMaster>('/api/pediatrics/vaccines', {
         id: existing?.id ?? null,
         name: name.trim(),
@@ -90,116 +85,93 @@ export function VaccineEditorDialog({ existing, onClose, onSaved }: Props) {
         active,
       });
       onSaved(`${saved.name} dose ${saved.doseNumber} saved.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the vaccine.');
-      setBusy(false);
-    }
+    }, 'Could not save the vaccine.');
   };
 
-  const remove = async () => {
-    if (!existing) return;
-    if (!window.confirm(`Delete ${existing.name} dose ${existing.doseNumber}?`)) return;
-
-    setError(null);
-    setBusy(true);
-    try {
+  // The "already given, deactivate instead" refusal lands here, and is
+  // the whole reason this is shown rather than swallowed.
+  const remove = existing && {
+    question: `Delete ${existing.name} dose ${existing.doseNumber}?`,
+    run: async () => {
       await api.post(`/api/pediatrics/vaccines/${existing.id}/remove`);
       onSaved(`${existing.name} deleted.`);
-    } catch (err) {
-      // The "already given, deactivate instead" refusal lands here, and is
-      // the whole reason this is shown rather than swallowed.
-      setError(err instanceof ApiError ? err.message : 'Could not delete the vaccine.');
-      setBusy(false);
-    }
+    },
   };
 
-  const cardRef = useModalBehaviour(onClose);
-
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label="Vaccine">
-      <div className="overlay-card" ref={cardRef}>
-        <div className="overlay-head">
-          <h2>{existing ? `${existing.name} · dose ${existing.doseNumber}` : 'New vaccine'}</h2>
-        </div>
-
-        <form className="overlay-body settings-form" onSubmit={save}>
-          {error && <p className="auth-error">{error}</p>}
-
-          <div className="settings-row">
-            <label>Vaccine name</label>
-            <input
-              value={name}
-              onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameMissing(false); }}
-              className={nameMissing ? 'field-missing' : undefined}
-              autoFocus
-            />
-          </div>
-
-          <div className="settings-row">
-            <label>Dose number</label>
-            <input type="number" min={1} value={doseNumber} onChange={(e) => setDoseNumber(e.target.value)} />
-            <p className="hint">
-              Each dose is its own row — OPV 1, 2 and 3 are three rows, which is what lets the card show
-              which one is due next.
-            </p>
-          </div>
-
-          <div className="settings-row">
-            <label>Due at</label>
-            <div className="inline-form">
-              <select
-                value={AGE_PRESETS.some((p) => p.days === Number(ageDays)) ? ageDays : ''}
-                onChange={(e) => e.target.value && setAgeDays(e.target.value)}
-              >
-                <option value="">Choose…</option>
-                {AGE_PRESETS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}
-              </select>
-              <input
-                type="number"
-                min={0}
-                value={ageDays}
-                onChange={(e) => setAgeDays(e.target.value)}
-                aria-label="Age in days"
-              />
-              <span className="hint">days</span>
-            </div>
-            <p className="hint">
-              Age from birth, in days — {describeAgeDays(Number(ageDays) || 0)}. Days rather than months
-              because the early schedule runs in weeks.
-            </p>
-          </div>
-
-          <div className="settings-row">
-            <label>Category</label>
-            <input value={category} onChange={(e) => setCategory(e.target.value)} list="vaccine-categories" />
-            <datalist id="vaccine-categories">
-              {categories.map((c) => <option key={c} value={c} />)}
-            </datalist>
-            <p className="hint">Left blank, this becomes “Others”.</p>
-          </div>
-
-          <div className="settings-row">
-            <label>Sort order</label>
-            <input type="number" value={sequenceOrder} onChange={(e) => setSequenceOrder(e.target.value)} />
-            <p className="hint">Where it sits on the immunisation card when two doses fall due together.</p>
-          </div>
-
-          <label className="checkbox-label">
-            <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
-            <span>Active — an inactive vaccine stays on old cards but leaves the “due” list</span>
-          </label>
-
-          <div className="overlay-actions">
-            <button type="submit" disabled={busy}>Save</button>
-            {existing && (
-              <button type="button" className="ghost" disabled={busy} onClick={() => void remove()}>
-                Delete
-              </button>
-            )}
-            <ClearAndCancel onClear={clear} onCancel={onClose} busy={busy} />
-          </div>
-        </form>
+    <MasterEditorDialog
+      label="Vaccine"
+      title={existing ? `${existing.name} · dose ${existing.doseNumber}` : 'New vaccine'}
+      error={error}
+      busy={busy}
+      onSave={save}
+      remove={remove}
+      onClear={clear}
+      onClose={onClose}
+    >
+      <div className="settings-row">
+        <label>Vaccine name</label>
+        <input
+          value={name}
+          onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameMissing(false); }}
+          className={nameMissing ? 'field-missing' : undefined}
+          autoFocus
+        />
       </div>
-    </div>
+
+      <div className="settings-row">
+        <label>Dose number</label>
+        <input type="number" min={1} value={doseNumber} onChange={(e) => setDoseNumber(e.target.value)} />
+        <p className="hint">
+          Each dose is its own row — OPV 1, 2 and 3 are three rows, which is what lets the card show
+          which one is due next.
+        </p>
+      </div>
+
+      <div className="settings-row">
+        <label>Due at</label>
+        <div className="inline-form">
+          <select
+            value={AGE_PRESETS.some((p) => p.days === Number(ageDays)) ? ageDays : ''}
+            onChange={(e) => e.target.value && setAgeDays(e.target.value)}
+          >
+            <option value="">Choose…</option>
+            {AGE_PRESETS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}
+          </select>
+          <input
+            type="number"
+            min={0}
+            value={ageDays}
+            onChange={(e) => setAgeDays(e.target.value)}
+            aria-label="Age in days"
+          />
+          <span className="hint">days</span>
+        </div>
+        <p className="hint">
+          Age from birth, in days — {describeAgeDays(Number(ageDays) || 0)}. Days rather than months
+          because the early schedule runs in weeks.
+        </p>
+      </div>
+
+      <div className="settings-row">
+        <label>Category</label>
+        <input value={category} onChange={(e) => setCategory(e.target.value)} list="vaccine-categories" />
+        <datalist id="vaccine-categories">
+          {categories.map((c) => <option key={c} value={c} />)}
+        </datalist>
+        <p className="hint">Left blank, this becomes “Others”.</p>
+      </div>
+
+      <div className="settings-row">
+        <label>Sort order</label>
+        <input type="number" value={sequenceOrder} onChange={(e) => setSequenceOrder(e.target.value)} />
+        <p className="hint">Where it sits on the immunisation card when two doses fall due together.</p>
+      </div>
+
+      <label className="checkbox-label">
+        <input type="checkbox" checked={active} onChange={() => setActive(!active)} />
+        <span>Active — an inactive vaccine stays on old cards but leaves the “due” list</span>
+      </label>
+    </MasterEditorDialog>
   );
 }

@@ -314,7 +314,7 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
         var patient = await db.Patients.FirstOrDefaultAsync(p => p.Id == r.PatientId)
                       ?? throw new InvalidOperationException("Choose the patient.");
 
-        if (!await db.Doctors.AnyAsync(d => d.Id == r.DoctorId))
+        if (!await db.DoctorExistsAsync(r.DoctorId))
             throw new InvalidOperationException("Choose the treating doctor.");
 
         var current = await db.Admissions
@@ -381,7 +381,7 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
                 ?? throw new InvalidOperationException("Admission not found.");
 
         if (a.Status == AdmissionStatus.Cancelled) throw new InvalidOperationException("This admission was cancelled.");
-        if (!await db.Doctors.AnyAsync(d => d.Id == r.DoctorId)) throw new InvalidOperationException("Choose the treating doctor.");
+        if (!await db.DoctorExistsAsync(r.DoctorId)) throw new InvalidOperationException("Choose the treating doctor.");
 
         if (r.AdmittedOn != a.AdmittedOn)
         {
@@ -515,7 +515,7 @@ public class InpatientService(IDbContextFactory<AppDbContext> factory, SettingsS
 
         if (category == IpChargeCategory.DoctorVisit && r.DoctorId is { } doctorId)
         {
-            var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == doctorId)
+            var doctor = await db.FindDoctorAsync(doctorId)
                          ?? throw new InvalidOperationException("Doctor not found.");
             if (description.Length == 0 || description.Equals("Doctor visit", StringComparison.OrdinalIgnoreCase))
                 description = $"{doctor.Name} - visit";

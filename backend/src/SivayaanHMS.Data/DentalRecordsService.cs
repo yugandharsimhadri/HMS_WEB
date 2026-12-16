@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Data;
 
@@ -71,7 +72,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         if (!IsTooth(tooth)) throw new InvalidOperationException($"\"{tooth}\" is not a tooth number.");
 
         await using var db = await factory.CreateDbContextAsync();
-        if (!await db.Patients.AnyAsync(p => p.Id == patientId)) throw new InvalidOperationException("That patient no longer exists.");
+        if (!await db.PatientExistsAsync(patientId)) throw new InvalidOperationException("That patient no longer exists.");
 
         var existing = await db.DentalToothRecords.FirstOrDefaultAsync(t => t.PatientId == patientId && t.Tooth == tooth);
         if (condition is null)
@@ -110,7 +111,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         if (unknown is not null) throw new InvalidOperationException($"\"{unknown}\" is not one of the listed conditions.");
 
         await using var db = await factory.CreateDbContextAsync();
-        if (!await db.Patients.AnyAsync(p => p.Id == patientId)) throw new InvalidOperationException("That patient no longer exists.");
+        if (!await db.PatientExistsAsync(patientId)) throw new InvalidOperationException("That patient no longer exists.");
 
         var history = await db.PatientMedicalHistories.FirstOrDefaultAsync(h => h.PatientId == patientId);
         if (history is null)
@@ -166,7 +167,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         if (lines.Any(l => l.Price < 0)) throw new InvalidOperationException("A price cannot be negative.");
 
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId)
+        var patient = await db.FindPatientAsync(patientId)
             ?? throw new InvalidOperationException("That patient no longer exists.");
 
         if (lines.Any(l => l.ProcedureId is null && string.IsNullOrWhiteSpace(l.Name)))
@@ -316,7 +317,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         if (work.DueOn is { } due && due.Date < work.SentOn.Date) throw new InvalidOperationException("The due date is before the day it was sent.");
 
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == work.PatientId)
+        var patient = await db.FindPatientAsync(work.PatientId)
             ?? throw new InvalidOperationException("That patient no longer exists.");
         if (work.CaseId is { } caseId && !await db.DentalCases.AnyAsync(c => c.Id == caseId && c.PatientId == work.PatientId))
             throw new InvalidOperationException("That case is not this patient's.");
@@ -409,7 +410,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         if (image is not null) CheckImage(image, contentType);
 
         await using var db = await factory.CreateDbContextAsync();
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == xray.PatientId)
+        var patient = await db.FindPatientAsync(xray.PatientId)
             ?? throw new InvalidOperationException("That patient no longer exists.");
 
         DentalCase? dentalCase = null;
@@ -525,58 +526,21 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         await using var db = await factory.CreateDbContextAsync();
         await using var tx = await db.Database.BeginTransactionAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId)
+        var patient = await db.FindPatientAsync(patientId)
             ?? throw new InvalidOperationException("That patient no longer exists.");
         var dentalCase = await db.DentalCases.FirstOrDefaultAsync(c => c.Id == caseId && c.PatientId == patientId)
             ?? throw new InvalidOperationException("Choose one of this patient's cases to bill the tests on.");
         if (!IsOpen(dentalCase))
             throw new InvalidOperationException($"That case is {dentalCase.Status.ToString().ToLowerInvariant()} - choose an open case, or reopen it, to bill the tests on.");
 
-        var doctor = await db.Doctors.AsNoTracking().FirstOrDefaultAsync(d => d.Id == (doctorId ?? dentalCase.DoctorId));
+        var doctor = await db.FindDoctorAsync(doctorId ?? dentalCase.DoctorId);
 
-        LabPackageMaster? package = null;
-        var wanted = reportIds.Distinct().ToList();
-        if (packageId is { } pid)
-        {
-            package = await db.LabPackageMasters.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid && p.Active)
-                ?? throw new InvalidOperationException("That test panel is no longer on the list.");
-            var inPackage = await db.LabPackageReports.AsNoTracking().Where(r => r.PackageId == pid).Select(r => r.ReportId).ToListAsync();
-            wanted = inPackage.Union(wanted).ToList();
-        }
-        if (wanted.Count == 0) throw new InvalidOperationException("Choose at least one test.");
-
-        var reports = await db.LabReports.AsNoTracking().Where(r => wanted.Contains(r.Id) && r.Active).ToListAsync();
-        if (reports.Count != wanted.Count) throw new InvalidOperationException("A test chosen is no longer on the lab's list. Choose again.");
-        reports = reports.OrderBy(r => wanted.IndexOf(r.Id)).ToList();
-
-        var total = reports.Sum(r => r.Price);
-        decimal discount = 0;
-        if (package is not null)
-        {
-            var packageIds = await db.LabPackageReports.AsNoTracking().Where(r => r.PackageId == package.Id).Select(r => r.ReportId).ToListAsync();
-            discount = Math.Min(total, Math.Max(0, reports.Where(r => packageIds.Contains(r.Id)).Sum(r => r.Price) - package.PackagePrice));
-        }
-
-        var order = new LabOrder
-        {
-            Id = Guid.NewGuid(),
-            OrderNo = await NumberService.NextAsync(db, NumberService.LabOrder),
-            OrderDate = clock.Now,
-            PatientId = patient.Id, PatientName = patient.Name, PatientNo = patient.PatientNo,
-            PackageId = package?.Id, PackageName = package?.Name,
-            ReferredBy = doctor?.Name,
-            RequestedByDoctorId = doctor?.Id,
-            DentalCaseId = dentalCase.Id,
-            TotalAmount = total, Discount = discount, FinalAmount = total - discount,
-            Status = LabOrderStatus.Ordered,
-            Remarks = NullIfBlank(remarks),
-        };
-        foreach (var r in reports)
-            order.Reports.Add(new LabOrderReport { OrderId = order.Id, ReportId = r.Id, ReportName = r.Name, Price = r.Price, Amount = r.Price });
+        var order = await LabOrdering.AddOrderAsync(db, clock.Now, patient, doctor, reportIds, packageId, remarks);
+        order.DentalCaseId = dentalCase.Id;
 
         if (order.FinalAmount > 0)
         {
-            var names = package?.Name ?? string.Join(", ", reports.Select(r => r.Name));
+            var names = order.PackageName ?? string.Join(", ", order.Reports.Select(r => r.ReportName));
             var line = new DentalCaseReplacement
             {
                 DentalCaseId = dentalCase.Id,
@@ -587,7 +551,6 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
             order.DentalChargeLineId = line.Id;
         }
 
-        db.LabOrders.Add(order);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         return order;
@@ -607,8 +570,17 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
             .OrderByDescending(o => o.OrderDate)
             .Take(50)
             .ToListAsync();
-        foreach (var o in orders.Where(o => o.Status is not (LabOrderStatus.Verified or LabOrderStatus.Completed)))
-            foreach (var r in o.Reports) r.Results.Clear();
+        foreach (var o in orders.Where(o => !o.Status.IsReleased()))
+            foreach (var r in o.Reports)
+            {
+                r.Results.Clear();
+                r.Notes = null; // the summary is drafted from the values
+            }
+
+        var tests = orders.SelectMany(o => o.Reports).Where(r => r.Results.Count > 0).ToList();
+        var place = await LabResultsService.PrintOrderAsync(db, tests.Select(r => r.ReportId));
+        foreach (var r in tests)
+            r.Results = r.Results.OrderBy(v => place(r.ReportId, v.AnalyteId)).ThenBy(v => v.AnalyteName).ToList();
         return orders;
     }
 
@@ -618,7 +590,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
         await using var db = await factory.CreateDbContextAsync();
         var unseen = await db.LabOrders
             .Where(o => o.PatientId == patientId && o.ResultsSeenOn == null
-                && (o.Status == LabOrderStatus.Verified || o.Status == LabOrderStatus.Completed))
+                && LabRelease.Statuses.Contains(o.Status))
             .ToListAsync();
         if (unseen.Count == 0) return;
         var now = clock.Now;
@@ -634,8 +606,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
     {
         var why = AuditLog.RequireReason(reason, "the tests are being cancelled");
         await using var db = await factory.CreateDbContextAsync();
-        var order = await db.LabOrders.FirstOrDefaultAsync(o => o.Id == orderId)
-            ?? throw new InvalidOperationException("That lab order no longer exists.");
+        var order = await LabOrdering.GetOrderAsync(db, orderId);
         if (order.DentalCaseId is null)
             throw new InvalidOperationException("This order was made at the lab counter. Cancel it there.");
         if (order.Status != LabOrderStatus.Ordered)
@@ -651,10 +622,7 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
                 line.IsDeleted = true;
             }
         }
-        order.IsDeleted = true;
-        order.CancelReason = why;
-        AuditLog.Cancelled(db, clock.Now, by, "Dentist", "Lab tests cancelled", order.Id, order.OrderNo,
-            order.PatientId, order.PatientName, order.FinalAmount, why);
+        LabOrdering.Cancel(db, order, "Dentist", why, by, clock.Now);
         await db.SaveChangesAsync();
     }
 
@@ -706,6 +674,4 @@ public class DentalRecordsService(IDbContextFactory<AppDbContext> factory, Denti
             p.DentalCase.ProcedureName ?? p.DentalCase.PackageName ?? "",
             p.DentalCase.Doctor.Name)).ToList();
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

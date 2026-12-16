@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using static SivayaanHMS.Core.TextRules;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -23,6 +24,9 @@ public record SaveLabOrderRequest(
     string? SpecimenId, decimal Discount, PaymentMode PaymentMode, string? TransactionNo,
     string? Remarks, List<LabOrderLineRequest> Lines, bool ChargeToIp = false,
     decimal Concession = 0, string? ConcessionReason = null);
+
+/// <summary>What can be ordered. A list that could not be read is null and named.</summary>
+public record LabLists(List<LabReport>? Reports, List<LabPackageMaster>? Packages, IReadOnlyList<string> NotLoaded);
 
 public record SetLabOrderStatusRequest(LabOrderStatus Status);
 
@@ -144,6 +148,17 @@ public class PathologyLabController(
 {
     // ── Masters, read-only ─────────────────────────────────────────────────
 
+    /// <summary>The tests and packages that can be ordered, in one answer.</summary>
+    [HttpGet("lists")]
+    public async Task<ActionResult<LabLists>> Lists([FromServices] ILogger<PathologyLabController> logger)
+    {
+        using var parts = new ScreenParts(logger);
+        var reports = parts.ReadAsync("reports", async () => (List<LabReport>?)await lab.SearchReportsAsync(null, activeOnly: true));
+        var packages = parts.ReadAsync("packages", async () => (List<LabPackageMaster>?)await lab.SearchPackagesAsync(null, activeOnly: true));
+        await Task.WhenAll(reports, packages);
+        return Ok(new LabLists(reports.Result, packages.Result, parts.NotLoaded()));
+    }
+
     [HttpGet("reports")]
     public async Task<ActionResult<List<LabReport>>> Reports([FromQuery] string? term)
         => Ok(await lab.SearchReportsAsync(term, activeOnly: true));
@@ -197,29 +212,15 @@ public class PathologyLabController(
         analyte.SequenceOrder = request.SequenceOrder;
         analyte.Active = request.Active;
 
-        try
-        {
-            await lab.SaveAnalyteAsync(analyte);
-            return Ok(analyte);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.SaveAnalyteAsync(analyte);
+        return Ok(analyte);
     }
 
     [HttpPost("analytes/{id:guid}/remove")]
     public async Task<IActionResult> DeleteAnalyte(Guid id)
     {
-        try
-        {
-            await lab.DeleteAnalyteAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.DeleteAnalyteAsync(id);
+        return NoContent();
     }
 
     // ── Reference ranges ───────────────────────────────────────────────────
@@ -254,15 +255,8 @@ public class PathologyLabController(
         range.TextRange = string.IsNullOrWhiteSpace(request.TextRange) ? null : request.TextRange.Trim();
         range.Label = (request.Label ?? string.Empty).Trim();
 
-        try
-        {
-            await lab.SaveReferenceRangeAsync(range);
-            return Ok(range);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.SaveReferenceRangeAsync(range);
+        return Ok(range);
     }
 
     [HttpPost("ranges/{rangeId:guid}/remove")]
@@ -328,15 +322,8 @@ public class PathologyLabController(
         phrase.SequenceOrder = request.SequenceOrder;
         phrase.Active = request.Active;
 
-        try
-        {
-            await lab.SavePhraseAsync(phrase);
-            return Ok(phrase);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.SavePhraseAsync(phrase);
+        return Ok(phrase);
     }
 
     [HttpPost("phrases/{phraseId:guid}/remove")]
@@ -365,22 +352,15 @@ public class PathologyLabController(
         if (string.IsNullOrWhiteSpace(request.Text))
             return BadRequest("A summary needs some text.");
 
-        try
+        var saved = await lab.SaveSummaryAsync(new LabReportSummary
         {
-            var saved = await lab.SaveSummaryAsync(new LabReportSummary
-            {
-                Id = request.Id ?? Guid.Empty,
-                ReportId = id,
-                Text = request.Text,
-                SequenceOrder = request.SequenceOrder,
-                Active = request.Active,
-            });
-            return Ok(new LabReportSummaryDto(saved.Id, saved.ReportId, saved.Text, saved.SequenceOrder, saved.Active));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+            Id = request.Id ?? Guid.Empty,
+            ReportId = id,
+            Text = request.Text,
+            SequenceOrder = request.SequenceOrder,
+            Active = request.Active,
+        });
+        return Ok(new LabReportSummaryDto(saved.Id, saved.ReportId, saved.Text, saved.SequenceOrder, saved.Active));
     }
 
     [HttpPost("summaries/{summaryId:guid}/remove")]
@@ -403,14 +383,7 @@ public class PathologyLabController(
                 r.AnalyteId, r.AnalyteName, r.Units, (r.ResultValue ?? "").Trim(), r.ResultType))
             .ToList();
 
-        try
-        {
-            return Ok(new LabSummaryDraft(await lab.DraftSummaryAsync(orderReportId, entries)));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(new LabSummaryDraft(await lab.DraftSummaryAsync(orderReportId, entries)));
     }
 
     [HttpPost("reports")]
@@ -438,28 +411,14 @@ public class PathologyLabController(
         // would print twice and be entered twice.
         var analyteIds = (request.AnalyteIds ?? []).Distinct().ToList();
 
-        try
-        {
-            return Ok(await lab.SaveReportAsync(report, analyteIds));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await lab.SaveReportAsync(report, analyteIds));
     }
 
     [HttpPost("reports/{id:guid}/remove")]
     public async Task<IActionResult> DeleteReport(Guid id)
     {
-        try
-        {
-            await lab.DeleteReportAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.DeleteReportAsync(id);
+        return NoContent();
     }
 
     [HttpPost("packages")]
@@ -485,28 +444,14 @@ public class PathologyLabController(
 
         var reportIds = (request.ReportIds ?? []).Distinct().ToList();
 
-        try
-        {
-            return Ok(await lab.SavePackageAsync(package, reportIds));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await lab.SavePackageAsync(package, reportIds));
     }
 
     [HttpPost("packages/{id:guid}/remove")]
     public async Task<IActionResult> DeletePackage(Guid id)
     {
-        try
-        {
-            await lab.DeletePackageAsync(id);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.DeletePackageAsync(id);
+        return NoContent();
     }
 
     [HttpGet("packages")]
@@ -547,39 +492,30 @@ public class PathologyLabController(
 
         await using var db = await factory.CreateDbContextAsync();
 
-        var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PatientId);
-        if (patient is null) return BadRequest("Select a patient first.");
+        var start = await this.StartCounterBillAsync(db, settings, ConcessionBill.Lab,
+            request.PatientId, request.ChargeToIp, request.TransactionNo, request.Concession, request.ConcessionReason);
+        var patient = start.Patient;
 
-        try
+        return Ok(await lab.SaveOrderAsync(new LabOrder
         {
-            var admissionId = await IpLink.ResolveAsync(db, settings, patient.Id, request.ChargeToIp);
-            var concession = await this.ConcessionAsync(ConcessionBill.Lab, request.Concession, request.ConcessionReason);
-
-            return Ok(await lab.SaveOrderAsync(new LabOrder
-            {
-                AdmissionId = admissionId,
-                Id = request.Id ?? Guid.Empty,
-                PatientId = patient.Id,
-                PatientName = patient.Name,
-                PatientNo = patient.PatientNo,
-                PackageId = request.PackageId,
-                VisitId = request.VisitId,
-                ReferredBy = request.VisitId is null ? NullIfBlank(request.ReferredBy) : null,
-                SpecimenId = NullIfBlank(request.SpecimenId),
-                Discount = request.Discount,
-                PaymentMode = request.PaymentMode,
-                TransactionNo = admissionId is null ? NullIfBlank(request.TransactionNo) : null,
-                Remarks = NullIfBlank(request.Remarks)
-            },
-            request.Lines
-                .Select(l => new LabOrderLine { ReportId = l.ReportId, ReportName = l.ReportName, Price = l.Price })
-                .ToList(),
-            concession));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+            AdmissionId = start.AdmissionId,
+            Id = request.Id ?? Guid.Empty,
+            PatientId = patient.Id,
+            PatientName = patient.Name,
+            PatientNo = patient.PatientNo,
+            PackageId = request.PackageId,
+            VisitId = request.VisitId,
+            ReferredBy = request.VisitId is null ? NullIfBlank(request.ReferredBy) : null,
+            SpecimenId = NullIfBlank(request.SpecimenId),
+            Discount = request.Discount,
+            PaymentMode = request.PaymentMode,
+            TransactionNo = start.TransactionNo,
+            Remarks = NullIfBlank(request.Remarks)
+        },
+        request.Lines
+            .Select(l => new LabOrderLine { ReportId = l.ReportId, ReportName = l.ReportName, Price = l.Price })
+            .ToList(),
+        start.Concession));
     }
 
     /// <summary>Whether a lab order's package consultation has been used, for the lab screen.</summary>
@@ -591,9 +527,7 @@ public class PathologyLabController(
         if (order is null) return NotFound();
         if (!order.PackageIncludesConsultation) return Ok(new LabPackageConsultationStatus(false, null, null, null, null));
 
-        var doctor = order.PackageDoctorId is { } d
-            ? await db.Doctors.AsNoTracking().Where(x => x.Id == d).Select(x => x.Name).FirstOrDefaultAsync()
-            : null;
+        var doctor = await db.DoctorNameAsync(order.PackageDoctorId);
         var (visitNo, usedOn) = await lab.PackageConsultationAsync(id);
         return Ok(new LabPackageConsultationStatus(true, visitNo, usedOn, order.PackageValidUntil, doctor));
     }
@@ -614,14 +548,7 @@ public class PathologyLabController(
     [HttpPost("orders/{id:guid}/reports/{orderReportId:guid}/cancel")]
     public async Task<ActionResult<decimal>> CancelTest(Guid id, Guid orderReportId, CancelLabTestRequest request)
     {
-        try
-        {
-            return Ok(await lab.CancelOrderReportAsync(orderReportId, request.Reason, User.Identity?.Name));
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        return Ok(await lab.CancelOrderReportAsync(orderReportId, request.Reason, User.Identity?.Name));
     }
 
     /// <summary>
@@ -666,15 +593,8 @@ public class PathologyLabController(
 
         int saved, cleared;
         bool summaryChanged;
-        try
-        {
-            (saved, cleared, summaryChanged) = await lab.SaveTestAsync(
-                orderReportId, entries, request.Summary, User.Identity?.Name, request.Reason);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        (saved, cleared, summaryChanged) = await lab.SaveTestAsync(
+            orderReportId, entries, request.Summary, User.Identity?.Name, request.Reason);
 
         // Entering results moves the order along — but never backwards, and
         // never on a save that only cleared values. An order already Verified
@@ -698,16 +618,7 @@ public class PathologyLabController(
     [HttpPost("orders/{id:guid}/verify")]
     public async Task<IActionResult> Verify(Guid id)
     {
-        try
-        {
-            await lab.VerifyOrderAsync(id, User.Identity?.Name ?? "Staff");
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await lab.VerifyOrderAsync(id, User.Identity?.Name ?? "Staff");
+        return NoContent();
     }
-
-    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

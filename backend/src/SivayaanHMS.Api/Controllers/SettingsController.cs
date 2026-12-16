@@ -58,15 +58,8 @@ public class SettingsController(SettingsService settings) : ControllerBase
     [HttpPost("general")]
     public async Task<IActionResult> SaveGeneral(GeneralSettings general)
     {
-        try
-        {
-            await settings.SaveGeneralAsync(general);
-            return NoContent();
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+        await settings.SaveGeneralAsync(general);
+        return NoContent();
     }
 
     /// <summary>
