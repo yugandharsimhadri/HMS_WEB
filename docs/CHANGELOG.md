@@ -27,6 +27,8 @@ old endpoint still answers as before, so a browser tab left open keeps working t
   and Pathology Lab. **Change patient** lets go of them.
 - Screens open faster, above all the second time.
 - Removing a row in a Masters window asks in the app's own box, not the browser's.
+- Masters, analyte: every field shows and the window scrolls as one. Its top half used to be squeezed and cut off.
+- Diagnostics, health package: Save, Clear and Cancel sit at the bottom right, as in every Masters window.
 
 **Fixed**
 
