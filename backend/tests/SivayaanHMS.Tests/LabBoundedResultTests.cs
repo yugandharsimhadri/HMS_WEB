@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// they flag against the reference range where the comparison is certain,
 /// and free text in a numeric analyte is still refused.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabBoundedResultTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

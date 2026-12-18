@@ -1,4 +1,3 @@
-using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -66,13 +65,29 @@ public static class NumberService
     /// row lock the upsert takes is then held until the caller commits,
     /// which is stricter than this method needs and exactly what the caller
     /// wants.
+    ///
+    /// The connection is opened through EF and closed again before returning, so it goes back
+    /// to the pool at once. It used to be opened by hand and left open, and EF does not close
+    /// a connection it did not open: the context then held a pooled connection for the rest of
+    /// its life - through a whole save, and on every caller outside a transaction. EF counts
+    /// its opens, so inside a caller's transaction the close here does nothing and the
+    /// connection stays open for the commit.
     /// </summary>
     public static async Task<string> NextAsync(AppDbContext db, string name, CancellationToken ct = default)
     {
-        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
-        if (connection.State != ConnectionState.Open)
-            await connection.OpenAsync(ct);
+        await db.Database.OpenConnectionAsync(ct);
+        try
+        {
+            return await AllocateAsync(db, (NpgsqlConnection)db.Database.GetDbConnection(), name, ct);
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
+    }
 
+    private static async Task<string> AllocateAsync(AppDbContext db, NpgsqlConnection connection, string name, CancellationToken ct)
+    {
         await using var cmd = connection.CreateCommand();
 
         // Most callers allocate a number inside a transaction they already

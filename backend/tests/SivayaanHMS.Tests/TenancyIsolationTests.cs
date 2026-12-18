@@ -9,6 +9,8 @@ namespace SivayaanHMS.Tests;
 /// filter is only as safe as "every entity actually has the filter." These
 /// tests exist to make that a fact the suite checks, not an assumption.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
+[Trait("Kind", TestCategory.Negative)]
 public class TenancyIsolationTests
 {
     [Fact]

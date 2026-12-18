@@ -9,6 +9,7 @@ using SivayaanHMS.Data;
 namespace SivayaanHMS.Tests;
 
 /// <summary>Pregnancy dates and risk flags: pure arithmetic.</summary>
+[Trait("Category", TestCategory.Dev)]
 public class ObstetricsTests
 {
     [Fact]
@@ -73,6 +74,7 @@ public class ObstetricsTests
 }
 
 /// <summary>Every clinic login reaches gynecology; the confidential details are left out by the service.</summary>
+[Trait("Category", TestCategory.Dev)]
 public class GynecologyAccessTests
 {
     [Fact]
@@ -92,6 +94,7 @@ public class GynecologyAccessTests
 }
 
 /// <summary>Background, pregnancy, visits, checklist and outcome against a real database.</summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class GynecologyServiceTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// username unique across the platform for free. Both properties are load
 /// bearing, so both are pinned here.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public class UserNameTests
 {
     [Theory]

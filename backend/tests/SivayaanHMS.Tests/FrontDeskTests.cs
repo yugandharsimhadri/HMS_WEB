@@ -19,6 +19,8 @@ namespace SivayaanHMS.Tests;
 /// marked [FrontDesk], and this is the list of those that are - opening one more means changing
 /// it here, on purpose.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
+[Trait("Kind", TestCategory.Negative)]
 public sealed class FrontDeskTests
 {
     /// <summary>Every endpoint a Reception login may call, as "VERB route".</summary>

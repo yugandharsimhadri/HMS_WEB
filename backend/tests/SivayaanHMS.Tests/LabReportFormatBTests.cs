@@ -15,6 +15,7 @@ namespace SivayaanHMS.Tests;
 /// handful of facts that only exist on paper - the weight, the page count -
 /// are read back out of the document itself.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class LabReportFormatBTests
 {
     private static readonly DateTime Printed = new(2026, 12, 11, 21, 21, 0);

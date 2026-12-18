@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// the identity prints twice; the space it occupied stays reserved so the
 /// rest of the page lands where it always did.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class DocumentLetterheadTests
 {
     private static double Px(double px) => px * 0.75;

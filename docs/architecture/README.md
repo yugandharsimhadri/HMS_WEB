@@ -18,7 +18,7 @@ document is stale.** Each one names the files it was derived from.
 | [SERVICE_REFERENCE.md](SERVICE_REFERENCE.md) | The nine domain services, their public API, and what each guarantees | Porting the backend — this layer moves almost intact |
 | [SAAS_MIGRATION.md](SAAS_MIGRATION.md) | What transfers, what breaks, and the phased plan | Planning the web edition |
 | [UI_ARCHITECTURE.md](UI_ARCHITECTURE.md) | MVVM conventions, navigation, overlays, printing | Rebuilding the front end, or maintaining the WPF one |
-| [TESTING.md](TESTING.md) | Test projects, fixtures, and how the guide screenshots are produced | Adding tests, or wondering why a UI test is shaped oddly |
+| [TESTING.md](TESTING.md) | The suites (Static, Dev, QA, Integration, UAT, Performance), negative tests and the API sweep, how to run them | Adding a test, choosing its suite, or before a release |
 | [OPERATIONS.md](OPERATIONS.md) | Paths, backups, logging, configuration | Supporting an installed clinic |
 | [CLINICAL_MODULES_DESIGN.md](CLINICAL_MODULES_DESIGN.md) | The original design for Appointments, Pediatrics, Dentist, Pathology Lab | Understanding *why* those modules are shaped as they are — a design doc, not an as-built record |
 | [Pharma.DemoRunner.md](Pharma.DemoRunner.md) | The scripted demo tool | Producing a demo or a screencast |

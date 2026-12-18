@@ -19,6 +19,7 @@ namespace SivayaanHMS.Tests;
 /// The Enterprise Admin watch: counts kept in memory and saved, records recounted per user,
 /// and the console's two views - which judge each clinic's health and never carry a patient.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class EnterpriseWatchTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

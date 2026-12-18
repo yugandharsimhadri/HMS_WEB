@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// saved result, so a technician worked down a long panel with nothing to
 /// check each value against.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabResultRowTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();
@@ -163,4 +164,16 @@ public sealed class LabResultRowTests : IAsyncLifetime
     [Fact]
     public async Task An_order_that_does_not_exist_gives_no_rows_rather_than_throwing()
         => Assert.Empty(await _lab.GetResultRowsAsync(Guid.NewGuid()));
+
+    [Fact]
+    public async Task A_range_for_an_analyte_that_is_not_there_is_refused_in_words()
+    {
+        // Was a server error from the foreign key (found by the API sweep, ApiNegativeTests).
+        var range = new LabAnalyteReferenceRange { AnalyteId = Guid.NewGuid(), LowValue = 1m, HighValue = 2m, Label = "All" };
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => _lab.SaveReferenceRangeAsync(range));
+        Assert.Equal("That analyte no longer exists.", refused.Message);
+
+        await using var db = _db.CreateContext(_tenant);
+        Assert.Equal(4, db.LabAnalyteReferenceRanges.Count());
+    }
 }

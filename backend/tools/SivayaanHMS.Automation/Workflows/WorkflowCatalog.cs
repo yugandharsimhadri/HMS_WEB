@@ -27,6 +27,7 @@ public static class WorkflowCatalog
         new NotFoundRouteWorkflow(),
         new PhoneWorkflow(),
         new ScreenCallsWorkflow(),
+        new PlatformHealthWorkflow(),
     ];
 
     /// <summary>Resolves a workflow by its <see cref="IWorkflow.Key"/>, case-insensitively. Null when unknown.</summary>

@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// Cases holding several procedures, the tooth chart, treatment plans started as cases,
 /// lab work dates, X-ray charges on a case, and each doctor's own token numbers.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class DentalRecordsTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

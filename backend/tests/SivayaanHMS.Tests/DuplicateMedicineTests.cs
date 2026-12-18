@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// does - the save still goes through if the person says these really are two
 /// medicines, because sometimes they are.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public class DuplicateMedicineTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();

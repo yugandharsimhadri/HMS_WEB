@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// Counter bills put on an IP bill: they join the running bill in their category, and
 /// they never count as money taken at the counter.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class IpLinkedBillingTests
 {
     private static DateTime At(int day, int hour) => new(2026, 10, day, hour, 0, 0);

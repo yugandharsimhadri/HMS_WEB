@@ -19,6 +19,7 @@ namespace SivayaanHMS.Tests;
 /// typing a name in lower case and being told nobody by that name is
 /// registered.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public class CaseInsensitiveSearchTests
 {
     private static TestDb CaseSensitiveDb() => new();

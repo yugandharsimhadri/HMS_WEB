@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// OPD and charged nothing, that it can be used once, and that what was sold
 /// stays as sold.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class HealthPackageTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();
@@ -190,6 +191,7 @@ public sealed class HealthPackageTests : IAsyncLifetime
 /// corrected name or a new number is what the day list, the slip and the
 /// WhatsApp reminder use from then on.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class PatientEditReachesAppointmentsTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

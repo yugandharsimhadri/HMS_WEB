@@ -6,6 +6,7 @@ namespace SivayaanHMS.Tests;
 /// <summary>
 /// A dental case can be completed or cancelled, and reopened again afterwards.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class DentalCaseStatusTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

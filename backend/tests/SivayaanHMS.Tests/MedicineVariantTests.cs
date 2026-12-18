@@ -13,6 +13,7 @@ namespace SivayaanHMS.Tests;
 /// alone puts "10 mg" above "5 mg" because "1" sorts before "5", which puts
 /// the adult dose at the top of the list a counter picks a child's dose from.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public class MedicineVariantTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();

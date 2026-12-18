@@ -12,6 +12,7 @@ namespace SivayaanHMS.Tests;
 /// the code is checked and the password set in one call, wrong codes are
 /// counted, five kill the code, a code works once, and a new code kills the old.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class ClassicPasswordResetTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

@@ -12,6 +12,56 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### Tests by suite, an API sweep, and three server errors turned into sentences
+
+The whole system was tested and the tests sorted into suites: **Dev** (no database, 231), **QA**
+(one module on a real database, 319), **Integration** (where parts meet, 154), **UAT** (a real
+browser, 17), with the frontend gate and the load test beside them - 721 tests, all passing.
+
+- Every test class carries `[Trait("Category", TestCategory.X)]`; classes that are all refusals
+  also `[Trait("Kind", TestCategory.Negative)]`. `TestCategoryTests` fails a class without one.
+- `dev\Run-AllTests.ps1` runs every suite (`-Load` / `-FullLoad` for the load test) and writes
+  a table and `report.md` to `backend\artifacts\test-run-<time>\`. `Run-Tests.ps1 -Suite
+  Dev|QA|Integration|Negative`, `Run-BrowserTests.ps1 -Suite UAT|Integration|Negative`.
+- **`ApiNegativeTests`** (Integration, negative): the running API swept over HTTP from its own
+  OpenAPI document - all 295 operations - without signing in, with empty, broken and unknown
+  input, as a clinic admin on platform endpoints, as support on clinic endpoints, as Reception
+  (held to `FrontDeskTests`' list both ways), across clinics, and with forged tokens.
+- **`PlatformHealth`** browser journey: support signs in and uses the Health tab; no patient
+  name or phone appears on it. The run's API gets a support password made up for the run
+  (`SIVAYAANHMS_UAT_PLATFORM_PASSWORD` / `PlatformAdmin__Password`).
+- **Fixed, found by the sweep** (each was a 500 from a foreign key, now a 400 with a sentence):
+  marking a reminder with no or a stale patient - "Choose a reminder from the list." / "That
+  patient no longer exists." (`AppointmentsService.SetReminderRowAsync`); saving a reference range
+  for an analyte that is not there - "That analyte no longer exists."
+  (`PathologyLabService.SaveReferenceRangeAsync`). Tests in `VaccineReminderWindowTests` and
+  `LabResultRowTests`.
+- `docs/architecture/TESTING.md` rewritten for the web (it described the desktop's tests).
+
+### Document numbers hand their database connection straight back
+
+`NumberService.NextAsync` (every bill, visit, receipt, lab order and admission number) opened the
+context's connection by hand and never closed it. EF does not close a connection it did not open,
+so the context kept a connection out of the pool until it was disposed, through the whole save
+that followed. Now it opens through EF and closes in a `finally`. Inside a caller's transaction
+EF's open count keeps the connection open for the commit, so the number still rolls back with the
+document. Nothing changes on screen; under load, connections go back to the pool sooner.
+
+- Tests: `NumberServiceConcurrencyTests.A_number_hands_its_connection_back_to_the_pool` and
+  `Inside_a_transaction_the_connection_stays_and_the_number_rolls_back`.
+- Rule (CLAUDE.md): raw SQL opens the connection through EF and closes it in a `finally`.
+
+### The waiting board no longer keeps old boards in memory
+
+`WaitingBoardCache` kept a board for every clinic and every date asked about, and dropped one only
+when that clinic next saved a visit, a doctor or its settings. So the API's memory grew by a board
+per clinic per day for as long as it ran, each one holding patients' names. Now every new board
+drops all the stale ones first, so the cache holds only boards built in the last 2 seconds. Nothing
+changes on screen.
+
+- Test: `WaitingDisplayTests.The_cache_lets_go_of_a_board_once_it_is_stale`.
+- File: `Data/WaitingDisplayService.cs` (`WaitingBoardCache.Keep`).
+
 ### A visit booked without a real patient or doctor is refused in words
 
 Booking a visit (OPD walk-in, or an appointment checked in) with no patient or doctor, or one

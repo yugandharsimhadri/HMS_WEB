@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// The department a test is reported from, and the mapping that fills it in
 /// for a clinic that has never set one.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class LabDepartmentsTests
 {
     [Fact]

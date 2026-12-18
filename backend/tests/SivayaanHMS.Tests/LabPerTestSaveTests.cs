@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// the bulk save dropped blanks before writing, so "clear the results before
 /// cancelling this test" could never be carried out.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabPerTestSaveTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

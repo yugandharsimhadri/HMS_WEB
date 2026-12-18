@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// working, that the new one starts, and that MustChangePassword is cleared
 /// only by a genuine change.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public class ChangePasswordTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();

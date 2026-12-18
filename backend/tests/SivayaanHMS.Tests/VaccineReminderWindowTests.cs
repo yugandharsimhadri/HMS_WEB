@@ -16,6 +16,7 @@ namespace SivayaanHMS.Tests;
 /// whole schedule, missed doses included, is a clinical record and a
 /// different question from who to ring today.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class VaccineReminderWindowTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();
@@ -198,5 +199,25 @@ public sealed class VaccineReminderWindowTests : IAsyncLifetime
     private sealed class TestClock(DateTime now) : IClock
     {
         public DateTime Now { get; set; } = now;
+    }
+
+    [Fact]
+    public async Task Marking_a_reminder_that_is_not_on_the_list_is_refused_in_words()
+    {
+        // An empty or stale request was a server error from the foreign key (found by the API
+        // sweep, ApiNegativeTests): no kind, no source, no patient - or a patient who is gone.
+        var appointments = Appointments();
+        async Task<string> Refusal(ReminderSourceKind kind, Guid source, Guid patient) =>
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => appointments.SetReminderRowAsync(
+                kind, source, patient, Today, reminded: true, leadDays: 3, actionedBy: "desk"))).Message;
+
+        var child = await AddChild("Ira", bornDaysAgo: 50, joinedDaysAgo: 10);
+        Assert.Equal("Choose a reminder from the list.", await Refusal(default, Guid.Empty, Guid.Empty));
+        Assert.Equal("Choose a reminder from the list.", await Refusal(ReminderSourceKind.VaccineDue, _sixWeekDose, Guid.Empty));
+        Assert.Equal("Choose a reminder from the list.", await Refusal(ReminderSourceKind.VaccineDue, Guid.Empty, child));
+        Assert.Equal("That patient no longer exists.", await Refusal(ReminderSourceKind.VaccineDue, _sixWeekDose, Guid.NewGuid()));
+
+        await using var db = _db.CreateContext(_tenant);
+        Assert.Empty(db.ReminderLogs);
     }
 }

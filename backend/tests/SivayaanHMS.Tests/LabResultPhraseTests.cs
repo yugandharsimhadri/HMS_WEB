@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// Standard phrases for a descriptive result, and the guide that marks one as
 /// the likely one for a patient.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabResultPhraseTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

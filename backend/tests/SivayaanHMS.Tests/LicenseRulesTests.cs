@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// clinic the console calls "Active" gets turned away at the login page —
 /// a support call nobody can diagnose from either screen alone.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class LicenseRulesTests
 {
     private static readonly DateTime Today = new(2026, 8, 23);

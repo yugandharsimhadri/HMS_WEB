@@ -12,6 +12,7 @@ namespace SivayaanHMS.Tests;
 /// sends somebody else the code, and the account owner just sees "no message
 /// arrived".
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class WhatsAppNumberTests
 {
     private static WhatsAppCloudMessageSender Sender(string defaultCountryCode) =>

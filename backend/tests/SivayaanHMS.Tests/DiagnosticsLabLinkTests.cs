@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// one lab order in step with it, the patient pays once (on the bill), and the lab's work is
 /// never undone by a change at the desk.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class DiagnosticsLabLinkTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

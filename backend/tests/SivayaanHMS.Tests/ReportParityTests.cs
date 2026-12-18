@@ -11,6 +11,7 @@ namespace SivayaanHMS.Tests;
 /// ReportsView.xaml (the grids), ReportPdfBuilder.cs and ReportExcelBuilder.cs, which do not
 /// agree with one another - that is the point of the test.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class ReportParityTests
 {
     private static readonly DateTime Today = DateTime.Today;

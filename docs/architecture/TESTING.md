@@ -1,130 +1,125 @@
 # Testing
 
-Three test surfaces, and one of them also produces the user guide's screenshots.
+How the web application is tested: five suites, from a calculation checked in milliseconds to a
+clinic user's journey in a real browser, plus the frontend gate and the load test. Every test
+class belongs to exactly one suite, and `.\dev\Run-AllTests.ps1` runs them all and reports them
+side by side.
 
-| Project | Target | What it covers | Speed |
-|---|---|---|---|
-| `tests/Pharma.Tests` | net10.0 | Services and calculators against a temp SQLite file. No UI | seconds |
-| `tests/Pharma.UiTests` | net10.0-windows | FlaUI end-to-end against the real running app | minutes |
-| `Pharma.Automation` | net10.0-windows | Not tests — the `AppFixture` harness the UI tests drive |
+(The frozen desktop app `..\HMS_WPF` has its own tests - Pharma.Tests, FlaUI - described in
+that repository.)
+
+---
+
+## The suites
+
+| Suite | What it proves | Where | Tests (18 Dec 2026) | Time |
+|---|---|---|---:|---|
+| **Static** | TypeScript compiles; oxlint at zero warnings | `.\dev\Check-Frontend.ps1` | - | 20 s |
+| **Dev** | One piece of logic with no database: a calculation (bed days, GST, age), a document's layout, a rule read off the code by reflection (who may call what, which module owns which table) | `backend/tests/SivayaanHMS.Tests` | 231 | 10 s |
+| **QA** | One module's business rules - money, statuses, refusals - against a real PostgreSQL database of the test's own | `backend/tests/SivayaanHMS.Tests` | 319 | with Integration, ~8 min |
+| **Integration** | Where parts meet: two modules (a Diagnostics bill and the lab, a package and a visit), controllers with services, migrations on real data, clinics kept apart, two people at once, a message gateway, the platform watch; and **the running API called over HTTP** (`ApiNegativeTests`) | both projects | 154 | (backend part with QA) |
+| **UAT** | A clinic user's journey in a real browser against the real API, frontend and a seeded throwaway database, signed in through the login form | `backend/tests/SivayaanHMS.UatTests` | 17 | ~3 min with the API sweep |
+| **Performance** | Many clinics at once: p95 under 800 ms and no errors | `.\dev\Run-LoadTest.ps1` | - | 2 min quick |
+
+**Negative tests** are not a suite of their own: a refusal is tested where the rule lives. The
+report counts them two ways - classes that are all refusals carry `[Trait("Kind", "Negative")]`
+(the API sweep, the browser's negative journeys, the Reception door, clinics kept apart), and
+tests whose names say a refusal (`..._is_refused`, `cannot`, `never`, `wrong`, `stale`, ...).
+On 18 Dec 2026: about 240 of the 721.
+
+### Which suite a new test class goes in
+
+```csharp
+[Trait("Category", TestCategory.QA)]          // Dev | QA | Integration (UatTests: Integration | UAT)
+[Trait("Kind", TestCategory.Negative)]        // only if every test in it is a refusal
+public sealed class MyRuleTests : IAsyncLifetime
+```
+
+- No database, no HTTP, no browser → **Dev**.
+- Its own database, one module's service → **QA**.
+- Two modules, a controller with its service, migrations applied to data, the HTTP pipeline,
+  tenancy, concurrency, a gateway → **Integration**.
+- A browser → **UAT**.
+
+`TestCategoryTests` fails a class with no category, or two, or one on a method.
 
 ---
 
 ## Running them
 
-```bash
-dotnet build HMS_WPF.slnx
-
-# Unit tests — fast, run these constantly
-dotnet test tests/Pharma.Tests/Pharma.Tests.csproj
-
-# One class
-dotnet test tests/Pharma.Tests/Pharma.Tests.csproj --filter "FullyQualifiedName~PediatricsServiceTests"
-
-# UI tests for one module
-dotnet test tests/Pharma.UiTests/Pharma.UiTests.csproj --filter "FullyQualifiedName~DentistUiTests"
-```
-
-> **Run only the classes your change touches.** The full UI suite launches the
-> application repeatedly and takes a long time; it is a pre-release gate, not an
-> inner-loop tool.
-
----
-
-## Unit tests
-
-Each test class builds its own `IDbContextFactory<AppDbContext>` over a
-throwaway SQLite file in the temp directory, calls `db.Database.Migrate()`, and
-deletes the file (plus `-shm` and `-wal`) in `Dispose`, after
-`SqliteConnection.ClearAllPools()`.
-
-That means every class gets a **real migrated schema**, not an in-memory
-substitute — so foreign keys, delete behaviour and unique indexes are genuinely
-exercised.
-
-Notable classes: `PediatricsServiceTests`, `PharmacyServiceTests`,
-`GstCalculatorTests`, `DoseMathTests`, `PackMathTests`, `DataHealthTests`,
-`SettingsSplitTests`, `ImportTests`.
-
-> These are the tests that **survive the web migration** — they test services,
-> not screens. Treat them as the safety net during the port, and add cross-tenant
-> isolation tests to them early.
-
----
-
-## UI tests and `AppFixture`
-
-`AppFixture` launches the real executable once per test class
-(`IClassFixture<AppFixture>`), pointed at a throwaway database and log directory
-via environment overrides, and kills stray processes from an aborted run first.
-
-Helpers, all addressing controls by `AutomationId`:
-
-| Helper | Purpose |
+| Do | Run |
 |---|---|
-| `Navigate(navId, expectedTitle)` | Clicks a nav button and waits for the page title. Dismisses leftover modals and overlays first |
-| `Click` · `Type` · `SetDate` · `CheckBox` · `ComboBox` · `ListBox` · `Grid` | Control access |
-| `SelectTab(tabControlId, header)` | Tab by header text |
-| `SelectRowByText(gridId, text)` · `CellOf(gridId, header, row)` | Grid rows by content, cells **by column heading rather than index** — so adding a column does not break unrelated assertions |
-| `WaitUntil(condition, what)` | Polls with a timeout and a readable failure message |
+| Everything, with a report | `.\dev\Run-AllTests.ps1` (`-Load` adds the quick load test, `-FullLoad` the full one, `-SkipBrowser` leaves the browser project out) |
+| One backend suite | `.\dev\Run-Tests.ps1 -Suite Dev` (or `QA`, `Integration`, `Negative`) |
+| One class | `.\dev\Run-Tests.ps1 -Filter "FullyQualifiedName~Dental"` |
+| The browser journeys / the API sweep | `.\dev\Run-BrowserTests.ps1 -Suite UAT` / `-Suite Integration` |
+| What each screen asks for | `.\dev\Run-BrowserTests.ps1 -Calls` |
 
-### Two things that will bite
+`Run-AllTests.ps1` writes the TRX results, each step's log and `report.md` (a table by suite,
+failures, and every class with its pass count) to `backend\artifacts\test-run-<time>\`, which git
+ignores. It exits 1 if a test failed, a step failed, or a test class has no suite.
 
-**View models are DI singletons shared across every test in a class.** Whatever
-patient, case or tab the previous test left selected is still selected. Every
-test that needs a clean start clears it explicitly — see `RegisterAndSelectPatient`
-in `PediatricsUiTests` and `DentistUiTests`.
-
-**Template columns do not report their value.** WPF hands back an internal
-placeholder (`"Item: Pharma.Core.Product, Column Display Index: 7"`) instead of
-the text. `AppFixture.TextOfCell` falls through to reading the displayed text;
-tests that read template columns directly must do the same.
-
-> A known gap: there is **no working helper for typing into an editable
-> DataGrid cell.** Click-then-type, click-then-F2, double-click and the cell's
-> own Value pattern were each tried and each left the cell blank under
-> synthetic input. Tests and the screenshot walkthrough avoid inline grid
-> editing rather than pretend it works.
+The backend tests run in Release, so the dev API (Debug) can stay up. Each test class makes its
+own throwaway database on the local server (`TestDb`); none touches `sivayaanhms_localdev`, and
+never a clinic's database.
 
 ---
 
-## Screenshot capture
+## The API sweep - `ApiNegativeTests`
 
-`ScreenshotCapture.Capture_screens_for_the_user_guide` is a single sequential
-walkthrough of the real application that produces **every image under
-`docs/images/`** in one pass.
+The running API (the browser suite's: published, on a throwaway database) called over HTTP with
+no browser. The endpoint list is the API's own `/openapi/v1.json`, so **an endpoint added
+tomorrow is swept tomorrow** without anyone listing it. Every path and query parameter is filled
+with a value of its type (an id no clinic has, a date, the default).
 
-```bash
-dotnet test tests/Pharma.UiTests --filter ScreenshotCapture
-```
+| Test | Holds the API to |
+|---|---|
+| Every endpoint refuses a caller who has not signed in | 401 everywhere but the ten open operations listed in the test (sign-in, password reset, registration, the waiting board, health). A new anonymous route fails it until listed on purpose |
+| No endpoint answers an empty or broken request with a server error | Every operation, as a clinic admin, with an unknown id and `{}`, with broken JSON, with an array for a body, and with `not-an-id` in the path: never a 500 |
+| Platform support endpoints refuse a clinic admin | 403 on every `/api/platform/...` |
+| Clinic endpoints refuse platform support | No clinic endpoint answers support's login |
+| Reception gets the front desk and nothing else | Exactly `FrontDeskTests`' declared list, both ways: nothing beyond it, nothing on it shut |
+| One clinic cannot reach another clinic's patient | Read, search and remove of another clinic's patient find nothing, and the patient is still there for its own clinic |
+| A forged or altered token is refused | A changed signature or payload, no signature, `alg: none`, rubbish: 401 |
+| Signing in wrongly is refused without saying which part was wrong | A wrong password and an unknown name read the same |
+| The health board refuses a window or clinic it does not know | 400 with the reason |
 
-It sets the clinic up, switches on every module, and then works through the app
-in order, capturing as it goes. `Annotate.Draw` produces the `*-annotated.png`
-variants — it rings named controls on the captured bitmap and writes each note
-in a margin, so the callouts cannot drift from the screen.
+The sweeps act as the admin of a clinic **registered for them alone**, with every module switched
+on and a Reception login added: an empty request to every endpoint may change things, and the
+browser journeys sharing the API must find the seeded clinic as the seed left it.
 
-**Rerun it after any UI change**, then regenerate the PDF:
+Platform support signs in with a password made up for each run
+(`AutomationOptions.PlatformPassword`, handed to the API as `PlatformAdmin__Password`) - never
+anyone's real one.
 
-```bash
-node scripts/docs-to-pdf/guide_to_pdf.mjs
-```
-
-### It seeds a full clinic on purpose
-
-The walkthrough deliberately creates ten OPD patients, ten stocked medicines, a
-five-line pharmacy bill, three dental cases with four sittings and three
-part-payments, seven growth measurements, three lab orders and a five-test
-diagnostic bill.
-
-That is not incidental. These screenshots are shown to prospects, and a screen
-with one row in it reads as an empty product however good the software behind it
-is. Keep the data rich when extending the walkthrough.
+**What the first sweep found (18 Dec 2026), all fixed the same day:** three requests that ended in
+a server error from a foreign key instead of a sentence - booking a visit with no or a stale
+doctor or patient, marking a reminder with no patient (an empty `reminders/toggle`), and saving a
+reference range for an analyte that does not exist. Everything else - 295 operations, as six kinds
+of caller - refused what it should.
 
 ---
 
-## Print document tests
+## The browser suite (UAT)
 
-`PrintDocumentTests` builds every `FlowDocument` in-process and asserts on its
-text and its colours — including that each renders **black ink on a white page**
-regardless of the application theme. They need `[StaFact]`, not `[Fact]`, because
-WPF document types require an STA thread.
+`backend/tests/SivayaanHMS.UatTests`, driven by `backend/tools/SivayaanHMS.Automation`
+(Playwright): the fixture publishes the API, starts it on its own throwaway database and ports
+(5410/5411), seeds a clinic through the API exactly as an owner would, and starts the frontend.
+Each test opens its own browser, signs in through the login form and runs one workflow from
+`WorkflowCatalog`, which narrates its steps - a failure names the business step that broke and
+saves a screenshot to `backend\artifacts\uat\`. How it works, and how to add a workflow:
+`backend/tools/SivayaanHMS.Automation/README.md`.
+
+Journeys today: sign-in, dashboard, registering and editing a patient, the OPD queue, a search
+that finds nobody, the medicine catalogue, reports, masters, switching modules (and refusing to
+switch them all off), a taken clinic code, an expired session, a stale link, the phone version,
+the calls each screen makes, and platform support's Health tab (no patient on it anywhere).
+
+---
+
+## Before a commit, before a release
+
+- Every change: the backend tests and the frontend gate (CLAUDE.md "Definition of done"); the
+  browser suite when a screen, its calls or its labels changed; the quick load test when queries,
+  indexes, search, reports or the dashboard changed.
+- Before a release: `.\dev\Run-AllTests.ps1 -FullLoad`, and keep its `report.md` with the release.

@@ -13,6 +13,7 @@ namespace SivayaanHMS.Tests;
 /// prescription yet.", which is what the Rx button on the OPD queue and
 /// Save &amp; Print in the consultation both hit.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class BlankPrescriptionSlipTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

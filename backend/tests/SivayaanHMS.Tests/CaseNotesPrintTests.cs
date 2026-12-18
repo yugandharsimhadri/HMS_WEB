@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// The doctor's case notes on paper: OPD case notes on the prescription, the IP
 /// progress notes sheet, the dental case sheet, and the notes on the antenatal card.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class CaseNotesPrintTests
 {
     private static readonly ClinicProfile Clinic = new() { Name = "Sunrise Clinic", AddressLine = "MG Road", Phone = "0866 2412345" };

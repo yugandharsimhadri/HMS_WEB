@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// matters: stock never goes negative, and exactly as many sales succeed as
 /// there was stock to cover.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public class PharmacyServiceConcurrencyTests
 {
     [Fact]

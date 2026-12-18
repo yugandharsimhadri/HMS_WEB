@@ -15,6 +15,8 @@ namespace SivayaanHMS.Tests;
 /// tenant is resolved — but an account wearing that name inside a clinic
 /// exists only to be mistaken for the real one by the staff who see it.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
+[Trait("Kind", TestCategory.Negative)]
 public class ReservedUsernameTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();

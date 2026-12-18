@@ -18,6 +18,7 @@ namespace SivayaanHMS.Tests;
 /// consignments, so two batches of one medicine are two prices, and which
 /// box is handed over decides what the customer pays.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public class BatchChoiceTests
 {
     private static readonly Guid Tenant = Guid.NewGuid();

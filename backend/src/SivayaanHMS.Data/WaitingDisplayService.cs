@@ -181,7 +181,32 @@ public static class WaitingBoardCache
             : null;
 
     public static void Keep(AppDbContext db, DateTime date, DisplayBoard board)
-        => Entries[$"{Key(db)}/{date:yyyy-MM-dd}"] = (DateTime.UtcNow + Lifetime, board);
+        => Keep(db, date, board, DateTime.UtcNow);
+
+    /// <summary>
+    /// Keeps a freshly built board, and drops every board that has outlived <see cref="Lifetime"/>.
+    /// Without the second half an entry stayed until its clinic next saved a visit - and one is
+    /// made for every date the board is asked about - so the cache grew by a board per clinic per
+    /// day for as long as the API ran, patient names and all. Now it holds only boards built in the
+    /// last two seconds. A miss is the only caller, at most once per clinic per date per
+    /// <see cref="Lifetime"/>, and the walk is over at most that many entries.
+    /// </summary>
+    /// <param name="utcNow">Now, in UTC; a parameter so a test can make an entry stale.</param>
+    public static void Keep(AppDbContext db, DateTime date, DisplayBoard board, DateTime utcNow)
+    {
+        Entries[$"{Key(db)}/{date:yyyy-MM-dd}"] = (utcNow + Lifetime, board);
+
+        foreach (var entry in Entries)
+            if (entry.Value.Until <= utcNow)
+                Entries.TryRemove(entry);   // that exact entry only: one kept again meanwhile stays
+    }
+
+    /// <summary>How many boards are held for the clinic, stale or not - for the tests.</summary>
+    public static int HeldFor(AppDbContext db)
+    {
+        var prefix = Key(db) + "/";
+        return Entries.Keys.Count(key => key.StartsWith(prefix, StringComparison.Ordinal));
+    }
 
     /// <summary>Called by AppDbContext after it saves anything the board is built from.
     /// Every day of this clinic goes, not only today's: the saved row's own date is not

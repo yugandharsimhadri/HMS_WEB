@@ -23,8 +23,9 @@ Read next, only as needed:
 |---|---|
 | Run the API (http://localhost:5130, db `sivayaanhms_localdev`) | `.\dev\Start-DevApi.ps1` |
 | Run the frontend (http://localhost:5173) | `cd frontend; npm run dev` |
-| Backend tests (Release; can run while the dev API is up) | `.\dev\Run-Tests.ps1` or `-Filter "FullyQualifiedName~Dental"` |
-| Browser tests: real browser, API and throwaway database (~3 min); `-Calls` counts each screen's API calls | `.\dev\Run-BrowserTests.ps1` |
+| Everything, suite by suite, with a report (Static, Dev, QA, Integration, UAT; `-Load` adds the load test) | `.\dev\Run-AllTests.ps1` |
+| Backend tests (Release; can run while the dev API is up) | `.\dev\Run-Tests.ps1`, `-Suite Dev\|QA\|Integration\|Negative` or `-Filter "FullyQualifiedName~Dental"` |
+| Browser tests: real browser, API and throwaway database (~3 min); `-Suite UAT\|Integration`; `-Calls` counts each screen's API calls | `.\dev\Run-BrowserTests.ps1` |
 | Frontend gate (tsc + oxlint at 0 warnings) | `.\dev\Check-Frontend.ps1` |
 | Commit + push, with secret scan | `.\dev\Commit-Push.ps1 -Paths backend,frontend/src,docs -MessageFile msg.txt` |
 | Release packages (API zip, frontend zip, migration SQL) | `.\dev\Build-Package.ps1` (or `-FrontendOnly`) |
@@ -42,7 +43,9 @@ Read next, only as needed:
 
 ## Definition of done for any change
 
-1. `.\dev\Run-Tests.ps1` all pass (≈380 tests, ~4 min) — add tests for new rules.
+1. `.\dev\Run-Tests.ps1` all pass (≈700 tests, ~8 min) — add tests for new rules, refusals included.
+   Every test class carries its suite, `[Trait("Category", TestCategory.Dev|QA|Integration)]`
+   (docs/architecture/TESTING.md says which); `TestCategoryTests` fails one without.
    A change to queries, indexes, search, reports or the dashboard also passes
    `.\dev\Run-LoadTest.ps1 -Quick` (the full run before a release) — `docs/PERFORMANCE.md`.
 2. `.\dev\Check-Frontend.ps1` passes (tsc clean, oxlint **0** warnings).
@@ -142,8 +145,12 @@ the lab must ask `LabRelease` too. Outside the lab they are for Doctor and Admin
 - Settings are cached 30 s per clinic (`SettingsCache`), dropped on any save through
   `AppDbContext`; never write `Settings` with raw SQL.
 - The waiting board is cached 2 s per clinic (`WaitingBoardCache`), dropped by `AppDbContext`
-  when a `Visit`, a `Doctor` or `Settings` is saved — an anonymous screen polls it.
+  when a `Visit`, a `Doctor` or `Settings` is saved — an anonymous screen polls it. Each new board
+  drops every stale one, so it never holds more than the last 2 s; a cache keyed by date needs that.
 - The API's pool is capped (`Database:MaxPoolSize`, 50) even with a full connection string.
+- Raw SQL on a context's connection opens it with `db.Database.OpenConnectionAsync()` and closes it
+  with `CloseConnectionAsync()` in a `finally` (see `NumberService`), never `GetDbConnection().OpenAsync()`:
+  EF does not close what it did not open, so the context holds a pooled connection until disposed.
 
 ### Cancellations — reason + audit log (mandatory for anything new)
 

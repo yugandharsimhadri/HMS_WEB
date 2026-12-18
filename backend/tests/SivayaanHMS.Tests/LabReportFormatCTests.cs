@@ -12,6 +12,7 @@ namespace SivayaanHMS.Tests;
 /// decisions are; the QuestPDF layer is thin on purpose. The few assertions
 /// that need the PDF itself go through <see cref="PdfContent"/>.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class LabReportFormatCTests
 {
     private static readonly DateTime Printed = new(2026, 12, 14, 10, 0, 0);

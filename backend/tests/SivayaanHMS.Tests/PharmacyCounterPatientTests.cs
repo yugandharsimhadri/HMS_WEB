@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// whether a bill was already raised, and a bill raised from a visit always belonging to
 /// that visit's patient.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class PharmacyCounterPatientTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

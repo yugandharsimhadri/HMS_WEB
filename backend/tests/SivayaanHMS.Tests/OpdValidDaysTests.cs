@@ -20,6 +20,7 @@ namespace SivayaanHMS.Tests;
 /// move the clock instead, which is the same thing without a test that writes
 /// to the table it is testing.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class OpdValidDaysTests : IAsyncLifetime
 {
     private readonly TestDb _testDb = new();

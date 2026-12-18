@@ -76,6 +76,7 @@ public sealed class CapturingSender : IMessageSender
 /// backend-verified code, that failures and outages are never successes, and
 /// that an unknown account is indistinguishable from a wrong code.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class PasswordResetFlowTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

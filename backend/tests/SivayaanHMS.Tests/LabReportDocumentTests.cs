@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// in their own column, no money on it - and the separate lab receipt that
 /// carries the money instead.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class LabReportDocumentTests
 {
     private static readonly DateTime Printed = new(2026, 12, 5, 10, 30, 0);

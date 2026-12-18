@@ -3,6 +3,7 @@ using SivayaanHMS.Core;
 namespace SivayaanHMS.Tests;
 
 /// <summary>Age in years and months: how it is worked out from a date of birth and how it reads.</summary>
+[Trait("Category", TestCategory.Dev)]
 public class PatientAgeTests
 {
     [Theory]

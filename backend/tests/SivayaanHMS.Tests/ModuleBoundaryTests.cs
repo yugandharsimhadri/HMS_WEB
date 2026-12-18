@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// The lists of exceptions below are what is left to untangle. They may only get shorter: a new
 /// use of somebody else's table fails here, and so does an exception nobody needs any more.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed partial class ModuleBoundaryTests
 {
     private static readonly Dictionary<string, string[]> Tables = new()

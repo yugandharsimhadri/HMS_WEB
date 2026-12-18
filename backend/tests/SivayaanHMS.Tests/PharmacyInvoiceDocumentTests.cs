@@ -11,6 +11,7 @@ namespace SivayaanHMS.Tests;
 /// realistic multi-batch, multi-rate bill and checks it is an actual,
 /// non-trivial PDF - not just that the code compiles.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class PharmacyInvoiceDocumentTests
 {
     private static Sale SampleSale()

@@ -15,6 +15,7 @@ namespace SivayaanHMS.Tests;
 /// The one-call-per-screen endpoints say exactly what the separate ones they stand in for say -
 /// compared as the JSON the screen receives, on the same data - and nothing to another clinic.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class ScreenEndpointTests : IAsyncLifetime
 {
     /// <summary>As Program.cs sends it.</summary>

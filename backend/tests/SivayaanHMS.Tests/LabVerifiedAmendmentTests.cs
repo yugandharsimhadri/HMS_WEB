@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// not before — but not silently: the correction says why and is logged, the
 /// same way every other irreversible act in this clinic is.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabVerifiedAmendmentTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

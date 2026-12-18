@@ -105,6 +105,10 @@ public class PathologyLabService(IDbContextFactory<AppDbContext> factory, IClock
     {
         await using var db = await factory.CreateDbContextAsync();
 
+        // In words, not as the foreign key's server error: a stale screen or a hand-made request.
+        if (!await db.LabAnalytes.AnyAsync(a => a.Id == range.AnalyteId))
+            throw new InvalidOperationException("That analyte no longer exists.");
+
         // BaseEntity.Id defaults to a fresh random Guid, not Guid.Empty, so
         // "new or existing" is decided by whether that id is actually in
         // the database yet — not by whether it happens to equal Guid.Empty.

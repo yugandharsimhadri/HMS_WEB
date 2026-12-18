@@ -15,6 +15,7 @@ namespace SivayaanHMS.Tests;
 /// patient can have a second number for reminders; and the queue can find
 /// the pharmacy bill raised against a token.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class OpdPrescriptionAndPatientTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

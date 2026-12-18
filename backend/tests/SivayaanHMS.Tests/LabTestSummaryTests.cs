@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// amended under the same rule as a result once the report is out, drafted
 /// from the results on request, and picked from the test's ready summaries.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabTestSummaryTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

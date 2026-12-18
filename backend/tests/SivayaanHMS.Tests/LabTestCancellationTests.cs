@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// so the printed report can account for it, its charge comes off the order,
 /// and the cancellation audit entry is written in the same save.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabTestCancellationTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

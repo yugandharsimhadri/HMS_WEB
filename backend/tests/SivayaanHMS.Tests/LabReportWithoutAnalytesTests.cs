@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// were lab reports with no analytes. These keep such a report from being made,
 /// fill the ones clinics already have, and keep entered results on the screen.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabReportWithoutAnalytesTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

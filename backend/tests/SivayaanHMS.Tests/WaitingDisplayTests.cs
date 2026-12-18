@@ -22,6 +22,7 @@ namespace SivayaanHMS.Tests;
 /// read in this application, made again here because this one route is the
 /// only anonymous way to a clinic's own data.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class WaitingDisplayTests : IAsyncLifetime
 {
     private readonly TestDb _testDb = new();
@@ -340,5 +341,27 @@ public sealed class WaitingDisplayTests : IAsyncLifetime
     private sealed class BoardClock(DateTime now) : IClock
     {
         public DateTime Now { get; set; } = now;
+    }
+
+    [Fact]
+    public async Task The_cache_lets_go_of_a_board_once_it_is_stale()
+    {
+        // A board was kept per clinic per date asked about, and stayed until the clinic next
+        // saved a visit: a slow leak with patient names in it. Now each keep drops the stale ones.
+        await using var db = _testDb.CreateContext(_tenant);
+        var board = new DisplayBoard("Clinic", DateTime.Today, []);
+        var now = DateTime.UtcNow;
+        var earlier = now - WaitingBoardCache.Lifetime - TimeSpan.FromSeconds(1);
+
+        for (var day = 1; day <= 5; day++)
+            WaitingBoardCache.Keep(db, DateTime.Today.AddDays(-day), board, earlier);
+        Assert.Equal(5, WaitingBoardCache.HeldFor(db));      // five boards, all stale by now
+
+        WaitingBoardCache.Keep(db, DateTime.Today, board, now);
+        Assert.Equal(1, WaitingBoardCache.HeldFor(db));      // the next keep let all five go
+        Assert.Same(board, WaitingBoardCache.Get(db, DateTime.Today));
+
+        WaitingBoardCache.Forget(db);
+        Assert.Equal(0, WaitingBoardCache.HeldFor(db));
     }
 }

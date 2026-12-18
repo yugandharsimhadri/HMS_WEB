@@ -7,6 +7,7 @@ namespace SivayaanHMS.Tests;
 /// Bed days decide most of an IP bill, so every rule is pinned here with the
 /// worked examples from the plan.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class BedDaysTests
 {
     private static StaySpan Stay(string room, decimal rent, DateTime from, DateTime? to = null, decimal nursing = 0)
@@ -105,6 +106,7 @@ public class BedDaysTests
 }
 
 /// <summary>The balance on an IP bill under each way of settling it.</summary>
+[Trait("Category", TestCategory.Dev)]
 public class IpMoneyTests
 {
     private static IpPayment Pay(IpPaymentKind kind, decimal amount) => new() { Kind = kind, Amount = amount };

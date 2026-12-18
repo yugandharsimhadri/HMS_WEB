@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// Printing some of an order's tests, and each test on a page of its own. Printing every test,
 /// running on, stays exactly what it was: nothing ticked is the old print.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class LabReportSelectionTests
 {
     private static readonly DateTime Printed = new(2026, 12, 17, 11, 0, 0);

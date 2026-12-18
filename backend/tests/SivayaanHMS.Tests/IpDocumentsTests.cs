@@ -5,6 +5,7 @@ using SivayaanHMS.Printing;
 namespace SivayaanHMS.Tests;
 
 /// <summary>Every IP print renders from a realistic admission, interim and final.</summary>
+[Trait("Category", TestCategory.Dev)]
 public class IpDocumentsTests
 {
     internal static Admission SampleAdmission()

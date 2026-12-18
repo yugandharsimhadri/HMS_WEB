@@ -10,6 +10,8 @@ using SivayaanHMS.Data;
 namespace SivayaanHMS.Tests;
 
 /// <summary>Which errors reach the desk as a sentence, and which stay a fault in the log.</summary>
+[Trait("Category", TestCategory.Dev)]
+[Trait("Kind", TestCategory.Negative)]
 public class RuleErrorFilterTests
 {
     private static ExceptionContext Handle(Exception ex)

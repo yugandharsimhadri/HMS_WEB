@@ -10,6 +10,7 @@ namespace SivayaanHMS.Tests;
 /// at the lab first, and the consultation is used later at the OPD desk, free,
 /// once - the same rules as a health package on a diagnostic bill.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class LabPackageConsultationTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

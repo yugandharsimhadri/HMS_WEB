@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// that each ticked row gets its own answer, and that pressing the button
 /// twice does not message a patient twice in a day.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class WhatsAppReminderTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();
@@ -474,6 +475,7 @@ public sealed class WhatsAppReminderTests : IAsyncLifetime
 }
 
 /// <summary>The SivaCom side of a reminder batch: one request, an answer per item.</summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class SivaComReminderBatchTests
 {
     private readonly StubHandler _http = new();

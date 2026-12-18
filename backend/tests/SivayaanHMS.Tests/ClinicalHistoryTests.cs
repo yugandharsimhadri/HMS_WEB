@@ -8,6 +8,7 @@ using SivayaanHMS.Data;
 namespace SivayaanHMS.Tests;
 
 /// <summary>The patient's past, as the consultation screen shows it.</summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class ClinicalHistoryTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

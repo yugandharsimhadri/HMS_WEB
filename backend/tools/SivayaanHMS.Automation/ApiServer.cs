@@ -97,6 +97,10 @@ public sealed class ApiServer : IAsyncDisposable
             // appsettings.json's default only allows http://localhost:5173 — the developer's own
             // Vite port, not the UAT's dedicated one.
             ["Cors__AllowedOrigins__0"] = options.BaseUrl.TrimEnd('/'),
+
+            // Made up for this run (AutomationOptions.PlatformPassword): the published API has no
+            // appsettings.Local.json, so support could not sign in at all without it.
+            ["PlatformAdmin__Password"] = options.PlatformPassword,
         };
 
         log?.Invoke($"Starting SivayaanHMS.Api on {baseUrl} against throwaway database '{databaseName}' on {Describe(options.PostgresServer)}");

@@ -17,6 +17,7 @@ namespace SivayaanHMS.Tests;
 /// wrong token has to be reversible, or the doctor stays busy on a patient
 /// they are not seeing and the queue refuses everyone else.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class OneConsultationAtATimeTests : IAsyncLifetime
 {
     private readonly TestDb _testDb = new();

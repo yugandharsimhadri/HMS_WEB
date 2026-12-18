@@ -12,6 +12,7 @@ namespace SivayaanHMS.Tests;
 /// Shared masters (docs/SHARED_MASTERS.md): rows kept once for every clinic, visible to all,
 /// changeable only by the platform's maintenance context.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class SharedMasterTests : IDisposable
 {
     private readonly TestDb _db = new();

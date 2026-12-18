@@ -8,6 +8,7 @@ namespace SivayaanHMS.Tests;
 /// The seam: which layout a report prints in, and that picking one cannot
 /// change what any other clinic already gets.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class LabReportFormatTests
 {
     private static readonly DateTime Printed = new(2026, 12, 11, 21, 21, 0);

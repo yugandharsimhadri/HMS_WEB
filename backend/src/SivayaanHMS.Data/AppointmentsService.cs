@@ -413,6 +413,13 @@ public class AppointmentsService(IDbContextFactory<AppDbContext> factory, Settin
         ReminderSourceKind sourceKind, Guid sourceId, Guid patientId, DateTime dueOn, bool reminded, int leadDays, string? actionedBy,
         ReminderFilter filter = ReminderFilter.All)
     {
+        // In words, not as the foreign key's server error: a mark is always for a row on the list.
+        if (!Enum.IsDefined(sourceKind) || sourceId == Guid.Empty || patientId == Guid.Empty)
+            throw new InvalidOperationException("Choose a reminder from the list.");
+        await using (var db = await factory.CreateDbContextAsync())
+            if (!await db.PatientExistsAsync(patientId))
+                throw new InvalidOperationException("That patient no longer exists.");
+
         var row = (await GetDueRemindersAsync(Math.Max(0, leadDays), filter)).FirstOrDefault(r =>
             r.PatientId == patientId &&
             ((r.SourceKind == sourceKind && r.SourceId == sourceId) || r.Parts.Any(p => p.SourceKind == sourceKind && p.SourceId == sourceId)));

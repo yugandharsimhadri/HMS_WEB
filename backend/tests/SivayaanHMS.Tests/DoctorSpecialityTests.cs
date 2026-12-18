@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// The speciality master: doctors pick from it, the name is copied from it,
 /// and every doctor already on file was made General Physician when it arrived.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class DoctorSpecialityTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();
@@ -140,6 +141,7 @@ public sealed class DoctorSpecialityTests : IAsyncLifetime
 }
 
 /// <summary>The migration that brought the master: existing doctors become General Physician.</summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class DoctorSpecialityMigrationTests : IDisposable
 {
     private readonly TestDb _db = new();
@@ -178,6 +180,7 @@ public sealed class DoctorSpecialityMigrationTests : IDisposable
 /// The MoreSpecialities migration and the seeder: a clinic gets the full list, keeps its own
 /// specialities and their order, and never gets a second one of a name it already has.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class MoreSpecialitiesTests : IDisposable
 {
     private readonly TestDb _db = new();

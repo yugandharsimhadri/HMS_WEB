@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// Concessions on every bill: a rupee amount with a reason, capped at the bill type's
 /// percentage from Settings, which an Admin may exceed - and recorded with who gave it.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class ConcessionTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

@@ -11,6 +11,7 @@ namespace SivayaanHMS.Tests;
 /// with instructions, investigations, follow-up) and writes them out for
 /// visual review.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class ClinicalDocumentTests
 {
     private static Visit SampleVisit()

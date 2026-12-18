@@ -64,10 +64,19 @@ public sealed record AutomationOptions
     public bool SkipApiPublish { get; init; }
 
     /// <summary>
+    /// Platform support's password on the run's own API: made up for each run and handed to the
+    /// throwaway API as <c>PlatformAdmin__Password</c>, so the platform console and the API's
+    /// negative tests can sign in as support without anyone's real password. Only when
+    /// <see cref="ManageServers"/> is off (an API started by hand) does it come from
+    /// SIVAYAANHMS_UAT_PLATFORM_PASSWORD; empty then means the support tests cannot run.
+    /// </summary>
+    public string PlatformPassword { get; init; } = "";
+
+    /// <summary>
     /// Builds the options from environment variables, falling back to the defaults above:
     /// SIVAYAANHMS_UAT_BASE_URL, SIVAYAANHMS_UAT_API_BASE_URL, SIVAYAANHMS_UAT_PG,
     /// SIVAYAANHMS_UAT_WEB_PATH, SIVAYAANHMS_UAT_MANAGE_SERVERS (true|false),
-    /// SIVAYAANHMS_UAT_SKIP_API_PUBLISH (true|false).
+    /// SIVAYAANHMS_UAT_SKIP_API_PUBLISH (true|false), SIVAYAANHMS_UAT_PLATFORM_PASSWORD.
     /// </summary>
     public static AutomationOptions FromEnvironment() => new()
     {
@@ -77,6 +86,7 @@ public sealed record AutomationOptions
         WebProjectPath = Env("SIVAYAANHMS_UAT_WEB_PATH") ?? RepoPaths.WebProject,
         ManageServers = !string.Equals(Env("SIVAYAANHMS_UAT_MANAGE_SERVERS"), "false", StringComparison.OrdinalIgnoreCase),
         SkipApiPublish = string.Equals(Env("SIVAYAANHMS_UAT_SKIP_API_PUBLISH"), "true", StringComparison.OrdinalIgnoreCase),
+        PlatformPassword = Env("SIVAYAANHMS_UAT_PLATFORM_PASSWORD") ?? "uat-" + Guid.NewGuid().ToString("N"),
     };
 
     private static string? Env(string name)

@@ -16,6 +16,7 @@ namespace SivayaanHMS.Tests;
 /// choice per kind), that the PDF sent is the one the print button builds, and
 /// that it goes to the number on the patient's record.
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class WhatsAppDocumentTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

@@ -11,6 +11,7 @@ namespace SivayaanHMS.Tests;
 /// waiting. None of it can be proof-read by eye, so it is checked by the
 /// properties every Code 128 symbol obeys instead.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class Code128Tests
 {
     [Fact]

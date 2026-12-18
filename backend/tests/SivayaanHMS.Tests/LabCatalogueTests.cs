@@ -9,6 +9,7 @@ namespace SivayaanHMS.Tests;
 /// deploy/sql/lab-catalogue.sql script adds to a clinic that already has
 /// lab masters of its own, and that the script on disk matches the catalogue.
 /// </summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabCatalogueTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

@@ -14,6 +14,7 @@ namespace SivayaanHMS.Tests;
 /// preview and in the saved Sale row. If a change here makes one fail, the
 /// TypeScript port has to move with it.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class GstParityTests
 {
     [Theory]

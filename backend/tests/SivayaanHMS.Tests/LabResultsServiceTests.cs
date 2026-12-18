@@ -5,6 +5,7 @@ using SivayaanHMS.Data;
 namespace SivayaanHMS.Tests;
 
 /// <summary>A patient's lab results as every department reads them.</summary>
+[Trait("Category", TestCategory.QA)]
 public sealed class LabResultsServiceTests : IAsyncLifetime
 {
     private readonly TestDb _db = new();

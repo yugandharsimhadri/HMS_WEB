@@ -128,6 +128,7 @@ psql -h localhost -U sivayaanhms -d postgres -At -c "SELECT datname FROM pg_data
 | `SIVAYAANHMS_UAT_WEB_PATH` | repo discovery | absolute path, if repo discovery fails |
 | `SIVAYAANHMS_UAT_MANAGE_SERVERS` | `true` | `false` to point at servers and a database you already have running |
 | `SIVAYAANHMS_UAT_SKIP_API_PUBLISH` | `false` | `true` to reuse the last publish while iterating on a workflow's Playwright steps |
+| `SIVAYAANHMS_UAT_PLATFORM_PASSWORD` | made up per run | platform support's password on the run's API, given to it as `PlatformAdmin__Password`; set it only with `MANAGE_SERVERS=false`. The Health tab journey (`PlatformHealth`) and the API sweep (`ApiNegativeTests`) sign in as support with it |
 
 ### Ports: 5410 and 5411
 

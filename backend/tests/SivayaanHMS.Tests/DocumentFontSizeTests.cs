@@ -15,6 +15,7 @@ namespace SivayaanHMS.Tests;
 /// print every size 33% larger than the desktop: it copied WPF's numbers and
 /// read them as points.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public class DocumentFontSizeTests
 {
     /// <summary>A WPF size as the PDF will record it.</summary>

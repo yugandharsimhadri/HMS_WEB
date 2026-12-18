@@ -20,6 +20,7 @@ namespace SivayaanHMS.Tests;
 /// The rules that keep fifty clinics on one server from slowing each other down
 /// (load review, 2026-12-11; docs/PERFORMANCE.md).
 /// </summary>
+[Trait("Category", TestCategory.Integration)]
 public sealed class ScaleTests : IDisposable
 {
     private readonly TestDb _db = new();

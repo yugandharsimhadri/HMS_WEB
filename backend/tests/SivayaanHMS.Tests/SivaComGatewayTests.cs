@@ -31,6 +31,7 @@ public sealed class StubHandler : HttpMessageHandler
 /// every way the call can go wrong must come back as TEMPORARY_ERROR or a
 /// definite refusal — never as VERIFIED or CONSUMED.
 /// </summary>
+[Trait("Category", TestCategory.Dev)]
 public sealed class SivaComGatewayTests
 {
     private const string Secret = "test-signing-secret";
