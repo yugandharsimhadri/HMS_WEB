@@ -150,12 +150,28 @@ public sealed class ScreenEndpointTests : IAsyncLifetime
     [InlineData(UserRole.Doctor, true)]
     [InlineData(UserRole.Diagnosis, true)]
     [InlineData(UserRole.Pharmacy, false)]
+    [InlineData(UserRole.Reception, false)]
     public async Task Lab_results_are_not_for_the_pharmacy_counter(UserRole role, bool sees)
     {
         var record = await RecordAsync(role);
         Assert.Equal(sees, record.LabResults is not null);
         Assert.Empty(record.NotLoaded);
         Assert.NotNull(record.Visits);
+    }
+
+    [Fact]
+    public async Task The_front_desk_sees_visits_and_bills_and_nothing_clinical()
+    {
+        var record = await RecordAsync(UserRole.Reception);
+
+        Assert.Empty(record.NotLoaded);
+        Same(await Opd().GetPatientHistoryAsync(_patient), record.Visits);
+        Same(await Pharmacy().GetSalesByPatientAsync(_patient), record.Sales);
+        Same(await Diagnostics().GetBillsByPatientAsync(_patient), record.DiagnosticBills);
+        Assert.Null(record.Vaccinations);
+        Assert.Null(record.Growth);
+        Assert.Null(record.Stays);
+        Assert.Null(record.LabResults);
     }
 
     [Fact]

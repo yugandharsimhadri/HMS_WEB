@@ -870,16 +870,19 @@ const MODULE_TOGGLES: { key: keyof GeneralSettings; label: string; description: 
   { key: 'inpatientEnabled', label: 'In-patients', description: 'Admissions, beds, IP bill and discharge' },
 ];
 
-/** One limit per kind of bill, shown only while its module is on. */
-const CONCESSION_LIMITS: { key: keyof GeneralSettings; label: string; shown: (g: GeneralSettings) => boolean }[] = [
-  { key: 'concessionMaxOpdPercent', label: 'OPD fee', shown: (g) => g.opdEnabled },
-  { key: 'concessionMaxPharmacyPercent', label: 'Pharmacy bill', shown: (g) => g.pharmacyEnabled },
-  { key: 'concessionMaxDiagnosticsPercent', label: 'Diagnostics bill', shown: (g) => g.diagnosticsEnabled },
-  { key: 'concessionMaxLabPercent', label: 'Lab bill', shown: (g) => g.pathologyLabEnabled },
-  { key: 'concessionMaxProceduresPercent', label: 'Procedure bill', shown: (g) => g.pediatricsEnabled },
-  { key: 'concessionMaxDentalPercent', label: 'Dental case', shown: (g) => g.dentistEnabled },
-  { key: 'concessionMaxInpatientPercent', label: 'IP bill', shown: (g) => g.inpatientEnabled },
+/** One limit, and the concession a bill starts with, per kind of bill; shown only while its module is on. */
+const CONCESSION_LIMITS: { key: keyof GeneralSettings; startKey: keyof GeneralSettings; label: string; shown: (g: GeneralSettings) => boolean }[] = [
+  { key: 'concessionMaxOpdPercent', startKey: 'concessionDefaultOpdPercent', label: 'OPD fee', shown: (g) => g.opdEnabled },
+  { key: 'concessionMaxPharmacyPercent', startKey: 'concessionDefaultPharmacyPercent', label: 'Pharmacy bill', shown: (g) => g.pharmacyEnabled },
+  { key: 'concessionMaxDiagnosticsPercent', startKey: 'concessionDefaultDiagnosticsPercent', label: 'Diagnostics bill', shown: (g) => g.diagnosticsEnabled },
+  { key: 'concessionMaxLabPercent', startKey: 'concessionDefaultLabPercent', label: 'Lab bill', shown: (g) => g.pathologyLabEnabled },
+  { key: 'concessionMaxProceduresPercent', startKey: 'concessionDefaultProceduresPercent', label: 'Procedure bill', shown: (g) => g.pediatricsEnabled },
+  { key: 'concessionMaxDentalPercent', startKey: 'concessionDefaultDentalPercent', label: 'Dental case', shown: (g) => g.dentistEnabled },
+  { key: 'concessionMaxInpatientPercent', startKey: 'concessionDefaultInpatientPercent', label: 'IP bill', shown: (g) => g.inpatientEnabled },
 ];
+
+/** A percentage box as Settings takes it: 0 to 100, blank as 0. */
+const asPercent = (text: string) => Math.min(100, Math.max(0, Number(text) || 0));
 
 /**
  * The waiting-room television.
@@ -1109,27 +1112,52 @@ function ModulesTab() {
       <fieldset className="ip-rules">
         <legend>Concession limits</legend>
         <p className="hint">
-          The most concession each bill may carry, as a percentage of that bill. 0 means only an Admin can give one.
+          <strong>Limit</strong>: the most concession each bill may carry, as a percentage of that bill. 0 means only an Admin can give one.
           An Admin may always give more. Every concession needs a reason and records who gave it; see Reports &gt; Concessions.
         </p>
+        <p className="hint">
+          <strong>Starts at</strong>: the concession every new bill of that kind already has filled in, with the reason
+          &ldquo;Standard concession&rdquo;. The counter can change it or clear it. 0 fills in nothing. It cannot be more than the limit.
+        </p>
         <div className="concession-limits">
-          {CONCESSION_LIMITS.filter((c) => c.shown(general)).map((c) => (
-            <label key={c.key}>
-              {c.label}
-              <span className="percent-input">
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.5"
-                  inputMode="decimal"
-                  value={Number(general[c.key]) || 0}
-                  onChange={(e) => setGeneral({ ...general, [c.key]: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
-                />
-                <span>%</span>
-              </span>
-            </label>
-          ))}
+          {CONCESSION_LIMITS.filter((c) => c.shown(general)).map((c) => {
+            const limit = Number(general[c.key]) || 0;
+            const start = Number(general[c.startKey]) || 0;
+            return (
+              <div key={c.key} className="concession-limit">
+                <span>{c.label}</span>
+                <label className="percent-input">
+                  <span>Limit</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    inputMode="decimal"
+                    aria-label={`${c.label} limit`}
+                    value={limit}
+                    onChange={(e) => setGeneral({ ...general, [c.key]: asPercent(e.target.value) })}
+                  />
+                  <span>%</span>
+                </label>
+                <label className="percent-input">
+                  <span>Starts at</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    inputMode="decimal"
+                    aria-label={`${c.label} starts at`}
+                    value={start}
+                    onChange={(e) => setGeneral({ ...general, [c.startKey]: asPercent(e.target.value) })}
+                  />
+                  <span>%</span>
+                </label>
+                {start > limit && <span className="hint warn">More than the limit - lower it, or raise the limit.</span>}
+              </div>
+            );
+          })}
         </div>
       </fieldset>
 

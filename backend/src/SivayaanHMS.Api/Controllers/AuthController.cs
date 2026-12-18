@@ -74,6 +74,7 @@ public record LoginResponse(string Token, string Username, string Role, bool Mus
 /// never again. Resolving it here rather than from a third box on the login
 /// page is what lets a receptionist type exactly what they were given.
 /// </summary>
+[FrontDesk]
 [ApiController]
 [Route("api/auth")]
 public class AuthController(

@@ -1,7 +1,8 @@
 import { useGeneralSettings } from '../settings/SettingsContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { frontDeskHome, isReception, opensScreen } from '../auth/frontDesk';
 import { firstReportFor, groupOf, reportGroupsFor } from '../reports/catalogue';
 import { CommandPalette, type Destination, type PaletteAction } from '../shell/CommandPalette';
 import { withCarriedPatient } from '../shell/carriedPatient';
@@ -81,6 +82,7 @@ function applyDensity(density: Density) {
 
 export function AppShell() {
   const { session, logout } = useAuth();
+  const role = session?.role;
   const navigate = useNavigate();
   // From the shared provider, which also owns re-reading it when Features
   // is saved — the rail, the palette and the shortcut sheet all read this
@@ -234,8 +236,11 @@ export function AppShell() {
       // job from configuring the clinic once.
       { to: '/masters', label: 'Masters', group: 'Go to', icon: IconMasters, show: true, end: false, keywords: 'vaccine procedure package analyte anaesthesia replacement' },
       { to: '/settings', label: 'Settings', group: 'Go to', icon: IconSettings, show: true, end: false, keywords: 'features doctors clinic' },
-    ];
-  }, [general]);
+    ].map((item) => (
+      // A Reception login sees the front desk only, with no separators between three items.
+      'sep' in item ? { ...item, show: item.show && !isReception(role) } : { ...item, show: item.show && opensScreen(role, item.to) }
+    ));
+  }, [general, role]);
 
   const destinations = useMemo<Destination[]>(
     () =>
@@ -431,7 +436,7 @@ export function AppShell() {
         </header>
 
         <main className="shell-content">
-          <Outlet />
+          {opensScreen(role, location.pathname) ? <Outlet /> : <Navigate to={frontDeskHome(general)} replace />}
         </main>
       </div>
 

@@ -139,7 +139,7 @@ export interface ImportResult {
 
 // ── Staff logins (a clinic's own users) ─────────────────────────────────
 
-export type UserRole = 'Admin' | 'Doctor' | 'Pharmacy' | 'Diagnosis';
+export type UserRole = 'Admin' | 'Doctor' | 'Pharmacy' | 'Diagnosis' | 'Reception';
 
 /** Note there is no password material here at all — not the hash, not the
  * salt. The API returns a DTO precisely so there cannot be. */
@@ -431,6 +431,15 @@ export interface GeneralSettings {
   concessionMaxProceduresPercent: number;
   concessionMaxDentalPercent: number;
   concessionMaxInpatientPercent: number;
+  /** The concession each bill type starts with, as % of the bill, already filled in with a reason.
+   *  0 = nothing filled in. Never more than that bill type's limit. */
+  concessionDefaultOpdPercent: number;
+  concessionDefaultPharmacyPercent: number;
+  concessionDefaultDiagnosticsPercent: number;
+  concessionDefaultLabPercent: number;
+  concessionDefaultProceduresPercent: number;
+  concessionDefaultDentalPercent: number;
+  concessionDefaultInpatientPercent: number;
 }
 
 export type ConcessionBill = 'Opd' | 'Pharmacy' | 'Diagnostics' | 'Lab' | 'Procedures' | 'Dental' | 'Inpatient';

@@ -5,6 +5,8 @@ import { day, money } from './teeth';
 import { isReady, LAB_STATUS } from './labTests';
 import { LabResultBlock } from '../clinical/LabResults';
 import { ReasonDialog } from '../shell/ReasonDialog';
+import { LabPrintDialog } from '../clinical/LabPrintDialog';
+import { labReportPath, printChoiceOf } from '../clinical/labPrint';
 
 const caseLabel = (c: DentalCase) => `${c.procedureName ?? c.packageName ?? 'Case'}${c.toothNumber ? ` · ${c.toothNumber}` : ''}`;
 
@@ -26,6 +28,8 @@ export function LabTestsTab({ patient, cases, doctors, orders, onReload, onStatu
   const [ordering, setOrdering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<LabOrder | null>(null);
+  /** The order whose print window is open: one with more than one test to choose from. */
+  const [printing, setPrinting] = useState<LabOrder | null>(null);
   const [open, setOpen] = useState<string | null>(() => orders.find(isReady)?.id ?? null);
 
   // Opening the tab is looking at the results: they stop counting as new.
@@ -45,7 +49,11 @@ export function LabTestsTab({ patient, cases, doctors, orders, onReload, onStatu
   const cancel = (o: LabOrder) => setCancelling(o);
 
   const print = (o: LabOrder) => {
-    void openPdf(`/api/print/lab-report/${o.id}`).catch((err: unknown) =>
+    if (printChoiceOf(o).tests.length > 1) {
+      setPrinting(o);
+      return;
+    }
+    void openPdf(labReportPath(o.id)).catch((err: unknown) =>
       setError(err instanceof ApiError ? err.message : 'Could not open the report.'));
   };
 
@@ -91,6 +99,11 @@ export function LabTestsTab({ patient, cases, doctors, orders, onReload, onStatu
           <p className="hint">Results show here once the lab has checked them. Tests can be cancelled until the lab takes the sample.</p>
         </section>
       )}
+      {printing && (
+        <LabPrintDialog orderId={printing.id} orderNo={printing.orderNo} {...printChoiceOf(printing)}
+          onClose={() => setPrinting(null)} />
+      )}
+
       {cancelling && (
         <ReasonDialog
           title="Cancel lab tests"

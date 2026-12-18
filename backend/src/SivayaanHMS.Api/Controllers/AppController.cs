@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using SivayaanHMS.Api.Documents;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -14,6 +15,7 @@ public record AppStart(
 
 /// <summary>The one call the application makes when somebody signs in, in place of six.</summary>
 [ApiController]
+[FrontDesk]
 [Authorize]
 [Route("api/app")]
 public class AppController(

@@ -123,7 +123,13 @@ public static class LabReportFormatC
 
     /// <inheritdoc cref="LabReportDocument.Generate"/>
     public static byte[] Generate(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt,
-                                  bool? letterhead = null)
+                                  bool? letterhead = null) =>
+        Compose(data, clinic, theme, printedAt, letterhead).GeneratePdf();
+
+    /// <summary>The report as a document not yet rendered, so <see cref="LabReportPrinter"/> can put
+    /// one test after another, each starting its own page.</summary>
+    public static IDocument Compose(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt,
+                                    bool? letterhead = null)
     {
         QuestPDF.Settings.License = LicenseType.Community;
 
@@ -135,7 +141,7 @@ public static class LabReportFormatC
         var showLetterhead = letterhead ?? theme.PrintLetterhead;
         var logo = Wpf.DecodeLogo(theme);
 
-        var results = order.Reports.SelectMany(r => r.Results).Where(r => !r.IsDeleted).ToList();
+        var results = data.Reports.SelectMany(r => r.Results).Where(r => !r.IsDeleted).ToList();
         var reportedOn = results.Select(r => r.VerifiedOn).Where(v => v is not null).Max() ?? printedAt;
 
         return Document.Create(container => container.Page(page =>
@@ -215,7 +221,7 @@ public static class LabReportFormatC
                 t.Span(" of ");
                 t.TotalPages();
             });
-        })).GeneratePdf();
+        }));
     }
 
     /// <summary>

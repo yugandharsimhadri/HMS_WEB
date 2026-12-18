@@ -25,6 +25,7 @@ public static class WorkflowCatalog
         new RegistrationDuplicateCodeWorkflow(),
         new SessionExpiryWorkflow(),
         new NotFoundRouteWorkflow(),
+        new PhoneWorkflow(),
         new ScreenCallsWorkflow(),
     ];
 

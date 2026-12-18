@@ -50,6 +50,9 @@ dotnet test tests/Pharma.UiTests --filter ScreenshotCapture
 22. [General Master](#22-general-master) — the shared configuration behind Pediatrics and Dentist
 23. [Gynecology](#23-gynecology) — antenatal care; confidential details for doctors only
 
+**On a phone**
+24. [The phone version](#24-the-phone-version) — the front desk on a phone
+
 **[Common tasks, step by step](#common-tasks-step-by-step)** — the short version of
 everything above. Start here if you just want to get through a day.
 
@@ -829,6 +832,23 @@ sends anything until platform support has switched WhatsApp on for the clinic
 | **Reminders on WhatsApp** | **Send WhatsApp reminder** on the **Reminders** screen (menu) |
 | **Welcome on WhatsApp when an appointment is booked** | The welcome goes out by itself on every booking. Off, the desk can still send it with one click — [section 19](#19-appointments) |
 
+### Concession limits
+
+Below WhatsApp, one block per kind of bill that is switched on — OPD fee,
+Pharmacy bill, Diagnostics bill, Lab bill, Procedure bill, Dental case, IP bill —
+each with two boxes:
+
+| Box | What it does |
+|---|---|
+| **Limit** | The most concession that bill may carry, as a percentage of it. **0** means only an Admin can give one; an Admin may always give more |
+| **Starts at** | The concession every new bill of that kind already has filled in, with the reason **Standard concession 10%** (or whatever the figure is). The counter can change the amount, change the reason or clear it to 0; **Clear** on the bill puts it back. It follows the bill as lines are added. **0** fills in nothing |
+
+**Starts at** cannot be more than **Limit** — Save says so — or every bill would
+open already over the limit for anyone but an Admin. A bill opened again for
+editing keeps its own concession; the dental case shows the standard one filled
+in until **Set concession** is pressed.
+
+
 Every message goes to the phone number on the patient's record.
 
 Pediatrics and Dentist share a **Vaccine Master** and a **Procedure Master**
@@ -847,7 +867,24 @@ account can always sign in, whatever else here says.
 | | Control | What it does |
 |---|---|---|
 | 1 | **Require sign-in** | Off by default — every user is treated as one shared front desk until this is on |
-| 2 | **+ New user** | Admin creates the rest — Doctor, Pharmacy and Diagnosis accounts, each role seeing only its own part of the sidebar |
+| 2 | **+ New user** | Admin creates the rest — Doctor, Pharmacy, Diagnosis and Reception accounts (see *Staff roles* below) |
+
+### Staff roles
+
+The role is chosen when a login is made in **Settings → Staff logins**.
+
+| Role | What the login can open |
+|---|---|
+| **Admin** | Everything, including Settings and the staff logins |
+| **Doctor** | Every screen; the only role besides Admin that sees past consultations, confidential gynecology details and lab results outside the lab |
+| **Pharmacy** | Every screen; meant for the counter, medicines and stock |
+| **Diagnosis** | Every screen; sees lab results, as the lab does |
+| **Reception** | The front desk only — **OPD Queue** (book a visit, mark arrived and completed, take the fee, the waiting-room screen), **Appointments** and **Patients** (register, edit, and a patient's visits and bills). Nothing else is in the menu, and the server refuses anything else even if its address is typed in |
+
+A Reception login has no **Consult** or **Edit Rx** button on the queue — the
+consultation is the doctor's. It can print the fee receipt, the token slip, the
+blank prescription pad, an appointment slip, and a patient's pharmacy and
+diagnostics bills, and send those on WhatsApp.
 
 A new user is asked to change their password on first sign-in. Signing in
 adds a **logged in as** name and a **Log out** button to the bottom of the
@@ -1806,7 +1843,8 @@ recent included. Both shown only once that module is on.
 
 **Lab results** — this patient's pathology tests, newest first, with their
 status. Once the lab has verified a test, **Results** opens its readings
-(out-of-range values in red) and **Print** gives the lab's report. Shown to
+(out-of-range values in red) and **Print** gives the lab's report — for an order of
+several tests, ticking which ones first (see [Printing some of the tests](#printing-some-of-the-tests)). Shown to
 **Doctor** and **Admin** logins, once Pathology Lab is on. The same list is on
 [Pediatrics](#20-pediatrics), on [Gynecology](#23-gynecology) (**Show lab
 results**), on an in-patient's file (the **Lab results** tab) and on the
@@ -2547,6 +2585,7 @@ Pharmacy.
 | **Test** dropdown | Which test you are entering, and where each one stands |
 | **Save and continue** | Saves the test on screen and moves to the next one still waiting |
 | **Verify** | Releases the report, once every test is filled in or cancelled (gone once verified) |
+| **Print report** | The lab report, once the order is verified. An order with more than one test opens a window to tick which tests to print, and whether each starts a new page |
 | **Header** | Whether the clinic's letterhead and footer print on this one copy. Starts where **Settings → Document branding → Header** is set; untick it for a copy going onto pre-printed letterhead paper. Shown once the order is verified |
 
 The screen works in three steps, shown across the top: **Patient**, then
@@ -2567,6 +2606,26 @@ saved is marked `• unsaved`, and leaving the order warns you once.
 A saved order moves through **Ordered → Sample Collected → Result
 Entered → Verified → Completed**. **Verify** needs every test either filled in
 or cancelled; **Print report** stays greyed out until the order is verified.
+
+### Printing some of the tests
+
+When an order has more than one test with results, **Print report** opens a
+small window listing them, all ticked:
+
+- **Print all** prints the whole order in one PDF, exactly as before — tests the
+  lab could not report included, under **Not reported**.
+- Untick the tests you do not want and the button reads **Print 2 of 3**: only
+  the ticked tests print. The **Not reported** list is left off a print like this.
+- **Start each test on a new page** (off to begin with, and only with two or more
+  ticked) prints each test as a report of its own: the patient's details at the
+  top, the signature at the end and its own page count — **Page 1 of 2** counts
+  that test's pages — so the pages can be handed to different doctors. Off, the
+  tests run on one after another.
+
+It is always one PDF, whichever you choose. An order with one test prints
+straight away, with no window. The same window opens from **Print** on a
+patient's **Lab results** in the other departments and on the Dentist's **Lab
+tests** tab.
 
 > Each analyte shows the reference range for **this patient** — matched to
 > their age and sex — before you type anything, so you can check a value
@@ -2827,7 +2886,7 @@ Optional — off by default. Switched on from **Settings → Features**.
 
 > ### Who sees what
 >
-> Every login can open Gynecology — reception can find the patient, start a
+> Every login except **Reception** can open Gynecology — the front desk can find the patient, start a
 > pregnancy, enter dates and visit readings, tick the checklist, record a birth
 > and print the card.
 >
@@ -2920,3 +2979,36 @@ phone number, which starts the baby's vaccine schedule in Pediatrics.
 Ended pregnancies are listed underneath with their outcome, the baby's details
 and the baby's patient number when registered. **Card** prints that
 pregnancy's card; **Reopen** undoes an outcome recorded by mistake.
+
+---
+
+# 24. The phone version
+
+Opened on a phone, the application shows the front desk in a phone's shape.
+Computers and tablets keep the screens described in the rest of this guide;
+nothing on them changes.
+
+Along the bottom are tabs for **Queue**, **Patients** and **Appointments**
+(Appointments only when it is switched on in Settings → Features), and
+**More**.
+
+| Tab | What it does |
+|---|---|
+| **Queue** | The day's tokens as a list, waiting first, with the date at the top and a chip for each doctor. Tap a token for its actions: **Take fee**, **Arrived**, **Complete**, **Reopen**, **Receipt** or **Token slip**, **Rx pad**, **Med bill**, WhatsApp, and **Cancel visit** (asks why). **+ Book visit** opens the same booking window as the desktop, filling the screen. |
+| **Patients** | The register, searched as you type, and **+ New**. Tap a patient for their record: **Call**, **Edit details**, and their visits, lab results, medicine bills, diagnostic bills, vaccinations and in-patient stays, each folding open. The phone's Back button returns to the list. |
+| **Appointments** | A day's appointments. Tap one for **Check in**, **Slip**, **Call**, the WhatsApp welcome, **Reschedule** and **Cancel appointment** (asks why). **+ Book appointment** opens booking as a screen of its own. |
+| **More** | **Use desktop view**, **Dark theme**, **Change password**, **Sign out**. |
+
+The fee, the concession and its reason, cancellations and their reasons work
+exactly as on a computer: the same windows and the same rules.
+
+Any other screen (the pharmacy counter, the consultation, the lab, reports,
+settings and the rest) shows **Built for a computer**, with **Open desktop
+view** and **Back to the front desk**. The consultation is not on the phone in
+this version.
+
+**Use desktop view** keeps that phone on the full desktop screens. A **Phone
+view** button in the bottom corner switches it back. The choice is kept on that
+phone only.
+
+A Reception login sees the same three tabs on a phone, and nothing else.

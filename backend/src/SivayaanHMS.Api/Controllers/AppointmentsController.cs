@@ -6,6 +6,7 @@ using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using SivayaanHMS.Data.Messaging;
 using static SivayaanHMS.Core.TextRules;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -73,6 +74,7 @@ public class AppointmentsController(
 {
     // ── The day's list ─────────────────────────────────────────────────────
 
+    [FrontDesk]
     [HttpGet]
     public async Task<ActionResult<List<Appointment>>> ForDate(
         [FromQuery] DateTime? date, [FromQuery] Guid? doctorId)
@@ -80,6 +82,7 @@ public class AppointmentsController(
 
     // ── Booking ────────────────────────────────────────────────────────────
 
+    [FrontDesk]
     [HttpPost]
     public async Task<ActionResult<BookAppointmentResult>> Book(
         BookAppointmentRequest request, [FromServices] WhatsAppMessages whatsApp, CancellationToken ct)
@@ -119,6 +122,7 @@ public class AppointmentsController(
 
     // ── Cancel and reschedule ──────────────────────────────────────────────
 
+    [FrontDesk]
     [HttpPost("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid id, CancelAppointmentRequest request)
     {
@@ -131,6 +135,7 @@ public class AppointmentsController(
         return NoContent();
     }
 
+    [FrontDesk]
     [HttpPost("{id:guid}/reschedule")]
     public async Task<ActionResult<Appointment>> Reschedule(Guid id, RescheduleAppointmentRequest request)
     {
@@ -149,6 +154,7 @@ public class AppointmentsController(
     /// time — the token has to reflect when the patient actually walked in,
     /// or the queue stops ordering by arrival.
     /// </summary>
+    [FrontDesk]
     [HttpPost("{id:guid}/check-in")]
     public async Task<ActionResult<CheckInResult>> CheckIn(Guid id)
     {
@@ -201,6 +207,7 @@ public class AppointmentsController(
     /// that does not send it automatically, or to send it again. The wording is
     /// fixed; nothing is typed. 200 with whether it went, 409 when the clinic may not send.
     /// </summary>
+    [FrontDesk]
     [HttpPost("{id:guid}/welcome")]
     public async Task<ActionResult<WhatsAppSendResult>> SendWelcome(
         Guid id, [FromServices] WhatsAppMessages whatsApp, CancellationToken ct)

@@ -58,12 +58,14 @@ public record OpdDay(List<Visit>? Visits, List<VisitPharmacyBill>? PharmacyBills
 [Route("api/visits")]
 public class VisitsController(OpdService opd) : ControllerBase
 {
+    [FrontDesk]
     [HttpGet]
     public async Task<ActionResult<List<Visit>>> ForDate([FromQuery] DateTime? date)
         => Ok(await opd.GetVisitsAsync(date ?? DateTime.Today));
 
     /// <summary>The queue screen's two lists for one day, in one answer. The pharmacy bills are
     /// optional to it: without them it offers no Med bill button.</summary>
+    [FrontDesk]
     [HttpGet("day")]
     public async Task<ActionResult<OpdDay>> Day(
         [FromQuery] DateTime? date, [FromServices] PharmacyService pharmacy, [FromServices] ILogger<VisitsController> logger)
@@ -76,6 +78,7 @@ public class VisitsController(OpdService opd) : ControllerBase
         return Ok(new OpdDay(visits.Result, bills.Result, parts.NotLoaded()));
     }
 
+    [FrontDesk]
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<Visit>> Get(Guid id)
     {
@@ -120,6 +123,7 @@ public class VisitsController(OpdService opd) : ControllerBase
     /// booked, not today. Read-only: it informs the booking screen, and the
     /// booking itself asks again rather than trusting what the screen showed.
     /// </summary>
+    [FrontDesk]
     [HttpGet("fee-cover")]
     public async Task<ActionResult<FeeCoverResponse>> FeeCover(
         [FromQuery] Guid patientId, [FromQuery] Guid doctorId, [FromQuery] DateTime date)
@@ -133,6 +137,7 @@ public class VisitsController(OpdService opd) : ControllerBase
             package is null ? null : new PackageCoverResult(package.Id, package.BillNo, package.PackageName, package.BillDate, package.ValidUntil, package.FromLabOrder)));
     }
 
+    [FrontDesk]
     [HttpPost]
     public async Task<ActionResult<Visit>> Book(BookVisitRequest request)
     {
@@ -156,6 +161,7 @@ public class VisitsController(OpdService opd) : ControllerBase
         return Ok(visit);
     }
 
+    [FrontDesk]
     [HttpPost("{id:guid}/status")]
     public async Task<IActionResult> SetStatus(Guid id, SetStatusRequest request)
     {
@@ -163,6 +169,7 @@ public class VisitsController(OpdService opd) : ControllerBase
         return NoContent();
     }
 
+    [FrontDesk]
     [HttpPost("{id:guid}/collect-fee")]
     public async Task<ActionResult<Visit>> CollectFee(Guid id, CollectFeeRequest request)
     {
@@ -220,6 +227,7 @@ public class VisitsController(OpdService opd) : ControllerBase
     /// <summary>Every visit this patient has ever made — the history panel
     /// on the Patients screen, and where a months-old receipt gets
     /// reprinted from.</summary>
+    [FrontDesk]
     [HttpGet("by-patient/{patientId:guid}")]
     public async Task<ActionResult<List<Visit>>> ByPatient(Guid patientId)
         => Ok(await opd.GetPatientHistoryAsync(patientId));

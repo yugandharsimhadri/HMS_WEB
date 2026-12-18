@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SivayaanHMS.Api.Documents;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -19,14 +20,20 @@ public record SendDocumentRequest(ClinicDocumentKind Kind, Guid Id);
 public class WhatsAppController(WhatsAppMessages whatsApp) : ControllerBase
 {
     /// <summary>Which WhatsApp buttons to show, and why none are when none are.</summary>
+    [FrontDesk]
     [HttpGet("status")]
     public async Task<ActionResult<WhatsAppStatus>> Status() => Ok(await whatsApp.StatusAsync());
 
     /// <summary>200 with whether it went (and why not) - a refusal by WhatsApp or
     /// SivaCom is an answer, not an error. 409 when the clinic may not send it.</summary>
+    [FrontDesk]
     [HttpPost("documents")]
     public async Task<ActionResult<WhatsAppSendResult>> SendDocument(SendDocumentRequest request, CancellationToken ct)
     {
+        // The front desk sends what it may print, nothing else.
+        if (User.IsReception() && !FrontDesk.Documents.Contains(request.Kind))
+            return StatusCode(StatusCodes.Status403Forbidden, FrontDesk.Refusal);
+
         try
         {
             var result = await whatsApp.SendDocumentAsync(request.Kind, request.Id, User.Identity?.Name, ct);

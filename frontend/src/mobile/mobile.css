@@ -1,0 +1,142 @@
+/* The phone version (MobileShell). Loaded only with the phone's own code, so a computer never
+   downloads it, and every rule starts with .m-shell, so nothing here can reach a desktop
+   screen. Colours are the app's --c-* tokens, so dark mode follows. */
+
+.m-shell {
+  --m-tabs-h: 60px;
+  min-height: 100dvh;
+  background: var(--c-canvas);
+  color: var(--c-text);
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-shell .m-main { padding-bottom: calc(var(--m-tabs-h) + env(safe-area-inset-bottom) + 72px); }
+.m-shell .m-page { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; }
+.m-shell .m-head {
+  position: sticky; top: 0; z-index: 5;
+  margin: 0 -12px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px;
+  background: var(--c-surface); border-bottom: 1px solid var(--c-line);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.m-shell h1 { font-size: 19px; }
+.m-shell .m-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.m-shell .m-grow { flex: 1; min-width: 0; }
+.m-shell .m-sub { color: var(--c-text-3); font-size: 13px; margin: 0; }
+.m-shell .m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.m-shell .m-allergy { color: var(--c-crit); background: var(--c-crit-weak); border-radius: 6px; padding: 2px 8px; font-size: 13px; margin: 0; align-self: flex-start; }
+.m-shell .m-empty { color: var(--c-text-3); text-align: center; margin: 18px 0; }
+.m-shell .m-section { font-size: 13px; color: var(--c-text-2); margin: 8px 0 0; }
+
+/* Touch sizes: 44px targets throughout. */
+.m-shell button, .m-shell a.button { height: 44px; font-size: 15px; }
+.m-shell a.button {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0 13px;
+  border: 1px solid var(--c-line-strong); border-radius: var(--r-sm);
+  background: var(--c-surface); color: var(--c-text); text-decoration: none; font-weight: 500;
+}
+.m-shell a.button.primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-text); font-weight: 600; }
+/* 16px stops the phone zooming into a box when it is tapped. Not checkboxes or switches. */
+.m-shell input:not([type='checkbox']):not([type='radio']), .m-shell select { font-size: 16px; min-height: 44px; }
+.m-shell textarea { font-size: 16px; }
+.m-shell .m-wide { width: 100%; }
+.m-shell .m-search { width: 100%; }
+
+/* Cards and lists. */
+.m-shell .m-list { display: flex; flex-direction: column; gap: 8px; }
+.m-shell .m-card {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  height: auto; width: 100%; padding: 10px 12px; text-align: left; white-space: normal;
+  background: var(--c-surface); border: 1px solid var(--c-line); border-radius: 12px;
+  box-shadow: none; font-weight: 400; color: var(--c-text);
+}
+.m-shell button.m-card:active { background: var(--c-surface-2); }
+.m-shell .m-item { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--c-line); }
+.m-shell .m-item:first-child { border-top: none; padding-top: 0; }
+.m-shell .m-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.m-shell .m-actions button { height: 36px; }
+.m-shell .m-section-card { padding: 0; }
+.m-shell .m-section-card > summary {
+  list-style: none; display: flex; justify-content: space-between; align-items: center;
+  padding: 12px; font-weight: 600; cursor: pointer;
+}
+.m-shell .m-section-card > summary::-webkit-details-marker { display: none; }
+.m-shell .m-section-card > summary::after { content: '›'; color: var(--c-text-3); margin-left: 8px; transition: transform var(--speed) var(--ease); }
+.m-shell .m-section-card[open] > summary::after { transform: rotate(90deg); }
+.m-shell .m-section-card > summary > .m-sub { margin-left: auto; }
+.m-shell .m-section-body { padding: 0 12px 12px; }
+.m-shell .m-scroll-x { overflow-x: auto; }
+.m-shell .m-back-row { justify-content: flex-start; }
+.m-shell .m-back { width: 44px; padding: 0; font-size: 26px; line-height: 1; }
+.m-shell .m-picked { flex-direction: row; align-items: center; justify-content: space-between; }
+
+/* Doctor chips. */
+.m-shell .m-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.m-shell .m-chip { height: 34px; border-radius: 999px; padding: 0 12px; box-shadow: none; flex: none; }
+.m-shell .m-chip.on { background: var(--c-accent-weak); border-color: var(--c-accent); color: var(--c-accent); }
+
+/* Forms. */
+.m-shell .m-form { display: flex; flex-direction: column; gap: 12px; }
+.m-shell .m-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.m-shell .m-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.m-shell .m-wa { display: flex; flex-wrap: wrap; gap: 8px; }
+.m-shell .m-wa:empty { display: none; }
+
+/* The main action floats above the tab bar. */
+.m-shell .m-fab {
+  position: fixed; right: 14px; z-index: 20;
+  bottom: calc(var(--m-tabs-h) + env(safe-area-inset-bottom) + 12px);
+  height: 48px; padding: 0 18px; border-radius: 24px; box-shadow: var(--shadow-3);
+}
+
+/* Tab bar. */
+.m-shell .m-tabs {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  display: flex; background: var(--c-surface); border-top: 1px solid var(--c-line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.m-shell .m-tab {
+  flex: 1; height: var(--m-tabs-h); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; font-size: 12px; font-weight: 500; color: var(--c-text-3); text-decoration: none;
+  background: none; border: none; box-shadow: none; border-radius: 0; padding: 0;
+}
+.m-shell .m-tab.on { color: var(--c-accent); }
+
+/* Sheets from the bottom: a token's actions, an appointment's, More. */
+.m-shell .m-sheet-backdrop {
+  position: fixed; inset: 0; z-index: 140; background: rgba(10, 14, 22, 0.45);
+  display: flex; align-items: flex-end;
+}
+.m-shell .m-sheet {
+  width: 100%; max-height: 88dvh; overflow-y: auto;
+  background: var(--c-surface); border-radius: 16px 16px 0 0;
+  padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 8px;
+  animation: m-rise 180ms var(--ease);
+}
+.m-shell .m-sheet-grip { width: 38px; height: 4px; border-radius: 2px; background: var(--c-line-strong); margin: 2px auto 6px; }
+.m-shell .m-sheet-title { font-weight: 600; font-size: 16px; }
+.m-shell .m-sheet-sub { color: var(--c-text-3); font-size: 13px; margin: -4px 0 4px; }
+@keyframes m-rise { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+
+/* A screen kept for a computer. */
+.m-shell .m-not-here { align-items: center; text-align: center; padding-top: 18vh; gap: 12px; color: var(--c-text-2); }
+.m-shell .m-not-here svg { width: 36px; height: 36px; color: var(--c-text-3); }
+.m-shell .m-not-here p { margin: 0 0 8px; max-width: 30ch; }
+
+/* The desktop's own windows (book visit, fee, patient editor, reason), full screen on a phone.
+   Same components and rules; only their frame changes, and only inside the phone shell. */
+.m-shell .overlay { padding: 0; place-items: stretch; backdrop-filter: none; }
+.m-shell .overlay-card, .m-shell .overlay-card.wide {
+  width: 100%; height: 100dvh; max-height: none; border-radius: 0; border: none;
+}
+.m-shell .overlay-head { position: sticky; top: 0; padding-top: calc(12px + env(safe-area-inset-top)); }
+/* What follows the heading fills the screen, so the buttons sit at the bottom, under the thumb. */
+.m-shell .overlay-card > :not(.overlay-head):not(.overlay-actions) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.m-shell .overlay-card > form > .overlay-body { flex: 1 1 auto; }
+.m-shell .overlay-actions { margin-top: auto; position: sticky; bottom: 0; padding-bottom: calc(12px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+.m-shell .overlay-body .form-grid,
+.m-shell .overlay-body .settings-row { grid-template-columns: minmax(0, 1fr); }
+
+@media (prefers-reduced-motion: reduce) {
+  .m-shell .m-sheet { animation: none; }
+}

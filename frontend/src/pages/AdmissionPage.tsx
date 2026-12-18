@@ -13,6 +13,7 @@ import {
 } from '../inpatient/ip';
 import { useHotkey } from '../shell/hotkeys';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { useLoad } from '../shell/useLoad';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
@@ -562,8 +563,8 @@ function FinalBillCard({ data, act }: { data: AdmissionDetail; act: Act }) {
   const { admission: a } = data;
   const [dischargeOn, setDischargeOn] = useState(a.dischargedOn ? toLocalInput(new Date(a.dischargedOn)) : nowInput());
   const [preview, setPreview] = useState<IpBillView | null>(null);
-  const [discount, setDiscount] = useState('');
-  const [reason, setReason] = useState('');
+  const concession = useConcession('Inpatient', preview ? preview.money.gross + preview.money.gst : 0);
+  const reason = concession.reason;
 
   // The bill as it would be at the chosen discharge time - bed days move with it.
   useEffect(() => {
@@ -574,7 +575,7 @@ function FinalBillCard({ data, act }: { data: AdmissionDetail; act: Act }) {
     return () => clearTimeout(t);
   }, [a.id, dischargeOn]);
 
-  const d = Number(discount) || 0;
+  const d = concession.value;
   const totals = useMemo(() => {
     if (!preview) return [];
     const by = new Map<IpChargeCategory, number>();
@@ -602,10 +603,10 @@ function FinalBillCard({ data, act }: { data: AdmissionDetail; act: Act }) {
           <ConcessionFields
             bill="Inpatient"
             billAmount={preview.money.gross + preview.money.gst}
-            amount={discount}
-            reason={reason}
-            onAmount={setDiscount}
-            onReason={setReason}
+            amount={concession.amount}
+            reason={concession.reason}
+            onAmount={concession.setAmount}
+            onReason={concession.setReason}
           />
         </div>
       )}

@@ -250,4 +250,38 @@ public sealed class ConcessionTests : IAsyncLifetime
         Assert.Equal(100m, back.ConcessionMaxPercent(ConcessionBill.Opd));
         Assert.Equal(0m, back.ConcessionMaxPercent(ConcessionBill.Pharmacy));
     }
+
+    [Fact]
+    public async Task A_default_concession_is_kept_per_bill_type_and_starts_at_nothing()
+    {
+        var settings = new SettingsService(_db.CreateFactory(_tenant));
+        var general = await settings.GetGeneralAsync();
+        Assert.Equal(0m, general.ConcessionDefaultPercent(ConcessionBill.Lab));
+
+        general.ConcessionMaxLabPercent = 15;
+        general.ConcessionDefaultLabPercent = 10;
+        general.ConcessionMaxOpdPercent = 20;
+        general.ConcessionDefaultOpdPercent = 20;
+        await settings.SaveGeneralAsync(general);
+
+        var back = await settings.GetGeneralAsync();
+        Assert.Equal(10m, back.ConcessionDefaultPercent(ConcessionBill.Lab));
+        Assert.Equal(20m, back.ConcessionDefaultPercent(ConcessionBill.Opd));
+        Assert.Equal(0m, back.ConcessionDefaultPercent(ConcessionBill.Pharmacy));
+    }
+
+    [Fact]
+    public async Task A_default_over_its_limit_is_refused_so_no_bill_opens_already_refused()
+    {
+        var settings = new SettingsService(_db.CreateFactory(_tenant));
+        var general = await settings.GetGeneralAsync();
+        general.ConcessionMaxPharmacyPercent = 5;
+        general.ConcessionDefaultPharmacyPercent = 10;
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => settings.SaveGeneralAsync(general));
+        Assert.Equal("The default concession on the pharmacy bill (10%) is more than its limit (5%). Lower the default or raise the limit.", ex.Message);
+
+        // Nothing was written: the limit is still what it was.
+        Assert.Equal(0m, (await settings.GetGeneralAsync()).ConcessionMaxPercent(ConcessionBill.Pharmacy));
+    }
 }

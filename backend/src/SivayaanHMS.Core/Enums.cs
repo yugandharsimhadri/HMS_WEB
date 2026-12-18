@@ -360,18 +360,21 @@ public enum LabResultFlag
 }
 
 /// <summary>
-/// A user's role — a label for who they are, not yet a fence around what
-/// they can do. Every logged-in role has the same full access today, the
-/// same as before login existed; the role exists so that changes to what
-/// somebody did are attributed sensibly ("billed by a Pharmacy user") and
-/// so restrictions can be added later without another migration.
+/// A user's role. Mostly a label for who did what ("billed by a Pharmacy user"): every role
+/// opens every screen, except that Settings and staff are an Admin's, the clinical history and
+/// confidential gynecology are a Doctor's and an Admin's, and lab results outside the lab are
+/// a Doctor's, an Admin's and the lab's. <see cref="Reception"/> is the one fenced role: the
+/// front desk only (FrontDeskAttribute in the API). Stored as its number: a new role needs no
+/// migration.
 /// </summary>
 public enum UserRole
 {
     Admin = 1,
     Doctor = 2,
     Pharmacy = 3,
-    Diagnosis = 4
+    Diagnosis = 4,
+    /// <summary>The front desk: OPD queue, Appointments and Patients, and nothing else.</summary>
+    Reception = 5
 }
 
 /// <summary>The kinds of bill a concession can be given on, each with its own limit in Settings.</summary>

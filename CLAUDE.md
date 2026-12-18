@@ -160,6 +160,14 @@ amount that actually
 came off — when child items are cancelled first (e.g. a case's lab tests), log them separately and
 log the parent after, so nothing is counted twice. Screens use `shell/ReasonDialog.tsx`.
 
+### The Reception role — closed unless marked `[FrontDesk]`
+
+A `Reception` login is the front desk only: OPD queue, Appointments, Patients. `FrontDeskFilter`
+(every controller) answers it 403 on any endpoint without `[FrontDesk]` (class or action), so a
+new endpoint is closed to it by default. Mark one only when a front-desk screen needs it, and add
+it to the list in `FrontDeskTests`. The menu side is `frontend/src/auth/frontDesk.ts`; a grouped
+endpoint leaves out the parts Reception may not see (`wanted: !User.IsReception()`).
+
 ### The waiting-room board — the one anonymous clinic-data route
 
 `GET /api/display/board/public?key=...` (`DisplayController`) is the **only** `[AllowAnonymous]`
@@ -202,7 +210,9 @@ it has nothing to show - say why instead.
 With the header off nothing of ours may print where the stationery does - no heading, title, rule
 or footer. Any new format uses `LabReportPrinter.FirstBoxDrop` (top) and `StationeryFooter`
 (bottom margin, every page). In QuestPDF a `MinHeight` on an empty row cell keeps no space: put it
-on the row itself.
+on the row itself. A format also exposes `Compose` (the unrendered `IDocument`) and reads the tests
+through `data.Reports`, never `Order.Reports`: a print of some tests sets `LabReportData.Only`, and
+"each test on a new page" merges one composed document per test (`LabReportPrinter`).
 
 ### Dental ↔ Pathology lab (money rule)
 
@@ -247,6 +257,17 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
   and the saved Dose/Frequency notation all live in `clinical/rxForms.ts` — change them there, not
   in `ConsultationPage`. A `Vaccine` line prints without frequency/days/qty (`GivenOnce`).
 - Search boxes search as you type (debounced, latest answer wins); Enter still searches at once.
+
+## The phone version (`frontend/src/mobile/`)
+
+A phone (narrow **and** touch) gets `MobileShell` in place of `AppShell` (`App.tsx`,
+`mobile/phone.ts`). **Never change a desktop screen for the phone**: phone screens live in
+`mobile/`, every rule in `mobile.css` starts with `.m-shell`, and the phone code stays a lazy
+chunk the desktop never loads. Reuse the desktop's windows and hooks (`BookVisitDialog`,
+`CollectFeeDialog`, `PatientEditorDialog`, `ReasonDialog`, `useConcession`) rather than copying
+their rules; `mobile.css` only reframes them. A screen not on the phone shows "Built for a
+computer". Force it on a computer with `localStorage["sivayaanhms:view"] = "phone"`.
+`PhoneWorkflow` (browser tests) checks both sides.
 
 ## Editing gotchas
 

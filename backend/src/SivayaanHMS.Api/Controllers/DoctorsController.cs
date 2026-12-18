@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using static SivayaanHMS.Core.TextRules;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -37,6 +38,7 @@ public record SaveSpecialityRequest(Guid? Id, string Name, bool Active = true);
 [Route("api/doctors")]
 public class DoctorsController(OpdService opd, IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
+    [FrontDesk]
     [HttpGet]
     public async Task<ActionResult<List<Doctor>>> List([FromQuery] bool includeInactive = false)
         => Ok(await opd.GetDoctorsAsync(includeInactive));

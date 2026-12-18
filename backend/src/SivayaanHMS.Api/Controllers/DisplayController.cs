@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SivayaanHMS.Data;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -20,6 +21,7 @@ namespace SivayaanHMS.Api.Controllers;
 public class DisplayController(WaitingDisplayService display) : ControllerBase
 {
     /// <summary>For the reception PC's second tab, on the session already signed in there.</summary>
+    [FrontDesk]
     [HttpGet("board")]
     [Authorize]
     public async Task<ActionResult<DisplayBoard>> Board()

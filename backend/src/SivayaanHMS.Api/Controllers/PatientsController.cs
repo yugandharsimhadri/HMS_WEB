@@ -42,16 +42,19 @@ public record PatientRecord(
 [Route("api/patients")]
 public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> factory) : ControllerBase
 {
+    [FrontDesk]
     [HttpGet]
     public async Task<ActionResult<List<Patient>>> Search([FromQuery] string? term, [FromQuery] int take = 50)
         => Ok(await opd.SearchPatientsAsync(term, take));
 
     /// <summary>The search every patient box makes: the same patients the register finds, with
     /// only what a row shows. Choosing one asks for the whole patient by id.</summary>
+    [FrontDesk]
     [HttpGet("lookup")]
     public async Task<ActionResult<List<PatientLookup>>> Lookup([FromQuery] string? term, [FromQuery] int take = 20)
         => Ok((await opd.SearchPatientsAsync(term, take)).Select(PatientLookup.From).ToList());
 
+    [FrontDesk]
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<Patient>> Get(Guid id)
     {
@@ -73,6 +76,7 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
 
     /// <summary>Visits, bills, vaccinations, growth, stays and lab results in one answer - what
     /// choosing a patient on the register used to ask for separately.</summary>
+    [FrontDesk]
     [HttpGet("{id:guid}/record")]
     public async Task<ActionResult<PatientRecord>> Record(
         Guid id, [FromServices] PharmacyService pharmacy, [FromServices] DiagnosticsService diagnostics,
@@ -85,10 +89,14 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
         var visits = parts.ReadAsync("visits", async () => (List<Visit>?)await opd.GetPatientHistoryAsync(id));
         var sales = parts.ReadAsync("sales", async () => (List<Sale>?)await pharmacy.GetSalesByPatientAsync(id));
         var bills = parts.ReadAsync("diagnosticBills", async () => (List<DiagnosticBill>?)await diagnostics.GetBillsByPatientAsync(id));
-        var doses = parts.ReadAsync("vaccinations", async () => (List<VaccinationRecord>?)await pediatrics.GetVaccinationHistoryAsync(id));
-        var growth = parts.ReadAsync("growth", async () => (List<GrowthMeasurement>?)await pediatrics.GetGrowthHistoryAsync(id));
+        // The front desk sees a patient's visits and bills, not their vaccinations, growth or stays.
+        var frontDesk = User.IsReception();
+        var doses = parts.ReadAsync("vaccinations", async () => (List<VaccinationRecord>?)await pediatrics.GetVaccinationHistoryAsync(id),
+            wanted: !frontDesk);
+        var growth = parts.ReadAsync("growth", async () => (List<GrowthMeasurement>?)await pediatrics.GetGrowthHistoryAsync(id),
+            wanted: !frontDesk);
         var stays = parts.ReadAsync("stays", async () => (List<PatientAdmission>?)await inpatient.GetAdmissionsByPatientAsync(id),
-            wanted: general.InpatientEnabled);
+            wanted: general.InpatientEnabled && !frontDesk);
         var labResults = parts.ReadAsync("labResults", async () => (List<PatientLabOrder>?)await lab.GetForPatientAsync(id),
             wanted: general.PathologyLabEnabled && User.MaySeeLabResults());
         await Task.WhenAll(visits, sales, bills, doses, growth, stays, labResults);
@@ -96,6 +104,7 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
             stays.Result, labResults.Result, parts.NotLoaded()));
     }
 
+    [FrontDesk]
     [HttpGet("{id:guid}/history")]
     public async Task<ActionResult<List<Visit>>> History(Guid id)
         => Ok(await opd.GetPatientHistoryAsync(id));
@@ -110,6 +119,7 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
     /// token the client did not round-trip made every edit fail as a
     /// spurious concurrency conflict.
     /// </summary>
+    [FrontDesk]
     [HttpPost]
     public async Task<ActionResult<Patient>> Save(SavePatientRequest request)
     {
@@ -174,6 +184,7 @@ public class PatientsController(OpdService opd, IDbContextFactory<AppDbContext> 
     /// nobody can rely on. Returns the reason when it is refused, null when
     /// it went through.
     /// </summary>
+    [FrontDesk]
     [HttpPost("{id:guid}/remove")]
     public async Task<ActionResult<string?>> Remove(Guid id)
         => Ok(await opd.DeletePatientAsync(id));

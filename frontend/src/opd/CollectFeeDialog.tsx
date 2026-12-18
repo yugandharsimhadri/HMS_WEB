@@ -3,6 +3,7 @@ import { api, ApiError, openPdf } from '../api/client';
 import type { PaymentMode, Visit } from '../api/types';
 import { useModalBehaviour } from '../shell/useModalBehaviour';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { ClearAndCancel } from '../shell/ClearAndCancel';
 
 interface Props {
@@ -23,8 +24,8 @@ interface Props {
  */
 export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
   const booked = visit.fee;
-  const [concession, setConcession] = useState('0');
-  const [reason, setReason] = useState('');
+  const concession = useConcession('Opd', booked);
+  const reason = concession.reason;
   const [mode, setMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [printReceipt, setPrintReceipt] = useState(true);
@@ -33,7 +34,7 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
 
   // The fee is as booked; anything off it is a concession, with a reason, within the
   // limit in Settings. Changing the fee itself is done on the visit, not here.
-  const off = Number(concession) || 0;
+  const off = concession.value;
   const amount = Math.max(0, booked - off);
 
   // A reference number only means anything once money moved electronically —
@@ -46,8 +47,7 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
    * been typed since.
    */
   const clear = () => {
-    setConcession('0');
-    setReason('');
+    concession.reset();
     setMode('Cash');
     setTransactionNo('');
     setPrintReceipt(true);
@@ -126,10 +126,10 @@ export function CollectFeeDialog({ visit, onClose, onCollected }: Props) {
             <ConcessionFields
               bill="Opd"
               billAmount={booked}
-              amount={concession}
-              reason={reason}
-              onAmount={setConcession}
-              onReason={setReason}
+              amount={concession.amount}
+              reason={concession.reason}
+              onAmount={concession.setAmount}
+              onReason={concession.setReason}
             />
             <div className="net"><span>To collect</span><span>₹{amount.toFixed(2)}</span></div>
           </div>

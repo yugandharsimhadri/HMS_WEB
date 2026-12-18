@@ -22,6 +22,7 @@ public record SaveWaitingDisplayRequest(bool Enabled, bool Regenerate = false);
 [Route("api/settings")]
 public class SettingsController(SettingsService settings) : ControllerBase
 {
+    [FrontDesk]
     [HttpGet("clinic")]
     public async Task<ActionResult<ClinicProfile>> GetClinic() => Ok(await settings.GetClinicAsync());
 
@@ -32,6 +33,7 @@ public class SettingsController(SettingsService settings) : ControllerBase
         return NoContent();
     }
 
+    [FrontDesk]
     [HttpGet("pharmacy")]
     public async Task<ActionResult<PharmacyProfile>> GetPharmacy() => Ok(await settings.GetPharmacyAsync());
 
@@ -42,6 +44,7 @@ public class SettingsController(SettingsService settings) : ControllerBase
         return NoContent();
     }
 
+    [FrontDesk]
     [HttpGet("document-theme")]
     public async Task<ActionResult<DocumentTheme>> GetDocumentTheme() => Ok(await settings.GetDocumentThemeAsync());
 
@@ -52,6 +55,7 @@ public class SettingsController(SettingsService settings) : ControllerBase
         return NoContent();
     }
 
+    [FrontDesk]
     [HttpGet("general")]
     public async Task<ActionResult<GeneralSettings>> GetGeneral() => Ok(await settings.GetGeneralAsync());
 

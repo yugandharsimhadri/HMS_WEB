@@ -33,6 +33,12 @@ public sealed class NotFoundUatTests(UatFixture fixture, ITestOutputHelper outpu
     public Task A_stale_link_gets_a_real_page_and_a_way_back() => RunWorkflowAsync("NotFoundRoute");
 }
 
+public sealed class PhoneUatTests(UatFixture fixture, ITestOutputHelper output) : UatTestBase(fixture, output)
+{
+    [Fact]
+    public Task A_phone_gets_the_front_desk_and_a_computer_never_sees_it() => RunWorkflowAsync("Phone");
+}
+
 public sealed class PatientSearchNoMatchUatTests(UatFixture fixture, ITestOutputHelper output) : UatTestBase(fixture, output)
 {
     [Fact]

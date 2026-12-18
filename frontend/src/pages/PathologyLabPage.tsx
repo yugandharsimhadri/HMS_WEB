@@ -15,6 +15,7 @@ import type {
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
 import { ChargeToIp } from '../inpatient/ChargeToIp';
@@ -30,6 +31,8 @@ import { paidByLabel, type SavedBill } from '../shell/savedBill';
 import { LabWorklist } from '../lab/LabWorklist';
 import { ResultEntry } from '../lab/ResultEntry';
 import { addToSummary } from '../lab/testSummary';
+import { LabPrintDialog } from '../clinical/LabPrintDialog';
+import { labReportPath, printChoiceOf } from '../clinical/labPrint';
 import {
   groupTests, nextUnfinished, rowFrom, type ResultRow,
   type TestProgress,
@@ -70,6 +73,8 @@ export function PathologyLabPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   /** The ordered test the counter is about to cancel, or null. */
   const [cancelling, setCancelling] = useState<{ id: string; name: string } | null>(null);
+  /** The print window is open, for the selected order. */
+  const [choosingPrint, setChoosingPrint] = useState(false);
   /** The test being corrected after its report went out, awaiting a reason. */
   const [amending, setAmending] = useState<string | null>(null);
   /** Whether this print carries the clinic's letterhead. Null until the
@@ -89,8 +94,6 @@ export function PathologyLabPage() {
   const [referredBy, setReferredBy] = useState('');
   const [specimenId, setSpecimenId] = useState('');
   const [discount, setDiscount] = useState('0');
-  const [concession, setConcession] = useState('0');
-  const [concessionReason, setConcessionReason] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
@@ -256,7 +259,8 @@ export function PathologyLabPage() {
   const total = useMemo(() => lines.reduce((sum, l) => sum + l.price, 0), [lines]);
   const appliedPackage = packages.find((p) => p.id === packageId) ?? null;
   const packageDiscount = Number(discount) || 0;
-  const finalAmount = Math.max(0, total - packageDiscount - (Number(concession) || 0));
+  const concession = useConcession('Lab', Math.max(0, total - packageDiscount));
+  const finalAmount = Math.max(0, total - packageDiscount - concession.value);
 
   const addReport = () => {
     const report = reports.find((r) => r.id === reportToAdd);
@@ -313,8 +317,7 @@ export function PathologyLabPage() {
     setReferredBy('');
     setSpecimenId('');
     setDiscount('0');
-    setConcession('0');
-    setConcessionReason('');
+    concession.reset();
     setPaymentMode('Cash');
     setTransactionNo('');
     setChargeToIp(false);
@@ -337,8 +340,8 @@ export function PathologyLabPage() {
         referredBy: referredBy.trim() || null,
         specimenId: specimenId.trim() || null,
         discount: packageDiscount,
-        concession: Number(concession) || 0,
-        concessionReason: (Number(concession) || 0) > 0 ? concessionReason.trim() : null,
+        concession: concession.value,
+        concessionReason: concession.value > 0 ? concession.reason.trim() : null,
         paymentMode,
         transactionNo: transactionNo.trim() || null,
         chargeToIp: onIpBill,
@@ -507,11 +510,16 @@ export function PathologyLabPage() {
     await run(async () => `${name} cancelled — ${money(off)} came off the order.`);
   };
 
+  // More than one test with results: the window to tick which, and whether each starts a page.
   const printReport = async () => {
     if (!selectedOrder) return;
     setError(null);
+    if (printChoiceOf(selectedOrder).tests.length > 1) {
+      setChoosingPrint(true);
+      return;
+    }
     try {
-      await openPdf(`/api/print/lab-report/${selectedOrder.id}${printHeader === null ? '' : `?header=${printHeader}`}`);
+      await openPdf(labReportPath(selectedOrder.id, { header: printHeader }));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not open the report.');
     }
@@ -712,10 +720,10 @@ export function PathologyLabPage() {
           <ConcessionFields
             bill="Lab"
             billAmount={Math.max(0, total - packageDiscount)}
-            amount={concession}
-            reason={concessionReason}
-            onAmount={setConcession}
-            onReason={setConcessionReason}
+            amount={concession.amount}
+            reason={concession.reason}
+            onAmount={concession.setAmount}
+            onReason={concession.setReason}
           />
           <div className="net"><span>Payable</span><span>{money(finalAmount)}</span></div>
         </div>
@@ -880,6 +888,16 @@ export function PathologyLabPage() {
             setTimeout(() => document.querySelector<HTMLInputElement>('.page input[placeholder]')?.focus(), 0);
           }}
           onClose={() => setSavedBill(null)}
+        />
+      )}
+
+      {choosingPrint && selectedOrder && (
+        <LabPrintDialog
+          orderId={selectedOrder.id}
+          orderNo={selectedOrder.orderNo}
+          {...printChoiceOf(selectedOrder)}
+          header={printHeader}
+          onClose={() => setChoosingPrint(false)}
         />
       )}
 

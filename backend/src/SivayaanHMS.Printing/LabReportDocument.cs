@@ -42,6 +42,23 @@ public sealed record LabReportData(
 
     /// <summary>The department lookup, empty rather than null when none was supplied.</summary>
     public IReadOnlyDictionary<Guid, string> Department => Departments ?? NoDepartments;
+
+    /// <summary>
+    /// The tests (<see cref="LabOrderReport"/> ids) this print is limited to, when the counter
+    /// ticked some of them. Null prints every test on the order, as before.
+    /// </summary>
+    public IReadOnlySet<Guid>? Only { get; init; }
+
+    /// <summary>
+    /// Whether the tests the lab could not report are listed. Only on a print of the whole order:
+    /// on a print of two tests out of five, a "not reported" list would read as part of what was
+    /// asked for.
+    /// </summary>
+    public bool ListNotReported { get; init; } = true;
+
+    /// <summary>The order's tests this print carries: not deleted, and within <see cref="Only"/>.</summary>
+    public IEnumerable<LabOrderReport> Reports =>
+        Order.Reports.Where(r => !r.IsDeleted && (Only is null || Only.Contains(r.Id)));
 }
 
 /// <summary>One printed result row.</summary>
@@ -120,8 +137,7 @@ public static class LabReportDocument
 
     /// <summary>The sections in print order, rows in the report master's order, blank results left out.</summary>
     public static IReadOnlyList<LabReportSection> Sections(LabReportData data) =>
-        data.Order.Reports
-            .Where(r => !r.IsDeleted)
+        data.Reports
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.ReportName)
             .Select(r => new LabReportSection(
                 r.ReportName,
@@ -229,7 +245,7 @@ public static class LabReportDocument
     /// </summary>
     public static IReadOnlyList<LabReportOmission> NotReported(LabReportData data) =>
         data.Order.Reports
-            .Where(r => !r.IsDeleted)
+            .Where(r => data.ListNotReported && !r.IsDeleted)
             .Where(r => !r.Results.Any(x => !x.IsDeleted && !string.IsNullOrWhiteSpace(x.ResultValue)))
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.ReportName)
             .Select(r => new LabReportOmission(
@@ -265,7 +281,13 @@ public static class LabReportDocument
     /// going to Settings and back.
     /// </param>
     public static byte[] Generate(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt,
-                                  bool? letterhead = null)
+                                  bool? letterhead = null) =>
+        Compose(data, clinic, theme, printedAt, letterhead).GeneratePdf();
+
+    /// <summary>The report as a document not yet rendered, so <see cref="LabReportPrinter"/> can put
+    /// one test after another, each starting its own page.</summary>
+    public static IDocument Compose(LabReportData data, ClinicProfile clinic, DocumentTheme theme, DateTime printedAt,
+                                    bool? letterhead = null)
     {
         QuestPDF.Settings.License = LicenseType.Community;
 
@@ -279,7 +301,7 @@ public static class LabReportDocument
         var showLetterhead = letterhead ?? theme.PrintLetterhead;
         var logo = Wpf.DecodeLogo(theme);
 
-        var results = order.Reports.SelectMany(r => r.Results).Where(r => !r.IsDeleted).ToList();
+        var results = data.Reports.SelectMany(r => r.Results).Where(r => !r.IsDeleted).ToList();
         var verifiedOn = results.Select(r => r.VerifiedOn).Where(v => v is not null).Max();
         var verifiedBy = results.Where(r => !string.IsNullOrWhiteSpace(r.VerifiedBy))
             .OrderByDescending(r => r.VerifiedOn).Select(r => r.VerifiedBy).FirstOrDefault();
@@ -572,6 +594,6 @@ public static class LabReportDocument
                     t.Span($"{label}: ").FontColor(Muted).FontSize(Size(7.5f));
                     t.Span(value).FontSize(Size(8));
                 });
-        })).GeneratePdf();
+        }));
     }
 }

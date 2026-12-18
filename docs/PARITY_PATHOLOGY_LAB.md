@@ -136,6 +136,8 @@ empty until ranges exist.
 | 6.5 | Carries clinic header and document theme | ☑ |
 | 6.6 | Shows who verified it and when | ☑ |
 | 6.7 | Printing re-reads the order | ☑ |
+| 6.8 | **Beyond the desktop:** print some of an order's tests — a window ticks which, all ticked to begin with; every test ticked is the old print, "not reported" list included, which a partial print leaves off | The desktop printed the whole order or nothing. A patient takes one test to one doctor and another elsewhere | ☑ |
+| 6.9 | **Beyond the desktop:** each test on a new page, as a report of its own (patient boxes, signature, its own page count), in one PDF, in all three formats | Separate pages to hand out, without several PDFs the browser would block as pop-ups | ☑ |
 
 ---
 

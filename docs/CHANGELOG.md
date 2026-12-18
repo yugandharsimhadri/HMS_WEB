@@ -12,6 +12,153 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### The front desk on a phone (branch `modular-api`, phase 1)
+
+**No database change, no migration, no API change.**
+
+**What users see**
+
+- Opened on a phone (narrow **and** touch screen), the app shows its own phone version: tabs
+  for **Queue**, **Patients**, **Appointments** and **More** along the bottom.
+  - Queue: the day's tokens as a list; tap one for a sheet of actions (take fee, arrived,
+    complete, reopen, receipt or slip, Rx pad, med bill, WhatsApp, cancel with a reason);
+    **+ Book visit**.
+  - Patients: search as you type, **+ New**, a patient's record on its own screen with folding
+    sections; the phone's Back returns to the list.
+  - Appointments: a day's list; a sheet with check in, slip, call, WhatsApp welcome,
+    reschedule, cancel with a reason; booking as a screen of its own.
+  - Any other screen: **Built for a computer**, with **Open desktop view**.
+  - More: **Use desktop view** (kept on that phone; a **Phone view** button goes back), theme,
+    change password, sign out.
+- Computers and tablets: nothing changes.
+
+**Rules**
+
+- **The desktop is not changed for the phone.** The phone has its own shell and screens in
+  `frontend/src/mobile/`; the only edit to existing code is the shell switch in `App.tsx`.
+  The phone code and its CSS are a separate download a computer never fetches (checked in the
+  production build: the entry file and `index.css` carry none of it).
+- Every rule in `mobile.css` starts with `.m-shell`.
+- Booking a visit, the fee (with its concession), the patient editor and the reason windows are
+  the desktop's own components, shown full screen inside the phone shell: one set of rules.
+- Same endpoints as the desktop screens, so roles, Reception's limits and one call per screen hold.
+- A phone is `(max-width: 767px) and (pointer: coarse)`; `localStorage["sivayaanhms:view"]`
+  (`desktop` / `phone`) overrides it on that device.
+
+**Files**
+
+- `frontend/src/mobile/`: `phone.ts` (which version), `MobileShell.tsx`, `MobileQueue.tsx`,
+  `MobilePatients.tsx`, `MobileAppointments.tsx`, `rules.ts`, `mobile.css`.
+- `frontend/src/App.tsx` (`ShellForDevice`).
+- Browser test: `PhoneWorkflow` (`PhoneUatTests`): the desktop has no phone parts; the phone
+  version opens; it goes back to the desktop.
+
+### A Reception login: the front desk and nothing else (branch `modular-api`)
+
+**No database change, no migration** (`UserRole.Reception = 5`; roles are stored as numbers).
+
+**What users see**
+
+- **Settings → Staff logins** offers a fifth role, **Reception**: "The front desk only: OPD
+  queue, appointments and patients".
+- A Reception login sees **OPD Queue**, **Appointments** and **Patients** in the menu and in
+  Ctrl K, nothing else. Typing another screen's address goes back to the queue (Appointments or
+  Patients when OPD is off).
+- On the queue it books visits, marks arrived and completed, takes the fee and prints receipts,
+  slips and the blank Rx pad; there is no **Consult**, **Edit Rx** or Enter-to-consult.
+- On Patients it registers and edits, and sees a patient's visits, medicine bills and
+  diagnostics bills; not vaccinations, growth, in-patient stays or lab results.
+- Every other role is unchanged.
+
+**Rules**
+
+- The server refuses a Reception login **every endpoint not marked `[FrontDesk]`** with a 403,
+  "A Reception login cannot open this. Ask an Admin." (`FrontDeskFilter`, registered for every
+  controller). A new endpoint is closed to Reception until someone marks it on purpose.
+- `FrontDeskTests` holds the exact list of the 44 endpoints open to it; marking one more fails
+  the test until the list is changed. Consultations, clinical history, lab results, money other
+  than the OPD fee, reports, the dashboard, masters and settings saves stay closed.
+- WhatsApp: Reception sends only what it may print (OPD receipt, prescription, pharmacy and
+  diagnostics bill).
+- `GET /api/patients/{id}/record` leaves vaccinations, growth and stays out for Reception (lab
+  results were already left out for any role but Doctor, Admin and Diagnosis).
+
+**Files**
+
+- `Api/Auth/FrontDesk.cs` (attribute, filter, document list), `Program.cs`, the `[FrontDesk]`
+  marks in the Visits, Patients, Appointments, Doctors, Display, Settings, Print, WhatsApp,
+  Pharmacy, Diagnostics, Auth and App controllers; `Core/Enums.cs`.
+- `frontend/src/auth/frontDesk.ts` (which screens), `layout/AppShell.tsx` (menu, Ctrl K, address
+  guard), `pages/OpdQueuePage.tsx`, `pages/PatientsPage.tsx`, `settings/StaffEditorDialog.tsx`.
+- Tests: `FrontDeskTests.cs`; Reception cases in `ScreenEndpointTests.cs`.
+
+### A concession every bill starts with (branch `modular-api`)
+
+**No database change, no migration** (two settings keys per bill type, like the limits).
+
+**What users see**
+
+- **Settings → Features → Concession limits**: each kind of bill has **Limit** and, new,
+  **Starts at** (%). A new OPD fee, pharmacy, diagnostics, lab, procedure or IP bill opens with
+  that percentage already in **Concession** and the reason "Standard concession 10%"; the dental
+  case shows it filled in until **Set concession**. The desk can change or clear it; **Clear**
+  puts it back. A bill opened for editing keeps its own.
+
+**Rules**
+
+- Starts at ≤ Limit, refused on save ("The default concession on the pharmacy bill (10%) is more
+  than its limit (5%)..."): a bill must never open already refused for a desk login.
+- Worked out like the limit (`floor(bill × % ) / 100`), so the server's limit check always passes.
+- Only a starting value on screen: the server applies nothing by itself, the bill saves what the
+  desk sends, with its reason and who gave it, as before.
+
+**Settings**
+
+- `GeneralSettings.ConcessionDefault{Opd,Pharmacy,Diagnostics,Lab,Procedures,Dental,Inpatient}Percent`,
+  keys `concession.default.*`; `ConcessionDefaultPercent(bill)`.
+
+**Files**
+
+- `frontend/src/shell/concessionLimit.ts` (`useConcession`: follows the default until typed), used by
+  `CollectFeeDialog`, `PharmacyCounterPage`, `DiagnosticsPage`, `PathologyLabPage`, `PediatricsPage`,
+  `AdmissionPage` (final bill), `DentistPage` (case concession); `SettingsPage` (the boxes).
+- Tests: `ConcessionTests` (+2).
+
+### Print some of an order's lab tests, or each on its own page (branch `modular-api`)
+
+**No database change, no migration.** Print with nothing chosen prints exactly what it did.
+
+**What users see**
+
+- **Print report** (Pathology Lab), **Print** on a patient's Lab results (Patients, Pediatrics,
+  Gynecology, in-patient file) and on the Dentist's Lab tests tab: an order with more than one
+  test with results opens a window. Every test is ticked; untick some and the button reads
+  **Print 2 of 3**. **Start each test on a new page** (off by default, needs two ticked) prints
+  each test as a report of its own: patient boxes, signature and its own "Page 1 of 2". One PDF
+  either way. An order with one test prints straight away, as before.
+
+**Rules**
+
+- Every test ticked is the whole order, the **Not reported** list included; a print of some
+  tests leaves that list off, so it does not read as part of what was asked for.
+- A test not on the order, or one with no results, is refused with a sentence (400), never
+  quietly dropped (`LabReportPrinter.ChooseTests`).
+- Verification is still per order: nothing prints before the order is verified.
+
+**Endpoint**
+
+- `GET /api/print/lab-report/{orderId}` takes two optional extras: `tests` (repeatable, the
+  `LabOrderReport` ids) and `newPage=true`. Without them the answer is unchanged.
+
+**Files**
+
+- `Printing/LabReportPrinter.cs` (`ChooseTests`; each test composed as its own document and
+  merged with `Document.Merge(...).UseOriginalPageNumbers()`), `LabReportData.Only` /
+  `ListNotReported`; each format's `Generate` split into `Compose` + render.
+- `frontend/src/clinical/LabPrintDialog.tsx`, `clinical/labPrint.ts`; used by
+  `PathologyLabPage`, `clinical/LabResults`, `dental/LabTestsTab`.
+- Tests: `LabReportSelectionTests` (11).
+
 ### Fewer calls, lab results in every department, one owner for each table (branch `modular-api`)
 
 Phases 0-4 of `docs/architecture/MODULAR_API_PLAN.md`. **No database change, no migration.** Every

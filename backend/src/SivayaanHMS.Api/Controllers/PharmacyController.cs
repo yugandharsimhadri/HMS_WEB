@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using static SivayaanHMS.Core.TextRules;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -283,6 +284,7 @@ public class PharmacyController(
 
     /// <summary>Every medicine bill for a patient, newest first — the
     /// history panel, and where a months-old bill gets reprinted from.</summary>
+    [FrontDesk]
     [HttpGet("sales/by-patient/{patientId:guid}")]
     public async Task<ActionResult<List<Sale>>> SalesByPatient(Guid patientId)
         => Ok(await pharmacy.GetSalesByPatientAsync(patientId));

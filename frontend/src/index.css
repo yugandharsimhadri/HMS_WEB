@@ -2331,6 +2331,10 @@ tr.clickable:hover td { background: var(--c-surface-2); }
 /* Settings > Features > Concession limits: one short percentage field per bill type. */
 .concession-limits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: 10px 16px; }
 .concession-limits label { display: flex; flex-direction: column; gap: 4px; }
+.concession-limits .concession-limit { display: flex; flex-direction: column; gap: 4px; }
+.concession-limits .concession-limit > span:first-child { font-weight: 600; }
+.concession-limits .concession-limit label.percent-input { flex-direction: row; align-items: center; }
+.concession-limits .concession-limit .percent-input > span:first-child { width: 4.5rem; color: var(--c-text-3); font-size: var(--fs-sm); }
 .percent-input { display: flex; align-items: center; gap: 6px; }
 .percent-input input { width: 6rem; text-align: right; }
 
@@ -2894,3 +2898,10 @@ body.tv-body { overflow: hidden; }
   transition: opacity 600ms var(--ease);
 }
 .tv-controls-idle { opacity: 0; pointer-events: none; }
+
+/* The lab print window: the page choice set apart from the list of tests above it. */
+.lab-print-newpage {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--c-line);
+}

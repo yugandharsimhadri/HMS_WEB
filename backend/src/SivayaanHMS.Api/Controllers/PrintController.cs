@@ -5,6 +5,7 @@ using SivayaanHMS.Api.Documents;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using SivayaanHMS.Printing;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -38,13 +39,22 @@ public class PrintController(
     /// Omitted, the clinic's own setting decides; the counter sends it when
     /// the paper in the tray differs from the usual.
     /// </param>
-    public async Task<IActionResult> LabReport(Guid orderId, [FromQuery] bool? header = null)
+    /// <param name="tests">
+    /// The tests to print (<c>LabOrderReport</c> ids), when the counter ticked some of an order's
+    /// tests rather than all. Omitted, every test prints, as before. Each must be on this order
+    /// and have results; ticking every test that has results is the same as omitting it.
+    /// </param>
+    /// <param name="newPage">Each test starts a page of its own, with its own page count.</param>
+    public async Task<IActionResult> LabReport(Guid orderId, [FromQuery] bool? header = null,
+        [FromQuery] Guid[]? tests = null, [FromQuery] bool newPage = false)
     {
         var order = await lab.GetOrderAsync(orderId);
         if (order is null) return NotFound();
 
         if (!order.Status.IsReleased())
             return BadRequest($"Order {order.OrderNo} has not been verified — verify it before printing its report.");
+
+        var only = LabReportPrinter.ChooseTests(order, tests);
 
         var clinic = await settings.GetClinicAsync();
         var theme = await settings.GetDocumentThemeAsync();
@@ -82,9 +92,9 @@ public class PrintController(
             analyteOrder.GroupBy(x => (x.ReportId, x.AnalyteId)).ToDictionary(g => g.Key, g => g.Min(x => x.SequenceOrder)),
             categories,
             analytes,
-            departments);
+            departments) { Only = only, ListNotReported = only is null };
 
-        return Inline(LabReportPrinter.Generate(theme.LabReportFormat, data, clinic, theme, DateTime.Now, header),
+        return Inline(LabReportPrinter.Generate(theme.LabReportFormat, data, clinic, theme, DateTime.Now, header, newPage),
                       $"lab-report-{order.OrderNo}.pdf");
     }
 
@@ -135,6 +145,7 @@ public class PrintController(
                       $"vaccination-record-{patient.PatientNo}.pdf");
     }
 
+    [FrontDesk]
     [HttpGet("diagnostic-bill/{billId:guid}")]
     public Task<IActionResult> DiagnosticBill(Guid billId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.DiagnosticBill, billId, reprint);
 
@@ -144,6 +155,7 @@ public class PrintController(
     /// the obvious case, and re-reading the row is what every other document
     /// here already does.
     /// </summary>
+    [FrontDesk]
     [HttpGet("appointment/{appointmentId:guid}")]
     public async Task<IActionResult> AppointmentSlip(Guid appointmentId)
     {
@@ -166,12 +178,15 @@ public class PrintController(
                       $"appointment-{appointment.AppointmentNo}.pdf");
     }
 
+    [FrontDesk]
     [HttpGet("prescription/{visitId:guid}")]
     public Task<IActionResult> Prescription(Guid visitId) => Render(ClinicDocumentKind.Prescription, visitId);
 
+    [FrontDesk]
     [HttpGet("receipt/{visitId:guid}")]
     public Task<IActionResult> Receipt(Guid visitId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.OpdReceipt, visitId, reprint);
 
+    [FrontDesk]
     [HttpGet("bill/{saleId:guid}")]
     public Task<IActionResult> Bill(Guid saleId, [FromQuery] bool reprint = false) => Render(ClinicDocumentKind.PharmacyBill, saleId, reprint);
 

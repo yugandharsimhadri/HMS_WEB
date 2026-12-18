@@ -284,7 +284,12 @@ builder.Services.AddAuthorization(options =>
 // future endpoint against the same class of bug rather than patching one
 // controller.
 // A rule a service refuses comes back as a 400 with its sentence - see RuleErrorFilter.
-builder.Services.AddControllers(o => o.Filters.Add<SivayaanHMS.Api.RuleErrorFilter>())
+builder.Services.AddControllers(o =>
+    {
+        o.Filters.Add<SivayaanHMS.Api.RuleErrorFilter>();
+        // A Reception login reaches only the endpoints marked [FrontDesk].
+        o.Filters.Add<SivayaanHMS.Api.Auth.FrontDeskFilter>();
+    })
     .AddJsonOptions(o =>
     {
         o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());

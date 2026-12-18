@@ -212,7 +212,8 @@ export function PatientsPage() {
                 </tbody>
               </table>
 
-              {general?.inpatientEnabled && (
+              {/* Left out of the record for a Reception login, and then not shown at all. */}
+              {general?.inpatientEnabled && stays && (
                 <>
                   <h3 className="sub-heading">In-patient stays</h3>
                   <table className="rc-6">
@@ -304,7 +305,7 @@ export function PatientsPage() {
                 </>
               )}
 
-              {general?.pediatricsEnabled && (
+              {general?.pediatricsEnabled && vaccinations && (
                 <>
                   <h3 className="sub-heading">Vaccinations</h3>
                   <table>

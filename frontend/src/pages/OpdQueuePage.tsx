@@ -1,6 +1,8 @@
 import { useGeneralSettings, useSettings } from '../settings/SettingsContext';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+import { isReception } from '../auth/frontDesk';
 import { api, ApiError, openPdf } from '../api/client';
 import type { ClinicProfile, ClinicSession, Doctor, OpdDay, Visit, VisitPharmacyBill, VisitStatus } from '../api/types';
 import { describeSession, isInSession, SESSIONS } from '../opd/session';
@@ -47,6 +49,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export function OpdQueuePage() {
   const navigate = useNavigate();
+  // The front desk books, marks arrivals and takes the fee; the consultation is the doctor's.
+  const frontDesk = isReception(useAuth().session?.role);
 
   const [date, setDate] = useState(today);
   const [all, setAll] = useState<Visit[]>([]);
@@ -256,7 +260,7 @@ export function OpdQueuePage() {
   useHotkey('arrowup', 'Previous in queue', G, () => move(-1));
   useHotkey('enter', 'Open consultation', G, () => {
     if (selected && isWaiting(selected)) void consult(selected);
-  });
+  }, { enabled: !frontDesk });
   useHotkey('f4', 'Collect the fee', G, () => {
     if (selected) collectFee(selected);
   });
@@ -284,7 +288,7 @@ export function OpdQueuePage() {
           Arrived
         </button>
       )}
-      {isWaiting(visit) && (
+      {isWaiting(visit) && !frontDesk && (
         <button type="button" title="Open the consultation (Enter)" onClick={() => consult(visit)}>Consult</button>
       )}
       {/* "Back to waiting" lives inside the consultation (beside Close), where a
@@ -309,7 +313,7 @@ export function OpdQueuePage() {
       )}
       {/* A missed or wrong line on a finished prescription is put right without
           sending the patient back to the waiting column. */}
-      {visit.status === 'Completed' && (
+      {visit.status === 'Completed' && !frontDesk && (
         <button type="button" title="Open the consultation to correct the prescription" onClick={() => navigate(`/consultation/${visit.id}`)}>
           Edit Rx
         </button>
@@ -509,7 +513,7 @@ export function OpdQueuePage() {
         {column('Completed', completed)}
       </div>
 
-      <ShortcutHints keys={[['arrowup arrowdown', 'move'], ['enter', 'consult'], ['f4', 'fee'], ['f6', 'arrived'], ['f8', 'complete'], ['f2', 'book visit']]} />
+      <ShortcutHints keys={[['arrowup arrowdown', 'move'], ...(frontDesk ? [] : [['enter', 'consult'] as [string, string]]), ['f4', 'fee'], ['f6', 'arrived'], ['f8', 'complete'], ['f2', 'book visit']]} />
 
       {cancelling && (
         <ReasonDialog

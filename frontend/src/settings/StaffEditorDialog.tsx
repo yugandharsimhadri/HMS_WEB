@@ -17,6 +17,7 @@ const ROLES: { value: UserRole; label: string; what: string }[] = [
   { value: 'Doctor', label: 'Doctor', what: 'Consultations, prescriptions and clinical records' },
   { value: 'Pharmacy', label: 'Pharmacy', what: 'The counter, medicines and stock' },
   { value: 'Diagnosis', label: 'Diagnosis', what: 'Diagnostics and the pathology lab' },
+  { value: 'Reception', label: 'Reception', what: 'The front desk only: OPD queue, appointments and patients' },
 ];
 
 /**

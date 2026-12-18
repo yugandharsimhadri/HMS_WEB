@@ -5,6 +5,7 @@ import { AuthProvider } from './auth/AuthProvider';
 import { SettingsProvider } from './settings/SettingsProvider';
 import { AppShell } from './layout/AppShell';
 import { LoginPage } from './pages/LoginPage';
+import { chooseView, useDeviceLayout } from './mobile/phone';
 
 /**
  * Everything past the front door is split out of the entry bundle.
@@ -43,6 +44,8 @@ const PlatformConsolePage = lazy(() => import('./pages/PlatformConsolePage').the
 const ChangePasswordPage = lazy(() => import('./pages/ChangePasswordPage').then((m) => ({ default: m.ChangePasswordPage })));
 const MastersPage = lazy(() => import('./pages/MastersPage').then((m) => ({ default: m.MastersPage })));
 const TvBoardPage = lazy(() => import('./pages/TvBoardPage').then((m) => ({ default: m.TvBoardPage })));
+// The phone version: its own shell and screens, downloaded only by a phone (mobile/phone.ts).
+const MobileShell = lazy(() => import('./mobile/MobileShell').then((m) => ({ default: m.MobileShell })));
 
 /**
  * What shows while a screen's code is on its way.
@@ -124,6 +127,32 @@ function NotFoundPage() {
   );
 }
 
+/**
+ * The desktop shell, exactly as always - or, on a phone, the phone version (mobile/). The routes
+ * below are the same for both, so every address works on either; the phone shell reads the
+ * address and shows its own screen for it. A phone that chose the desktop view gets a small
+ * button back to the phone version; nothing else of this reaches a computer.
+ */
+function ShellForDevice() {
+  const { phoneShell, phoneDevice } = useDeviceLayout();
+  if (phoneShell) return <MobileShell />;
+  return (
+    <>
+      <AppShell />
+      {phoneDevice && (
+        <button
+          type="button"
+          className="primary"
+          onClick={() => chooseView(null)}
+          style={{ position: 'fixed', left: 12, bottom: 12, zIndex: 200, borderRadius: 999 }}
+        >
+          Phone view
+        </button>
+      )}
+    </>
+  );
+}
+
 function AppRoutes() {
   return (
     <Suspense fallback={<RouteFallback />}>
@@ -160,7 +189,7 @@ function AppRoutes() {
           path="/"
           element={
             <ProtectedRoute>
-              <AppShell />
+              <ShellForDevice />
             </ProtectedRoute>
           }
         >

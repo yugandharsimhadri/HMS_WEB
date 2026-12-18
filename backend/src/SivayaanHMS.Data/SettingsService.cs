@@ -328,6 +328,33 @@ public class GeneralSettings
     public decimal ConcessionMaxDentalPercent { get; set; }
     public decimal ConcessionMaxInpatientPercent { get; set; }
 
+    /// <summary>
+    /// The concession each kind of bill starts with, as a percentage of that bill (0 to 100): the
+    /// counter finds it already filled in, with a reason, and can change or clear it. 0, the
+    /// default, fills in nothing. Never more than that bill's limit, or a desk that is not Admin
+    /// could not save a bill as it opens; <see cref="SettingsService.SaveGeneralAsync"/> refuses it.
+    /// </summary>
+    public decimal ConcessionDefaultOpdPercent { get; set; }
+    public decimal ConcessionDefaultPharmacyPercent { get; set; }
+    public decimal ConcessionDefaultDiagnosticsPercent { get; set; }
+    public decimal ConcessionDefaultLabPercent { get; set; }
+    public decimal ConcessionDefaultProceduresPercent { get; set; }
+    public decimal ConcessionDefaultDentalPercent { get; set; }
+    public decimal ConcessionDefaultInpatientPercent { get; set; }
+
+    /// <summary>The concession one kind of bill starts with.</summary>
+    public decimal ConcessionDefaultPercent(ConcessionBill bill) => bill switch
+    {
+        ConcessionBill.Opd => ConcessionDefaultOpdPercent,
+        ConcessionBill.Pharmacy => ConcessionDefaultPharmacyPercent,
+        ConcessionBill.Diagnostics => ConcessionDefaultDiagnosticsPercent,
+        ConcessionBill.Lab => ConcessionDefaultLabPercent,
+        ConcessionBill.Procedures => ConcessionDefaultProceduresPercent,
+        ConcessionBill.Dental => ConcessionDefaultDentalPercent,
+        ConcessionBill.Inpatient => ConcessionDefaultInpatientPercent,
+        _ => 0
+    };
+
     /// <summary>The limit for one kind of bill.</summary>
     public decimal ConcessionMaxPercent(ConcessionBill bill) => bill switch
     {
@@ -487,6 +514,13 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyConcessionProcedures = "concession.max.procedures";
     private const string KeyConcessionDental = "concession.max.dental";
     private const string KeyConcessionInpatient = "concession.max.inpatient";
+    private const string KeyConcessionDefaultOpd = "concession.default.opd";
+    private const string KeyConcessionDefaultPharmacy = "concession.default.pharmacy";
+    private const string KeyConcessionDefaultDiagnostics = "concession.default.diagnostics";
+    private const string KeyConcessionDefaultLab = "concession.default.lab";
+    private const string KeyConcessionDefaultProcedures = "concession.default.procedures";
+    private const string KeyConcessionDefaultDental = "concession.default.dental";
+    private const string KeyConcessionDefaultInpatient = "concession.default.inpatient";
     private const string KeyIpLinkedBilling = "inpatient.linkedbilling";
     private const string KeyWhatsAppBills = "whatsapp.bills";
     private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
@@ -683,12 +717,32 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             ConcessionMaxProceduresPercent = Percent(map, KeyConcessionProcedures),
             ConcessionMaxDentalPercent = Percent(map, KeyConcessionDental),
             ConcessionMaxInpatientPercent = Percent(map, KeyConcessionInpatient),
+            ConcessionDefaultOpdPercent = Percent(map, KeyConcessionDefaultOpd),
+            ConcessionDefaultPharmacyPercent = Percent(map, KeyConcessionDefaultPharmacy),
+            ConcessionDefaultDiagnosticsPercent = Percent(map, KeyConcessionDefaultDiagnostics),
+            ConcessionDefaultLabPercent = Percent(map, KeyConcessionDefaultLab),
+            ConcessionDefaultProceduresPercent = Percent(map, KeyConcessionDefaultProcedures),
+            ConcessionDefaultDentalPercent = Percent(map, KeyConcessionDefaultDental),
+            ConcessionDefaultInpatientPercent = Percent(map, KeyConcessionDefaultInpatient),
             WhatsAppBills = Bool(map, KeyWhatsAppBills),
             WhatsAppPrescriptions = Bool(map, KeyWhatsAppPrescriptions),
             WhatsAppReminders = Bool(map, KeyWhatsAppReminders),
             WhatsAppWelcome = Bool(map, KeyWhatsAppWelcome),
         };
     }
+
+    /// <summary>A kind of bill as Settings names it.</summary>
+    private static string ConcessionBillName(ConcessionBill bill) => bill switch
+    {
+        ConcessionBill.Opd => "OPD fee",
+        ConcessionBill.Pharmacy => "pharmacy bill",
+        ConcessionBill.Diagnostics => "diagnostics bill",
+        ConcessionBill.Lab => "lab bill",
+        ConcessionBill.Procedures => "procedure bill",
+        ConcessionBill.Dental => "dental case",
+        ConcessionBill.Inpatient => "IP bill",
+        _ => bill.ToString()
+    };
 
     /// <summary>
     /// Refuses to write a state where every module — OPD, Pharmacy and every
@@ -701,6 +755,16 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         if (!settings.AnyModuleEnabled)
             throw new InvalidOperationException(
                 "At least one module — OPD, Pharmacy, or one of the others — has to stay switched on.");
+
+        // A default over the limit would open every bill already refused for anyone but an Admin.
+        foreach (var bill in Enum.GetValues<ConcessionBill>())
+        {
+            var start = Math.Clamp(settings.ConcessionDefaultPercent(bill), 0, 100);
+            var limit = Math.Clamp(settings.ConcessionMaxPercent(bill), 0, 100);
+            if (start > limit)
+                throw new InvalidOperationException(
+                    $"The default concession on the {ConcessionBillName(bill)} ({start:0.##}%) is more than its limit ({limit:0.##}%). Lower the default or raise the limit.");
+        }
 
         await using var db = await factory.CreateDbContextAsync();
 
@@ -726,6 +790,13 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyConcessionProcedures, PercentText(settings.ConcessionMaxProceduresPercent));
         await SetAsync(db, KeyConcessionDental, PercentText(settings.ConcessionMaxDentalPercent));
         await SetAsync(db, KeyConcessionInpatient, PercentText(settings.ConcessionMaxInpatientPercent));
+        await SetAsync(db, KeyConcessionDefaultOpd, PercentText(settings.ConcessionDefaultOpdPercent));
+        await SetAsync(db, KeyConcessionDefaultPharmacy, PercentText(settings.ConcessionDefaultPharmacyPercent));
+        await SetAsync(db, KeyConcessionDefaultDiagnostics, PercentText(settings.ConcessionDefaultDiagnosticsPercent));
+        await SetAsync(db, KeyConcessionDefaultLab, PercentText(settings.ConcessionDefaultLabPercent));
+        await SetAsync(db, KeyConcessionDefaultProcedures, PercentText(settings.ConcessionDefaultProceduresPercent));
+        await SetAsync(db, KeyConcessionDefaultDental, PercentText(settings.ConcessionDefaultDentalPercent));
+        await SetAsync(db, KeyConcessionDefaultInpatient, PercentText(settings.ConcessionDefaultInpatientPercent));
         await SetAsync(db, KeyWhatsAppBills, settings.WhatsAppBills.ToString());
         await SetAsync(db, KeyWhatsAppPrescriptions, settings.WhatsAppPrescriptions.ToString());
         await SetAsync(db, KeyWhatsAppReminders, settings.WhatsAppReminders.ToString());

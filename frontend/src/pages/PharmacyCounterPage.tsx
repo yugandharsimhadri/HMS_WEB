@@ -10,6 +10,7 @@ import { useGeneralSettings } from '../settings/SettingsContext';
 import { batchUnitPrice, counterUnitPrice, sellableBatches, sellablePrices } from '../api/types';
 import { billAmounts, gross, lineAmounts, lineAmountsWithDiscount, spreadConcession } from '../clinical/gst';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { describePacks } from '../clinical/doseMath';
 import { describePrice, medicineDisplayName, packNounFor, unitWordFor } from '../pharmacy/packing';
 import { QuickStockDialog } from '../pharmacy/QuickStockDialog';
@@ -98,8 +99,6 @@ export function PharmacyCounterPage() {
 
   const linkedVisit = customer?.kind === 'visit' ? customer.visit : customer?.kind === 'patient' ? customer.visit : null;
   const selectedVisitId = linkedVisit?.visitId ?? '';
-  const [concession, setConcession] = useState('0');
-  const [concessionReason, setConcessionReason] = useState('');
 
   const [gstRegistered, setGstRegistered] = useState(false);
   const [status, setStatus] = useState('');
@@ -630,8 +629,9 @@ export function PharmacyCounterPage() {
 
   // The concession is in rupees off the whole bill, spread over the lines by value the
   // way the server spreads it, so GST on each line is on what was charged.
-  const concessionValue = Number(concession) || 0;
   const grossTotal = useMemo(() => lines.reduce((s, l) => s + gross(l.mrp, l.unitsPerPack, l.quantity), 0), [lines]);
+  const concession = useConcession('Pharmacy', grossTotal);
+  const concessionValue = concession.value;
   const totals = useMemo(() => {
     const shares = spreadConcession(concessionValue, lines.map((l) => gross(l.mrp, l.unitsPerPack, l.quantity)));
     return billAmounts(lines.map((l, i) => concessionValue > 0
@@ -653,8 +653,7 @@ export function PharmacyCounterPage() {
     setCustomer(null);
     setLoadWarning('');
     setChargeToIp(false);
-    setConcession('0');
-    setConcessionReason('');
+    concession.reset();
     setWarning('');
   };
 
@@ -697,7 +696,7 @@ export function PharmacyCounterPage() {
           mrp: l.mrp, discountPercent: l.discountPercent, gstRate: l.gstRate, schedule: l.schedule,
         })),
         concession: concessionValue,
-        concessionReason: concessionValue > 0 ? concessionReason.trim() : null,
+        concessionReason: concessionValue > 0 ? concession.reason.trim() : null,
       });
 
       // The bill is saved and the screen cleared for the next one; the popup says which bill
@@ -1070,10 +1069,10 @@ export function PharmacyCounterPage() {
             <ConcessionFields
               bill="Pharmacy"
               billAmount={grossTotal}
-              amount={concession}
-              reason={concessionReason}
-              onAmount={setConcession}
-              onReason={setConcessionReason}
+              amount={concession.amount}
+              reason={concession.reason}
+              onAmount={concession.setAmount}
+              onReason={concession.setReason}
             />
             {gstRegistered && (
               <>

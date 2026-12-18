@@ -19,6 +19,7 @@ import type {
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
@@ -855,9 +856,11 @@ function DentalConcessionCard({ dentalCase, onSave }: {
   dentalCase: DentalCase;
   onSave: (amount: number, reason: string | null) => void;
 }) {
-  const [amount, setAmount] = useState(dentalCase.concession > 0 ? String(dentalCase.concession) : '0');
-  const [reason, setReason] = useState(dentalCase.concessionReason ?? '');
-  const value = Number(amount) || 0;
+  // A case with no concession starts with the clinic's default for dental cases, filled in but
+  // not on the case until Set concession is pressed.
+  const concession = useConcession('Dental', dentalCase.grossCost,
+    { amount: dentalCase.concession, reason: dentalCase.concessionReason ?? null });
+  const { amount, reason, value } = concession;
   const cancelled = dentalCase.status === 'Cancelled';
 
   return (
@@ -870,12 +873,15 @@ function DentalConcessionCard({ dentalCase, onSave }: {
           billAmount={dentalCase.grossCost}
           amount={amount}
           reason={reason}
-          onAmount={setAmount}
-          onReason={setReason}
+          onAmount={concession.setAmount}
+          onReason={concession.setReason}
           disabled={cancelled}
         />
         <div className="net"><span>Case total</span><span>{money(Math.max(0, dentalCase.grossCost - value))}</span></div>
       </div>
+      {concession.fromDefault && !cancelled && (
+        <p className="hint">The clinic's standard concession, filled in. It comes off the case once you press Set concession.</p>
+      )}
       {dentalCase.concessionBy && dentalCase.concession > 0 && (
         <p className="hint">Given by {dentalCase.concessionBy}{dentalCase.concessionReason ? ` - ${dentalCase.concessionReason}` : ''}.</p>
       )}

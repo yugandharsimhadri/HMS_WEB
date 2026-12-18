@@ -20,6 +20,7 @@ import { RecordGrowthDialog, type GrowthDraft } from '../pediatrics/RecordGrowth
 import { RecordVaccinationDialog, type VaccinationDraft } from '../pediatrics/RecordVaccinationDialog';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
@@ -100,8 +101,6 @@ export function PediatricsPage() {
 
   // ── The running bill ───────────────────────────────────────────────────
   const [lines, setLines] = useState<BillRow[]>([]);
-  const [discount, setDiscount] = useState('0');
-  const [concessionReason, setConcessionReason] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
@@ -186,12 +185,12 @@ export function PediatricsPage() {
   // ── The bill ───────────────────────────────────────────────────────────
 
   const total = useMemo(() => lines.reduce((sum, l) => sum + l.price * l.quantity, 0), [lines]);
-  const finalAmount = Math.max(0, total - (Number(discount) || 0));
+  const concession = useConcession('Procedures', total);
+  const finalAmount = Math.max(0, total - concession.value);
 
   const newBill = () => {
     setLines([]);
-    setDiscount('0');
-    setConcessionReason('');
+    concession.reset();
     setPaymentMode('Cash');
     setTransactionNo('');
     setChargeToIp(false);
@@ -280,8 +279,8 @@ export function PediatricsPage() {
         paymentMode,
         transactionNo: transactionNo.trim() || null,
         chargeToIp: onIpBill,
-        discount: Number(discount) || 0,
-        concessionReason: (Number(discount) || 0) > 0 ? concessionReason.trim() : null,
+        discount: concession.value,
+        concessionReason: concession.value > 0 ? concession.reason.trim() : null,
         visitId: null,
         referredBy: referredBy.trim() || null,
         lines: lines.map((l) => ({
@@ -573,10 +572,10 @@ export function PediatricsPage() {
               <ConcessionFields
                 bill="Procedures"
                 billAmount={total}
-                amount={discount}
-                reason={concessionReason}
-                onAmount={setDiscount}
-                onReason={setConcessionReason}
+                amount={concession.amount}
+                reason={concession.reason}
+                onAmount={concession.setAmount}
+                onReason={concession.setReason}
               />
               <div className="net"><span>Payable</span><span>₹{finalAmount.toFixed(2)}</span></div>
             </div>

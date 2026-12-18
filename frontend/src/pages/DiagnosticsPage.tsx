@@ -17,6 +17,7 @@ import type {
 } from '../api/types';
 import { PatientPicker } from '../shell/PatientPicker';
 import { ConcessionFields } from '../shell/ConcessionFields';
+import { useConcession } from '../shell/concessionLimit';
 import { WhatsAppSendButton } from '../shell/WhatsAppSendButton';
 import { ShortcutHints } from '../shell/ShortcutHints';
 import { useHotkey } from '../shell/hotkeys';
@@ -105,8 +106,6 @@ export function DiagnosticsPage() {
   const [lines, setLines] = useState<BillRow[]>([]);
   const [billPackage, setBillPackage] = useState<BillPackage | null>(null);
   const [consultationStatus, setConsultationStatus] = useState<PackageConsultationStatus | null>(null);
-  const [discount, setDiscount] = useState('0');
-  const [concessionReason, setConcessionReason] = useState('');
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('Cash');
   const [transactionNo, setTransactionNo] = useState('');
   const [chargeToIp, setChargeToIp] = useState(false);
@@ -235,7 +234,8 @@ export function DiagnosticsPage() {
     [lines, billPackage],
   );
   const inPackage = (testId: string | null) => !!testId && !!billPackage?.tests.some((t) => t.testId === testId);
-  const finalAmount = Math.max(0, total - (Number(discount) || 0));
+  const concession = useConcession('Diagnostics', total);
+  const finalAmount = Math.max(0, total - concession.value);
 
   /** Editing is refused once a bill is Completed — the same rule the service
    * enforces, mirrored here so the fields go read-only rather than the
@@ -258,8 +258,7 @@ export function DiagnosticsPage() {
     setConsultationStatus(null);
     setPatient(null);
     resetSearch();
-    setDiscount('0');
-    setConcessionReason('');
+    concession.reset();
     setRemarks('');
     setPaymentMode('Cash');
     setTransactionNo('');
@@ -362,8 +361,8 @@ export function DiagnosticsPage() {
         patientId: patient.id,
         paymentMode,
         transactionNo: transactionNo.trim() || null,
-        discount: Number(discount) || 0,
-        concessionReason: (Number(discount) || 0) > 0 ? concessionReason.trim() : null,
+        discount: concession.value,
+        concessionReason: concession.value > 0 ? concession.reason.trim() : null,
         remarks: remarks.trim() || null,
         visitId,
         referredBy: referredBy.trim() || null,
@@ -432,8 +431,7 @@ export function DiagnosticsPage() {
       setBillId(bill.id);
       setBillNo(bill.billNo);
       setBillStatus(bill.status);
-      setDiscount(String(bill.discount));
-      setConcessionReason(bill.concessionReason ?? '');
+      concession.load(bill.discount, bill.concessionReason ?? null);
       setPaymentMode(bill.paymentMode);
       setTransactionNo(bill.transactionNo ?? '');
       setChargeToIp(Boolean(bill.admissionId));
@@ -687,10 +685,10 @@ export function DiagnosticsPage() {
               <ConcessionFields
                 bill="Diagnostics"
                 billAmount={total}
-                amount={discount}
-                reason={concessionReason}
-                onAmount={setDiscount}
-                onReason={setConcessionReason}
+                amount={concession.amount}
+                reason={concession.reason}
+                onAmount={concession.setAmount}
+                onReason={concession.setReason}
                 disabled={!canEdit}
               />
               <div className="net"><span>Payable</span><span>₹{finalAmount.toFixed(2)}</span></div>

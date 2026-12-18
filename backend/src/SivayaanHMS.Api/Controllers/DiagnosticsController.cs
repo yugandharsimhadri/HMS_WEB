@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
 using SivayaanHMS.Data;
 using static SivayaanHMS.Core.TextRules;
+using SivayaanHMS.Api.Auth;
 
 namespace SivayaanHMS.Api.Controllers;
 
@@ -271,6 +272,7 @@ public class DiagnosticsController(
         [FromQuery] DateTime? from, [FromQuery] DateTime? to)
         => Ok(await diagnostics.SearchBillsAsync(from ?? DateTime.Today, to ?? DateTime.Today));
 
+    [FrontDesk]
     [HttpGet("bills/by-patient/{patientId:guid}")]
     public async Task<ActionResult<List<DiagnosticBill>>> BillsByPatient(Guid patientId)
         => Ok(await diagnostics.GetBillsByPatientAsync(patientId));

@@ -3,6 +3,8 @@ import { api, ApiError, openPdf } from '../api/client';
 import type { PatientLabOrder, PatientLabTest } from '../api/types';
 import { LAB_STATUS } from '../dental/labTests';
 import { useLoad } from '../shell/useLoad';
+import { LabPrintDialog } from './LabPrintDialog';
+import { labReportPath, printChoiceOfPatientOrder } from './labPrint';
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -39,10 +41,16 @@ export function LabResults({ orders }: { orders: PatientLabOrder[] }) {
   // The newest finished one opens by itself; the rest are one click away.
   const [open, setOpen] = useState<string | null>(() => orders.find((o) => o.released)?.id ?? null);
   const [error, setError] = useState<string | null>(null);
+  /** The order whose print window is open: one with more than one test to choose from. */
+  const [printing, setPrinting] = useState<PatientLabOrder | null>(null);
 
   const print = (o: PatientLabOrder) => {
     setError(null);
-    void openPdf(`/api/print/lab-report/${o.id}`).catch((err: unknown) =>
+    if (printChoiceOfPatientOrder(o).tests.length > 1) {
+      setPrinting(o);
+      return;
+    }
+    void openPdf(labReportPath(o.id)).catch((err: unknown) =>
       setError(err instanceof ApiError ? err.message : 'Could not open the report.'));
   };
 
@@ -86,6 +94,10 @@ export function LabResults({ orders }: { orders: PatientLabOrder[] }) {
           {orders.length === 0 && <tr><td colSpan={4}>No lab tests for this patient yet.</td></tr>}
         </tbody>
       </table>
+      {printing && (
+        <LabPrintDialog orderId={printing.id} orderNo={printing.orderNo} {...printChoiceOfPatientOrder(printing)}
+          onClose={() => setPrinting(null)} />
+      )}
     </>
   );
 }
