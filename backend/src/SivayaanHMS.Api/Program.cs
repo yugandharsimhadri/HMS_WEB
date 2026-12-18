@@ -237,6 +237,8 @@ var enterpriseWatch = builder.Configuration.GetValue("Enterprise:WatchEnabled", 
 builder.Services.AddSingleton<SivayaanHMS.Data.Enterprise.EnterpriseWatch>();
 builder.Services.AddSingleton<SivayaanHMS.Data.Enterprise.EnterpriseRollup>();
 builder.Services.AddScoped<SivayaanHMS.Data.Enterprise.EnterpriseHealthService>();
+builder.Services.AddScoped<SivayaanHMS.Data.Enterprise.FestiveCalendar>();
+builder.Services.AddScoped<SivayaanHMS.Data.Enterprise.FestiveThemeService>();
 if (enterpriseWatch) builder.Services.AddHostedService<SivayaanHMS.Api.Enterprise.EnterpriseWatchWorker>();
 
 var platformAdmin = builder.Configuration.GetSection(PlatformAdminOptions.SectionName)

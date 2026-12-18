@@ -265,6 +265,13 @@ public sealed class EnterpriseHealthService(DbContextOptions<AppDbContext> optio
 
     private AppDbContext Db() => new TenantScopedDbContextFactory(options, Guid.Empty).CreateDbContext();
 
+    /// <summary>How many of <paramref name="ids"/> are registered clinics - for the festive themes' clinic list.</summary>
+    public async Task<int> CountClinicsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        await using var db = Db();
+        return await db.Tenants.AsNoTracking().CountAsync(t => ids.Contains(t.Id), ct);
+    }
+
     private sealed record Tally(Guid TenantId, int Count, DateTime? LastAt);
 
     private static Task<List<Tally>> TallyAsync<T>(IQueryable<T> rows, Guid? only, CancellationToken ct) where T : BaseEntity

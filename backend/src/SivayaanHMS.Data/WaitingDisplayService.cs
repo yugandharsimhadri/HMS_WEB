@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SivayaanHMS.Core;
+using SivayaanHMS.Data.Enterprise;
 
 namespace SivayaanHMS.Data;
 
@@ -17,7 +18,9 @@ public sealed record DisplayDoctor(
     IReadOnlyList<DisplayToken> Next, int Waiting);
 
 /// <summary>Everything the waiting-room screen shows, and nothing else.</summary>
-public sealed record DisplayBoard(string ClinicName, DateTime AsOf, IReadOnlyList<DisplayDoctor> Doctors);
+/// <param name="Festive">The festive theme the clinic shows today - a kind and a greeting, nothing
+/// about anyone. Null only on a board built by a caller that does not ask.</param>
+public sealed record DisplayBoard(string ClinicName, DateTime AsOf, IReadOnlyList<DisplayDoctor> Doctors, FestiveToday? Festive = null);
 
 /// <summary>
 /// The OPD queue as the waiting room may see it.
@@ -140,10 +143,14 @@ public sealed class WaitingDisplayService(
                 queue.Count);
         }).ToList();
 
+        var settings = new SettingsService(source);
+        var festive = await new FestiveCalendar(dbOptions, clock)
+            .TodayAsync(db.TenantId, (await settings.GetGeneralAsync()).FestiveDecorations);
         var board = new DisplayBoard(
-            (await new SettingsService(source).GetClinicAsync()).Name,
+            (await settings.GetClinicAsync()).Name,
             clock.Now,
-            panels);
+            panels,
+            festive);
 
         WaitingBoardCache.Keep(db, date, board);
         return board;

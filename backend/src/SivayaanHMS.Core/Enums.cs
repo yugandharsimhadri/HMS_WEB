@@ -406,6 +406,13 @@ public enum ClientDevice
     Tablet
 }
 
+/// <summary>A festive theme platform support can schedule for clinics (FestiveTheme). Stored as text.</summary>
+public enum FestiveKind
+{
+    Christmas = 1,
+    Sankranthi
+}
+
 /// <summary>Something that went wrong for a clinic user: a rule said no (400), or the server failed (500). Stored as text.</summary>
 public enum WatchIssueKind
 {

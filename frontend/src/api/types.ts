@@ -23,6 +23,44 @@ export interface AuthOptionsResponse {
   passwordResetEnabled: boolean;
   /** SivaCom:Enabled (default false). False: the original reset page. True: the three-step SivaCom page. */
   sivaComEnabled: boolean;
+  /** A festive theme meant for every clinic, for the sign-in page. */
+  festive: FestiveToday;
+}
+
+/** Enums.cs FestiveKind. */
+export type FestiveKind = 'Christmas' | 'Sankranthi';
+
+/** GET /api/app/festive (and part of /api/app/start): the theme showing today. `kind` null: none.
+ *  `greeting` may hold "{clinic}", filled in with the clinic's name on screen. */
+export interface FestiveToday {
+  kind: FestiveKind | null;
+  greeting: string | null;
+  greetingLocal: string | null;
+}
+
+/** GET /api/platform/themes - a festive theme as support's console edits it. */
+export interface FestiveThemeView {
+  kind: FestiveKind;
+  isOn: boolean;
+  startsOn: string;
+  endsOn: string;
+  greeting: string;
+  greetingLocal: string | null;
+  everyClinic: boolean;
+  clinicIds: string[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+/** PUT /api/platform/themes/{kind}. Dates are plain YYYY-MM-DD. */
+export interface FestiveThemeEdit {
+  isOn: boolean;
+  startsOn: string;
+  endsOn: string;
+  greeting: string;
+  greetingLocal: string | null;
+  everyClinic: boolean;
+  clinicIds: string[];
 }
 
 /** What verify-reset-code and reset-password answer — on success and, as the
@@ -509,6 +547,8 @@ export interface GeneralSettings {
   whatsAppReminders: boolean;
   /** The WhatsApp welcome goes out by itself when an appointment is booked. */
   whatsAppWelcome: boolean;
+  /** Whether this clinic shows the festive theme support schedules. On by default. */
+  festiveDecorations: boolean;
   /** Most concession each bill type may carry without an Admin, as % of the bill. 0 = Admin only. */
   concessionMaxOpdPercent: number;
   concessionMaxPharmacyPercent: number;
@@ -2283,6 +2323,8 @@ export interface DisplayBoard {
   clinicName: string;
   asOf: string;
   doctors: DisplayDoctor[];
+  /** The festive theme the clinic shows today. */
+  festive?: FestiveToday | null;
 }
 
 /** The waiting-room display's switch and key (Settings, Admin only). */

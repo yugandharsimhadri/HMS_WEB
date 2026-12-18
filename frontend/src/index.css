@@ -303,8 +303,9 @@ a { color: var(--c-accent); }
 
 /* Buttons. Default is the quiet one because most buttons on a dense screen
    are secondary; the loud variant is opt-in so a screen has one obvious
-   primary action rather than twelve competing ones. */
-button {
+   primary action rather than twelve competing ones. A link that opens something in its own
+   tab but stands among buttons wears the same coat: a.link-button. */
+button, a.link-button {
   font: inherit;
   font-weight: 500;
   height: var(--ctl-h);
@@ -324,7 +325,8 @@ button {
               color var(--speed) var(--ease), box-shadow var(--speed) var(--ease);
 }
 
-button:hover { background: var(--c-surface-2); border-color: var(--c-text-3); }
+button:hover, a.link-button:hover { background: var(--c-surface-2); border-color: var(--c-text-3); }
+a.link-button { text-decoration: none; }
 button:active { box-shadow: none; }
 
 button:disabled {
@@ -2943,3 +2945,261 @@ tr.watch-inactive td { color: var(--c-text-3); }
 .watch-events li.watch-warn strong, .watch-events li.watch-warn { color: var(--c-warn); }
 .watch-events li.watch-crit strong, .watch-events li.watch-crit { color: var(--c-crit); }
 .watch-when { flex: none; min-width: 92px; color: var(--c-text-3); }
+
+/* ------------------------------------------------------- 7. festive themes */
+/* Christmas and Sankranthi, scheduled by platform support (FestiveThemeService) and switched on by
+   data-festive on the root (festive/festive.ts). What a theme may change: the accent, the header
+   bar, a strip inside the header's own padding, and a scene in empty space under a screen
+   (festive/FestiveDecor.tsx). What it never changes: the ok/warn/crit/info colours, any size or
+   space, printed documents. The --c-fest-* tokens are the drawings' palette. */
+
+:root {
+  --c-fest-red:          #c8102e;
+  --c-fest-santa:        #d7192f;
+  --c-fest-pine:         #1e7a46;
+  --c-fest-pine-deep:    #17663a;
+  --c-fest-gold:         #ffd23f;
+  --c-fest-wire:         #1b4d2e;
+  --c-fest-bulb-red:     #e63946;
+  --c-fest-bulb-gold:    #ffc93c;
+  --c-fest-bulb-green:   #2a9d8f;
+  --c-fest-bulb-blue:    #3a86ff;
+  --c-fest-bulb-pink:    #ff5fa2;
+  --c-fest-trunk:        #7a4a2a;
+  --c-fest-skin:         #f6cfae;
+  --c-fest-cheek:        #e89a8a;
+  --c-fest-ink:          #222222;
+  --c-fest-sack:         #8a5a2b;
+  --c-fest-sack-tie:     #6b4220;
+  --c-fest-deer:         #9a6a3e;
+  --c-fest-deer-leg:     #7a5230;
+  --c-fest-antler:       #6b4423;
+  --c-fest-carrot:       #f28c28;
+  --c-fest-beard-line:   #e6e6e6;
+  --c-fest-snow:         #ffffff;
+  --c-fest-snow-line:    #e9d3d7;
+  --c-fest-xmas-sky:     #fff1f3;
+
+  --c-fest-sun:          #ffc300;
+  --c-fest-turmeric:     #ffc300;
+  --c-fest-flower:       #ff9800;
+  --c-fest-cloth:        #c1121f;
+  --c-fest-leaf:         #2e7d32;
+  --c-fest-leaf-light:   #4caf50;
+  --c-fest-string:       #6b8e23;
+  --c-fest-cane:         #6a8f2a;
+  --c-fest-cane-node:    #3f5a16;
+  --c-fest-cane-purple:  #6d3b57;
+  --c-fest-cane-purple-node: #4a2639;
+  --c-fest-cane-leaf:    #3f8f3a;
+  --c-fest-kolam:        #ffffff;
+  --c-fest-clay:         #b5441a;
+  --c-fest-clay-neck:    #9c3714;
+  --c-fest-clay-deep:    #8a2f10;
+  --c-fest-foam-line:    #eadfc9;
+  --c-fest-steam:        #c9b9a0;
+  --c-fest-stone:        #8d7b6a;
+  --c-fest-flame:        #ff7b00;
+  --c-fest-thatch:       #d99a42;
+  --c-fest-thatch-line:  #b07a32;
+  --c-fest-wood:         #8b5a2b;
+  --c-fest-wood-dark:    #6b4423;
+  --c-fest-bull:         #f4f0e8;
+  --c-fest-bull-line:    #cbbfae;
+  --c-fest-bull-leg:     #e8e1d5;
+  --c-fest-bull-back:    #ddd5c8;
+  --c-fest-bull-back-leg: #cfc6b8;
+  --c-fest-hoof:         #5a4636;
+  --c-fest-snout:        #d9c6b0;
+  --c-fest-horn-a:       #d62828;
+  --c-fest-horn-b:       #1d4ed8;
+  --c-fest-horn-c:       #2a9d8f;
+  --c-fest-bell-line:    #b8860b;
+  --c-fest-sankranthi-sky:   #fff4df;
+  --c-fest-field:        #b5d27a;
+  --c-fest-earth:        #f1dcb5;
+
+  /* The header bar and accent, used only once a theme is on (below). */
+  --c-fest-bar:          var(--c-surface);
+  --c-fest-bar-text:     var(--c-text);
+  --c-fest-bar-text-2:   var(--c-text-3);
+  --c-fest-bar-hover:    var(--c-surface-3);
+}
+
+:root[data-festive='christmas'] {
+  --c-accent:      #c8102e;
+  --c-accent-hi:   #a50d26;
+  --c-accent-weak: #fde1e5;
+  --c-accent-text: #ffffff;
+  --c-fest-bar:        #c8102e;
+  --c-fest-bar-text:   #ffffff;
+  --c-fest-bar-text-2: #ffe3e6;
+  --c-fest-bar-hover:  #a50d26;
+}
+
+:root[data-festive='sankranthi'] {
+  --c-accent:      #b45309;
+  --c-accent-hi:   #92400e;
+  --c-accent-weak: #fdebd0;
+  --c-accent-text: #ffffff;
+  --c-fest-bar:        #b45309;
+  --c-fest-bar-text:   #ffffff;
+  --c-fest-bar-text-2: #fff1d6;
+  --c-fest-bar-hover:  #92400e;
+}
+
+/* Dark: the scenes' sky and ground go dark, the accent goes light, the bar deepens. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --c-fest-xmas-sky:   #1d1316;
+    --c-fest-snow-line:  #4a3a3e;
+    --c-fest-sankranthi-sky: #1f1a10;
+    --c-fest-field:      #3d4f22;
+    --c-fest-earth:      #3a2e1c;
+    --c-fest-kolam:      #f4efe6;
+    --c-fest-steam:      #6f6252;
+  }
+  :root[data-festive='christmas']:not([data-theme='light']) {
+    --c-accent: #ff6b7a; --c-accent-hi: #ff8a96; --c-accent-weak: #3a1a20; --c-accent-text: #0b0f16;
+    --c-fest-bar: #8f1023; --c-fest-bar-hover: #6f0c1b;
+  }
+  :root[data-festive='sankranthi']:not([data-theme='light']) {
+    --c-accent: #ffa94d; --c-accent-hi: #ffbd73; --c-accent-weak: #3a2810; --c-accent-text: #0b0f16;
+    --c-fest-bar: #7c3a05; --c-fest-bar-hover: #5f2c03;
+  }
+}
+
+:root[data-theme='dark'] {
+  --c-fest-xmas-sky:   #1d1316;
+  --c-fest-snow-line:  #4a3a3e;
+  --c-fest-sankranthi-sky: #1f1a10;
+  --c-fest-field:      #3d4f22;
+  --c-fest-earth:      #3a2e1c;
+  --c-fest-kolam:      #f4efe6;
+  --c-fest-steam:      #6f6252;
+}
+:root[data-festive='christmas'][data-theme='dark'] {
+  --c-accent: #ff6b7a; --c-accent-hi: #ff8a96; --c-accent-weak: #3a1a20; --c-accent-text: #0b0f16;
+  --c-fest-bar: #8f1023; --c-fest-bar-hover: #6f0c1b;
+}
+:root[data-festive='sankranthi'][data-theme='dark'] {
+  --c-accent: #ffa94d; --c-accent-hi: #ffbd73; --c-accent-weak: #3a2810; --c-accent-text: #0b0f16;
+  --c-fest-bar: #7c3a05; --c-fest-bar-hover: #5f2c03;
+}
+
+/* The header bar in the theme's colour. Same height, same controls, same places. */
+:root[data-festive] .topbar { background: var(--c-fest-bar); border-bottom-color: var(--c-fest-bar); }
+:root[data-festive] .topbar-clinic,
+:root[data-festive] .topbar .icon-btn { color: var(--c-fest-bar-text); }
+:root[data-festive] .topbar-clinic small { color: var(--c-fest-bar-text-2); }
+:root[data-festive] .topbar .icon-btn:hover { background: var(--c-fest-bar-hover); color: var(--c-fest-bar-text); }
+
+/* The strip: inside the bottom 7px of a positioned header (48px, controls 8..40, a 1px rule), which
+   its controls never reach. */
+.festive-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.festive-strip-art { display: block; width: 100%; height: 100%; }
+
+/* The greeting: takes only room nobody else wants, and goes first when space runs short. */
+.festive-greeting {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--c-fest-bar-text);
+}
+.festive-greeting-local { font-weight: 400; color: var(--c-fest-bar-text-2); }
+.festive-greeting + .topbar-right { margin-left: 12px; }
+@media (max-width: 1180px) { .festive-greeting { display: none; } .festive-greeting + .topbar-right { margin-left: auto; } }
+
+/* The scene: out of the flow at the bottom of a positioned frame, under the content's own
+   positioned pieces, never catching a click. */
+.festive-frame { position: relative; }
+.festive-spare {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.festive-scene {
+  position: relative;
+  height: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 clamp(8px, 3vw, 48px);
+}
+.festive-scene-christmas { background: var(--c-fest-xmas-sky); border-top: 1px solid var(--c-fest-snow-line); }
+.festive-scene-sankranthi { background: var(--c-fest-sankranthi-sky); border-top: 1px solid var(--c-fest-field); }
+.festive-ground { position: absolute; left: 0; right: 0; bottom: 0; }
+.festive-scene-christmas .festive-ground { height: 14%; background: var(--c-fest-snow); border-top: 1px solid var(--c-fest-snow-line); }
+.festive-scene-sankranthi .festive-ground { height: 22%; background: var(--c-fest-earth); border-top: 6px solid var(--c-fest-field); }
+.festive-group { position: relative; height: 100%; width: auto; max-width: 48%; display: block; }
+
+/* A little life: lights twinkle, Santa waves, the pot steams. None of it for anyone whose device
+   asks for less motion. */
+.festive-bulb { animation: festive-twinkle 2.4s ease-in-out infinite; }
+.festive-bulb-1 { animation-delay: 0.5s; }
+.festive-bulb-2 { animation-delay: 1s; }
+.festive-bulb-3 { animation-delay: 1.5s; }
+.festive-bulb-4 { animation-delay: 2s; }
+.festive-star, .festive-nose { animation: festive-twinkle 3s ease-in-out infinite; }
+.festive-wave { transform-box: fill-box; transform-origin: 0% 100%; animation: festive-wave 2.8s ease-in-out infinite; }
+.festive-steam { animation: festive-steam 3.2s ease-in-out infinite; }
+.festive-flame { transform-box: fill-box; transform-origin: 50% 100%; animation: festive-flame 0.9s ease-in-out infinite alternate; }
+@keyframes festive-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes festive-wave { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(-12deg); } }
+@keyframes festive-steam { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes festive-flame { from { transform: scaleY(0.85); } to { transform: scaleY(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  .festive-bulb, .festive-star, .festive-nose, .festive-wave, .festive-steam, .festive-flame { animation: none; }
+}
+
+/* The waiting-room board: the strip inside the header's top padding, the greeting in the footer. */
+.tv-head { position: relative; }
+.tv-head .festive-strip { top: 0; bottom: auto; height: clamp(8px, 1.2vh, 20px); }
+.tv-festive { margin-left: auto; color: var(--c-accent); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tv-festive + .tv-stale { margin-left: 16px; }
+
+/* The sign-in page: a greeting in the card, the scene in the space below it. */
+.auth-festive {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--c-accent-weak);
+  color: var(--c-accent-hi);
+  font-weight: 600;
+  text-align: center;
+}
+.auth-festive small { font-weight: 400; font-size: var(--fs-sm); }
+.auth-card { position: relative; z-index: 1; }
+
+/* Support's preview of a theme in the console: the strip and the scene at a fixed size. */
+.festive-preview { border: 1px solid var(--c-line); border-radius: var(--r-md); overflow: hidden; background: var(--c-canvas); }
+.festive-preview-bar { position: relative; height: 40px; display: flex; align-items: center; padding: 0 12px 8px; font-weight: 600; }
+.festive-preview-bar.christmas { background: var(--c-fest-red); color: var(--c-fest-snow); }
+.festive-preview-bar.sankranthi { background: var(--c-fest-cloth); color: var(--c-fest-snow); }
+.festive-preview-scene { height: 130px; }
+.festive-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 2px; }
+.festive-swatch.christmas-a { background: var(--c-fest-red); }
+.festive-swatch.christmas-b { background: var(--c-fest-pine); }
+.festive-swatch.sankranthi-a { background: var(--c-fest-flower); }
+.festive-swatch.sankranthi-b { background: var(--c-fest-leaf); }
+.festive-clinics { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; max-height: 180px; overflow: auto; padding: 6px 0; }
+.festive-clinics label { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }

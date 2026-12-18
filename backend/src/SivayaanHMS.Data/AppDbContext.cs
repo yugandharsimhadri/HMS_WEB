@@ -142,6 +142,8 @@ public class AppDbContext : DbContext
     public DbSet<EnterprisePresence> EnterprisePresence => Set<EnterprisePresence>();
     public DbSet<EnterpriseIssue> EnterpriseIssues => Set<EnterpriseIssue>();
     public DbSet<EnterpriseActivity> EnterpriseActivity => Set<EnterpriseActivity>();
+    // Festive themes: platform-wide, one row per kind (FestiveThemeService).
+    public DbSet<FestiveTheme> FestiveThemes => Set<FestiveTheme>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -913,6 +915,31 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(x => new { x.TenantId, x.BucketStart });
             e.Property(x => x.Kind).HasMaxLength(30);
+        });
+
+        // Festive themes. Belongs to no clinic, so it has no TenantId and no query filter; the
+        // two rows are seeded off and dated for the coming season, for support to switch on.
+        b.Entity<FestiveTheme>(e =>
+        {
+            e.HasIndex(x => x.Kind).IsUnique();
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Greeting).HasMaxLength(SivayaanHMS.Data.Enterprise.FestiveThemeRules.GreetingMax);
+            e.Property(x => x.GreetingLocal).HasMaxLength(SivayaanHMS.Data.Enterprise.FestiveThemeRules.GreetingMax);
+            e.Property(x => x.UpdatedBy).HasMaxLength(150);
+            e.HasData(
+                new FestiveTheme
+                {
+                    Id = new Guid("6f1c2a52-6d4e-4b8e-9a51-0c1d2e3f4a01"), Kind = FestiveKind.Christmas, IsOn = false,
+                    StartsOn = new DateTime(2026, 12, 20), EndsOn = new DateTime(2027, 1, 1),
+                    Greeting = "Merry Christmas from {clinic}", EveryClinic = true, ClinicIds = [],
+                },
+                new FestiveTheme
+                {
+                    Id = new Guid("6f1c2a52-6d4e-4b8e-9a51-0c1d2e3f4a02"), Kind = FestiveKind.Sankranthi, IsOn = false,
+                    StartsOn = new DateTime(2027, 1, 13), EndsOn = new DateTime(2027, 1, 17),
+                    Greeting = "Happy Makara Sankranthi from {clinic}", GreetingLocal = "మకర సంక్రాంతి శుభాకాంక్షలు",
+                    EveryClinic = true, ClinicIds = [],
+                });
         });
 
         // What the watch counts: each kind of record a clinic makes, per clinic since a time

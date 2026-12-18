@@ -7,7 +7,8 @@ namespace SivayaanHMS.Automation.Workflows;
 /// Platform support's Health tab (docs/architecture/ENTERPRISE_ADMIN.md): signs out of the clinic,
 /// signs in as support with the run's own password, finds the test clinic on the board, filters
 /// to the clinics to phone, changes the window, opens the clinic - and checks that no patient's
-/// name or phone reaches the screen at any point.
+/// name or phone reaches the screen at any point. Then the Themes tab: both festive themes are
+/// there, a blank greeting is refused in words, and a save goes through.
 /// </summary>
 public sealed class PlatformHealthWorkflow() : Workflow(
     key: "PlatformHealth",
@@ -97,6 +98,32 @@ public sealed class PlatformHealthWorkflow() : Workflow(
             {
                 await c.Button("← All clinics").ClickAsync();
                 await WorkflowContext.Expect(row).ToBeVisibleAsync();
+            });
+
+        var greeting = c.Page.Locator("#fest-greet-Christmas");
+
+        await c.StepAsync(
+            "Themes lists Christmas and Sankranthi, both off as they ship, each with a preview.",
+            async () =>
+            {
+                await c.Button("Themes", exact: true).ClickAsync();
+                await c.ExpectVisibleAsync("Festive themes");
+                await WorkflowContext.Expect(c.Button("Save Christmas")).ToBeVisibleAsync();
+                await WorkflowContext.Expect(c.Button("Save Sankranthi")).ToBeVisibleAsync();
+                await WorkflowContext.Expect(c.Page.Locator(".festive-preview")).ToHaveCountAsync(2);
+                await WorkflowContext.Expect(greeting).ToHaveValueAsync("Merry Christmas from {clinic}");
+            });
+
+        await c.StepAsync(
+            "A theme without a greeting is refused in words; with it back, it saves (still off, so no clinic changes).",
+            async () =>
+            {
+                await greeting.FillAsync("");
+                await c.Button("Save Christmas").ClickAsync();
+                await c.ExpectVisibleAsync("Write the greeting the clinics will see.");
+                await greeting.FillAsync("Merry Christmas from {clinic}");
+                await c.Button("Save Christmas").ClickAsync();
+                await c.ExpectVisibleAsync("Saved. It is off, so no clinic sees it.");
             });
     }
 }

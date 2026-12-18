@@ -1,4 +1,6 @@
-import { useGeneralSettings } from '../settings/SettingsContext';
+import { useGeneralSettings, useSettings } from '../settings/SettingsContext';
+import { FestiveGreeting, FestiveHeaderStrip, FestiveSpareScene } from '../festive/FestiveDecor';
+import { festiveKind, greetingText, setFestiveHidden, useFestiveHidden, useFestiveRoot } from '../festive/festive';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
@@ -108,6 +110,13 @@ export function AppShell() {
   // into view when it changes - `nearest`, so a report already on screen does
   // not make the menu jump.
   const activeReportRef = useRef<HTMLAnchorElement>(null);
+
+  // The festive theme support scheduled, unless this clinic or this person switched it off.
+  const { festive } = useSettings();
+  const festiveHidden = useFestiveHidden();
+  const festivity = festiveKind(festive, festiveHidden);
+  useFestiveRoot(festivity);
+  const screenRef = useRef<HTMLElement>(null);
 
   const [chosenGroups, setChosenGroups] = useState<OpenGroups | null>(readOpenGroups);
   const openGroups = useMemo(
@@ -256,10 +265,14 @@ export function AppShell() {
       { label: density === 'dense' ? 'Use comfortable rows' : 'Use dense rows', group: 'Actions', run: toggleDensity, combo: 'mod+shift+d' },
       { label: navOpen ? 'Collapse the menu to icons' : 'Show menu names', group: 'Actions', run: toggleNav, combo: 'mod+b' },
       { label: 'Change password', group: 'Actions', run: () => navigate('/change-password') },
+      ...(festive?.kind
+        ? [{ label: festiveHidden ? 'Show the festive decorations' : 'Hide the festive decorations', group: 'Actions',
+             run: () => setFestiveHidden(!festiveHidden) }]
+        : []),
       { label: 'Keyboard shortcuts', group: 'Actions', run: () => setSheetOpen(true), combo: '?' },
       { label: 'Sign out', group: 'Actions', run: onLogout },
     ],
-    [effectiveTheme, density, navOpen, toggleTheme, toggleDensity, toggleNav, navigate, onLogout],
+    [effectiveTheme, density, navOpen, toggleTheme, toggleDensity, toggleNav, navigate, onLogout, festive?.kind, festiveHidden],
   );
 
   const openPalette = useCallback(() => setPaletteOpen(true), []);
@@ -402,7 +415,7 @@ export function AppShell() {
         </div>
       </aside>
 
-      <div className="shell-content">
+      <div className={festivity ? 'shell-content festive-frame' : 'shell-content'}>
         <header className="topbar">
           <div className="topbar-clinic">
             {session?.clinicName ?? 'Sivayaan HMS'}
@@ -419,6 +432,9 @@ export function AppShell() {
             <span className="kbd">{describeCombo('mod+k')}</span>
           </button>
 
+          <FestiveGreeting kind={festivity} text={greetingText(festive?.greeting, session?.clinicName)}
+                           local={festive?.greetingLocal} />
+
           <div className="topbar-right">
             <button type="button" className="icon-btn" onClick={toggleDensity}
                     title={density === 'dense' ? 'Comfortable rows' : 'Dense rows'} aria-label="Row density">
@@ -433,9 +449,14 @@ export function AppShell() {
               <IconHelp />
             </button>
           </div>
+
+          <FestiveHeaderStrip kind={festivity} />
         </header>
 
-        <main className="shell-content">
+        {/* Before the screen in the document, so its own dropdowns and menus draw above it. */}
+        <FestiveSpareScene kind={festivity} content={screenRef} />
+
+        <main className="shell-content" ref={screenRef}>
           {opensScreen(role, location.pathname) ? <Outlet /> : <Navigate to={frontDeskHome(general)} replace />}
         </main>
       </div>

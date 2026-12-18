@@ -2353,3 +2353,28 @@ public class EnterpriseActivity
     public string Kind { get; set; } = string.Empty;
     public int Count { get; set; }
 }
+
+/// <summary>
+/// A festive theme - Christmas, Sankranthi - and when and where it shows. Platform-wide, one row per
+/// kind, edited only by platform support (FestiveThemeService). It decorates the clinic's screens
+/// and its waiting-room board between <see cref="StartsOn"/> and <see cref="EndsOn"/>; it never
+/// changes a printed document, a status colour or the space a screen has.
+/// </summary>
+public class FestiveTheme
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public FestiveKind Kind { get; set; }
+    public bool IsOn { get; set; }
+    /// <summary>The first day it shows, clinic-local, date only.</summary>
+    public DateTime StartsOn { get; set; }
+    /// <summary>The last day it shows, clinic-local, date only.</summary>
+    public DateTime EndsOn { get; set; }
+    public string Greeting { get; set; } = string.Empty;
+    /// <summary>The same greeting in a second language, shown below it - Telugu for Sankranthi.</summary>
+    public string? GreetingLocal { get; set; }
+    /// <summary>True: every clinic. False: only <see cref="ClinicIds"/>.</summary>
+    public bool EveryClinic { get; set; } = true;
+    public Guid[] ClinicIds { get; set; } = [];
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedBy { get; set; }
+}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { SETTINGS_CHANGED_EVENT, SettingsContext } from './SettingsContext';
-import type { GeneralSettings, WhatsAppStatus } from '../api/types';
+import type { FestiveToday, GeneralSettings, WhatsAppStatus } from '../api/types';
 import { useLoad } from '../shell/useLoad';
 
 /** Loads what SettingsContext hands out, once per signed-in session. */
@@ -16,6 +16,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [whatsApp, setWhatsApp] = useState<WhatsAppStatus | null>(null);
+  const [festive, setFestive] = useState<FestiveToday | null>(null);
 
   const load = useCallback(async () => {
     if (username === null) return;
@@ -23,6 +24,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     // Separate from the settings read: a failure here hides the WhatsApp
     // buttons and nothing else.
     void api.remembered<WhatsAppStatus>('/api/whatsapp/status').then(setWhatsApp).catch(() => setWhatsApp(null));
+    // Part of the same start-up answer. A failure only leaves the screens undecorated.
+    void api.remembered<FestiveToday>('/api/app/festive').then(setFestive).catch(() => setFestive(null));
     try {
       setGeneral(await api.remembered<GeneralSettings>('/api/settings/general'));
       setLoadedFor(username);
@@ -62,8 +65,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       error,
       refresh: () => void load(),
       whatsApp: mine ? whatsApp : null,
+      festive: mine ? festive : null,
     }),
-    [mine, general, loading, error, load, whatsApp],
+    [mine, general, loading, error, load, whatsApp, festive],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

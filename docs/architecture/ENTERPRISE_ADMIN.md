@@ -83,6 +83,15 @@ shows what was counted before.
 - **Database change.** The package carries the `EnterpriseWatch` migration (four tables, nine
   indexes); the clinic's admin applies it before starting the new API (docs/DATABASE_RELEASES.md).
 
+## Festive themes (built)
+
+Support's **Themes** tab: Christmas and Sankranthi, each with its days, greeting and clinics (every
+clinic or a list). Table `FestiveThemes` (module Enterprise, no clinic column, one row per kind,
+seeded off); `FestiveThemeService` holds the rules, `FestiveCalendar` answers "which theme today"
+for a clinic, cached 30 s. Read by `/api/app/start` (part `festive`), `/api/auth/options` and
+the waiting board. Clinic opt-out `ui.festive`. A new festival is a `FestiveKind`, a seeded row
+(migration), its drawings in `frontend/src/festive/FestiveArt.tsx` and its tokens in index.css.
+
 ---
 
 ## To do — parked

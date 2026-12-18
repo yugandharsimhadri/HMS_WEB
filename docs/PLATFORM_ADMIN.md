@@ -182,6 +182,24 @@ imported with it is untouched). The vaccine schedule, medicines and tests follow
 Behind it: `PlatformMastersController` (`api/platform/masters/...`) over
 `SharedMasterService` in the Data layer, so a separate admin portal can reuse it.
 
+### Themes — festive decorations
+
+The **Themes** tab decorates the clinics' screens for a festival: **Christmas** and **Sankranthi**
+today. For each: **On**, the first and last day it shows (at most 31 days), the greeting
+(`{clinic}` stands for the clinic's name, at most 80 characters), an optional greeting in the
+local language, and **Every clinic** or a chosen list. **Next year** moves both dates on a year;
+a preview shows the header and the picture. Two themes that are on may not overlap. Clinics see
+a change within a minute.
+
+While one is on, a clinic sees its colours in the header and the buttons, the greeting and a line
+of lights in the header, and a picture in empty space under a screen, on the waiting-room
+television and on the sign-in page (a theme for every clinic only). Nothing covers what a screen
+does or takes its room; nothing printed changes. A clinic can switch them off in Settings →
+Features; anyone can hide them on their own computer (Ctrl K).
+
+Behind it: `GET/PUT api/platform/themes[/{kind}]` on `EnterpriseController`, over
+`FestiveThemeService` (`Data/Enterprise/`).
+
 ---
 
 ## Deliberately absent

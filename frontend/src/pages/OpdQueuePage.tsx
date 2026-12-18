@@ -465,11 +465,11 @@ export function OpdQueuePage() {
           <select value={session} onChange={(e) => setSession(e.target.value as ClinicSession)}>
             {SESSIONS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
-          {/* A link rather than a button, and a new tab rather than a route
-              change: the whole point of the waiting-room screen is that it sits
-              on the second display while this one carries on working. */}
+          {/* A link drawn as a button, and a new tab rather than a route change:
+              the whole point of the waiting-room screen is that it sits on the
+              second display while this one carries on working. */}
           <a
-            className="button ghost"
+            className="link-button"
             href="/tv"
             target="_blank"
             rel="noopener"

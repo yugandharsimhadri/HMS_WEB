@@ -37,6 +37,7 @@ public sealed class ApiNegativeTests(UatFixture fixture, ITestOutputHelper outpu
     /// </summary>
     private static readonly string[] FrontDesk =
     [
+        "GET api/app/festive",
         "GET api/app/start",
         "GET api/appointments",
         "GET api/auth/options",

@@ -16,8 +16,8 @@ public sealed partial class ModuleBoundaryTests
     private static readonly Dictionary<string, string[]> Tables = new()
     {
         ["Platform"] = ["Tenants", "Users", "PasswordResetCodes", "PasswordResetTransactions", "Settings", "Counters", "AuditLog"],
-        // The Enterprise Admin watch: counts and times about how clinics use the product.
-        ["Enterprise"] = ["EnterpriseSignIns", "EnterprisePresence", "EnterpriseIssues", "EnterpriseActivity"],
+        // The Enterprise Admin watch, and the festive themes support schedules for clinics.
+        ["Enterprise"] = ["EnterpriseSignIns", "EnterprisePresence", "EnterpriseIssues", "EnterpriseActivity", "FestiveThemes"],
         ["Registry"] = ["Patients", "Doctors", "DoctorSpecialities", "DoctorSpecialityAssignments"],
         ["FrontDesk"] = ["Visits", "PrescriptionItems", "VisitDiagnosticRequests", "Appointments", "ReminderLogs"],
         ["Pharmacy"] = ["Products", "Batches", "StockEntries", "StockEntryItems", "StockAdjustments", "Sales", "SaleItems",
@@ -41,7 +41,7 @@ public sealed partial class ModuleBoundaryTests
         ["AuditLog"] = "Platform", ["AuthService"] = "Platform", ["PasswordResetFlow"] = "Platform", ["PasswordResetService"] = "Platform",
         ["SettingsCache"] = "Platform", ["SettingsService"] = "Platform", ["UserSeeder"] = "Platform", ["TenantsController"] = "Platform",
         ["UsersController"] = "Platform",
-        ["EnterpriseWatch"] = "Enterprise", ["EnterpriseRollup"] = "Enterprise",
+        ["EnterpriseWatch"] = "Enterprise", ["EnterpriseRollup"] = "Enterprise", ["FestiveThemeService"] = "Enterprise",
         ["PatientDirectory"] = "Registry", ["DoctorDirectory"] = "Registry", ["SpecialitySeeder"] = "Registry",
         ["PatientsController"] = "Registry", ["DoctorsController"] = "Registry",
         // The register and the queue are one service today; see the exceptions.

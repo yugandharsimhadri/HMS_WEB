@@ -832,9 +832,22 @@ sends anything until platform support has switched WhatsApp on for the clinic
 | **Reminders on WhatsApp** | **Send WhatsApp reminder** on the **Reminders** screen (menu) |
 | **Welcome on WhatsApp when an appointment is booked** | The welcome goes out by itself on every booking. Off, the desk can still send it with one click — [section 19](#19-appointments) |
 
+### Festive decorations
+
+Below WhatsApp. **Decorate the screens for festivals** is ticked by default. When Sivayaan
+schedules a festival (Christmas, Sankranthi), the screens take on its colours, the header shows a
+greeting and a line of lights, and a picture appears in empty space at the bottom of a screen;
+the waiting-room television shows the lights and the greeting. Nothing you use is covered and no
+screen gets smaller - on a full screen there is simply no picture. Nothing printed changes.
+Untick it and **Save features** to keep the usual look for the whole clinic.
+
+Anyone who prefers the usual look on their own computer can press **Ctrl K** and choose **Hide
+the festive decorations** (**Show the festive decorations** brings them back). It is remembered
+on that computer only.
+
 ### Concession limits
 
-Below WhatsApp, one block per kind of bill that is switched on — OPD fee,
+Below that, one block per kind of bill that is switched on — OPD fee,
 Pharmacy bill, Diagnostics bill, Lab bill, Procedure bill, Dental case, IP bill —
 each with two boxes:
 

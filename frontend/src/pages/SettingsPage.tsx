@@ -1110,6 +1110,16 @@ function ModulesTab() {
       </fieldset>
 
       <fieldset className="ip-rules">
+        <legend>Festive decorations</legend>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={general.festiveDecorations}
+                 onChange={() => setGeneral({ ...general, festiveDecorations: !general.festiveDecorations })} />
+          <span>Decorate the screens for festivals <span className="hint">(Christmas, Sankranthi and others when Sivayaan schedules them: the festive colours, a greeting and a line of lights in the header and on the waiting-room television, and a picture in empty space at the bottom of a screen - never over anything you use, and nothing printed changes)</span></span>
+        </label>
+        <p className="hint">Anyone can hide them on their own computer from the search box (Ctrl K) &gt; Hide the festive decorations.</p>
+      </fieldset>
+
+      <fieldset className="ip-rules">
         <legend>Concession limits</legend>
         <p className="hint">
           <strong>Limit</strong>: the most concession each bill may carry, as a percentage of that bill. 0 means only an Admin can give one.

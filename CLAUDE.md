@@ -187,6 +187,7 @@ route in the application that returns a clinic's data. Anything added to it, or 
   `WaitingDisplayTests.The_board_sends_nothing_but_tokens_names_and_counts` asserts it on the
   serialized JSON, so adding a field to `DisplayToken`/`DisplayDoctor` fails the suite until the
   test is changed deliberately.
+  Beside them the board carries the festive theme of the day (`festive`: kind and greeting only).
 - **No date parameter on the public route**, ever: an address that can be walked backwards through
   the week is a list of who attended this clinic.
 - The key is resolved with `IgnoreQueryFilters()` once, then all real work goes through
@@ -278,6 +279,21 @@ tables belong to the **Enterprise** module, are not `BaseEntity` and are read on
 `EnterpriseWatch.Timestamp(...)` - an untyped `DateTime` parameter is sent "with time zone" and
 Npgsql refuses it. A new table that should count as activity goes in `EnterpriseRollup.Kinds`
 with a `(TenantId, CreatedAt)` index.
+
+## Festive themes (`frontend/src/festive/`, console **Themes** tab)
+
+Support schedules Christmas / Sankranthi (`FestiveThemes`, module Enterprise, `FestiveThemeService`);
+a clinic opts out in Settings (`ui.festive`), a person with Ctrl K. The rule they were built to:
+**never over anything a screen does, never taking any of its room.**
+- Only the accent tokens and the header bar change colour (`:root[data-festive]`, set by
+  `useFestiveRoot`); never `--c-ok/-warn/-crit/-info`, never a size, never a print.
+- The strip lives inside the header's own bottom 7px; the greeting is the first thing to shrink and
+  goes below 1180px. The picture is drawn only in measured empty space under a screen
+  (`FestiveSpareScene` / `useSpareSpace`), absolutely placed, `pointer-events: none`. A new place
+  to decorate measures its space the same way; never reserve room for it.
+- Every colour of the drawings is a `--c-fest-*` token with a dark value (index.css section 7).
+- Anonymous routes (sign-in options, the public board) carry only `{ kind, greeting,
+  greetingLocal }`. One theme a day: two that are on may not overlap.
 
 ## The phone version (`frontend/src/mobile/`)
 

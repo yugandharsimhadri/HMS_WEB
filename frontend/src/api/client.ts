@@ -178,6 +178,7 @@ const TOGETHER: Record<string, [from: string, name: string]> = {
   '/api/settings/document-theme': ['/api/app/start', 'documentTheme'],
   '/api/settings/pharmacy': ['/api/app/start', 'pharmacy'],
   '/api/doctors': ['/api/app/start', 'doctors'],
+  '/api/app/festive': ['/api/app/start', 'festive'],
   '/api/dentist/procedures': ['/api/dentist/lists', 'procedures'],
   '/api/dentist/packages': ['/api/dentist/lists', 'packages'],
   '/api/dentist/replacements': ['/api/dentist/lists', 'replacements'],

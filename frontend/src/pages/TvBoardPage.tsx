@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { DisplayBoard, DisplayDoctor } from '../api/types';
 import { useLoad } from '../shell/useLoad';
+import { FestiveHeaderStrip } from '../festive/FestiveDecor';
+import { festiveKind, greetingText, useFestiveRoot } from '../festive/festive';
 import {
   clockText, dateText, panelsToShow, pickableDoctors, sizeClass, troubleText, waitingText,
   type BoardTrouble,
@@ -179,6 +181,9 @@ export function TvBoardPage() {
   };
 
   const panels = panelsToShow(board, chosen);
+  // The festive theme rides on the board itself: no second request from the television.
+  const festivity = festiveKind(board?.festive, false);
+  useFestiveRoot(festivity);
   const doctors = pickableDoctors(board);
 
   return (
@@ -189,6 +194,7 @@ export function TvBoardPage() {
           {dateText(now)}
           <strong>{clockText(now)}</strong>
         </span>
+        <FestiveHeaderStrip kind={festivity} />
       </header>
 
       <main className="tv-grid">
@@ -209,6 +215,12 @@ export function TvBoardPage() {
 
       <footer className="tv-foot">
         <span>Please wait for your token to be called.</span>
+        {festivity && board?.festive && (
+          <span className="tv-festive">
+            {greetingText(board.festive.greeting, board.clinicName)}
+            {board.festive.greetingLocal ? ` · ${board.festive.greetingLocal}` : ''}
+          </span>
+        )}
         {trouble === 'offline' && board && <span className="tv-stale">Reconnecting…</span>}
       </footer>
 

@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PLATFORM_ADMIN_ROLE, useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
-import { usePasswordResetEnabled } from '../auth/usePasswordResetEnabled';
+import { useAuthOptions } from '../auth/usePasswordResetEnabled';
+import { FestiveSpareScene } from '../festive/FestiveDecor';
+import { festiveKind, greetingText, useFestiveHidden, useFestiveRoot } from '../festive/festive';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -21,7 +23,12 @@ export function LoginPage() {
 
   // PasswordReset:Enabled on the server. Off, there is no self-service route
   // and the admin resets passwords, so the link is not offered.
-  const resetEnabled = usePasswordResetEnabled();
+  const options = useAuthOptions();
+  const resetEnabled = options?.passwordResetEnabled !== false;
+  // Only a theme meant for every clinic: nobody has said which clinic they are from yet.
+  const festivity = festiveKind(options?.festive, useFestiveHidden());
+  useFestiveRoot(festivity);
+  const pageRef = useRef<HTMLDivElement>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -49,8 +56,15 @@ export function LoginPage() {
   };
 
   return (
-    <div className="auth-page">
+    <div className={festivity ? 'auth-page festive-frame' : 'auth-page'} ref={pageRef}>
+      <FestiveSpareScene kind={festivity} content={pageRef} />
       <form className="auth-card" onSubmit={onSubmit}>
+        {festivity && options?.festive && (
+          <p className="auth-festive">
+            {greetingText(options.festive.greeting, null)}
+            {options.festive.greetingLocal && <small>{options.festive.greetingLocal}</small>}
+          </p>
+        )}
         <h1>Sivayaan HMS</h1>
         <p className="auth-subtitle">Sign in to your clinic</p>
         {expired && (

@@ -36,7 +36,7 @@ public record ResetStepResponse(string Status, string Message, int? RemainingAtt
 /// <param name="SivaComEnabled">SivaCom:Enabled. False (the default): the
 /// original forgot-password page and endpoints, exactly as before SivaCom.
 /// True: the three-step page backed by SivaCom OTPs.</param>
-public record AuthOptionsResponse(bool PasswordResetEnabled, bool SivaComEnabled);
+public record AuthOptionsResponse(bool PasswordResetEnabled, bool SivaComEnabled, SivayaanHMS.Data.Enterprise.FestiveToday Festive);
 
 /// <summary>
 /// What the "send me a code" screen is told: one sentence, byte-for-byte the
@@ -88,7 +88,8 @@ public class AuthController(
     Microsoft.Extensions.Options.IOptions<SivaComOptions> sivaComOptions,
     Microsoft.Extensions.Options.IOptions<MessagingOptions> messagingOptions,
     ILogger<AuthController> logger,
-    SivayaanHMS.Data.Enterprise.EnterpriseWatch watch) : ControllerBase
+    SivayaanHMS.Data.Enterprise.EnterpriseWatch watch,
+    SivayaanHMS.Data.Enterprise.FestiveCalendar festive) : ControllerBase
 {
     private const string ResetDisabled =
         "Self-service password reset is turned off. Ask your clinic admin to reset your password.";
@@ -109,7 +110,8 @@ public class AuthController(
     /// the same for every caller: it describes this deployment, not any account.
     /// </summary>
     [HttpGet("options")]
-    public ActionResult<AuthOptionsResponse> Options() => Ok(new AuthOptionsResponse(ResetEnabled, SivaComEnabled));
+    public async Task<ActionResult<AuthOptionsResponse>> Options()
+        => Ok(new AuthOptionsResponse(ResetEnabled, SivaComEnabled, await festive.TodayForEveryClinicAsync(HttpContext.RequestAborted)));
 
     // Deliberately one message for every way this can fail. Telling an
     // anonymous caller "no such clinic" or "no such user" turns the login

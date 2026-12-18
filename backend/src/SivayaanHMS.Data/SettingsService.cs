@@ -385,6 +385,12 @@ public class GeneralSettings
     public bool WhatsAppWelcome { get; set; }
 
     /// <summary>
+    /// On by default. Whether this clinic shows the festive theme platform support schedules -
+    /// Christmas, Sankranthi - on its screens and waiting-room board. Off keeps its usual colours.
+    /// </summary>
+    public bool FestiveDecorations { get; set; } = true;
+
+    /// <summary>
     /// Whether at least one clinical module — OPD, Pharmacy, or any of the
     /// newer ones — is switched on. All seven off at once would leave an
     /// empty nav bar and an unusable application, so
@@ -526,6 +532,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
     private const string KeyWhatsAppPrescriptions = "whatsapp.prescriptions";
     private const string KeyWhatsAppReminders = "whatsapp.reminders";
     private const string KeyWhatsAppWelcome = "whatsapp.welcome";
+    private const string KeyFestiveDecorations = "ui.festive";
 
     // ── Waiting-room display ───────────────────────────────────────────────
     private const string KeyWaitingDisplayEnabled = "display.enabled";
@@ -728,6 +735,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
             WhatsAppPrescriptions = Bool(map, KeyWhatsAppPrescriptions),
             WhatsAppReminders = Bool(map, KeyWhatsAppReminders),
             WhatsAppWelcome = Bool(map, KeyWhatsAppWelcome),
+            FestiveDecorations = BoolDefault(map, KeyFestiveDecorations, true),
         };
     }
 
@@ -801,6 +809,7 @@ public class SettingsService(IDbContextFactory<AppDbContext> factory)
         await SetAsync(db, KeyWhatsAppPrescriptions, settings.WhatsAppPrescriptions.ToString());
         await SetAsync(db, KeyWhatsAppReminders, settings.WhatsAppReminders.ToString());
         await SetAsync(db, KeyWhatsAppWelcome, settings.WhatsAppWelcome.ToString());
+        await SetAsync(db, KeyFestiveDecorations, settings.FestiveDecorations.ToString());
 
         await db.SaveChangesAsync();
     }

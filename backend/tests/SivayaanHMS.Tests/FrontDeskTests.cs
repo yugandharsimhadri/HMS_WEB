@@ -26,6 +26,7 @@ public sealed class FrontDeskTests
     /// <summary>Every endpoint a Reception login may call, as "VERB route".</summary>
     private static readonly string[] Open =
     [
+        "GET api/app/festive",
         "GET api/app/start",
         "GET api/appointments",
         "GET api/auth/options",

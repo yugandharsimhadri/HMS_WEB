@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { GeneralSettings, WhatsAppStatus } from '../api/types';
+import type { FestiveToday, GeneralSettings, WhatsAppStatus } from '../api/types';
 
 /**
  * The clinic's module switches, fetched once per session instead of once per
@@ -37,6 +37,9 @@ export interface SettingsContextValue {
   /** Which WhatsApp buttons to show. Null until loaded, or if it could not
    *  be read - the buttons then simply do not appear. */
   whatsApp: WhatsAppStatus | null;
+  /** The festive theme the clinic shows today. Null until loaded or if it could not be read:
+   *  the screens then simply look as they always do. */
+  festive: FestiveToday | null;
 }
 
 export const SettingsContext = createContext<SettingsContextValue | null>(null);

@@ -12,6 +12,64 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### OPD queue: Waiting-room screen is a button
+
+**Waiting-room screen ↗** on the OPD queue was drawn as a plain underlined link beside the date,
+session and Book visit; it is now an ordinary button of the same height. Still a link underneath
+(`a.link-button`, a new class in index.css that wears the button's look), so it still opens the board
+in its own tab, ready to drag onto the television.
+
+### Festive themes: Christmas and Sankranthi, scheduled from the support console
+
+Platform support can now decorate every clinic's screens for a festival, or only chosen clinics:
+**Christmas** (red and white, coloured lights, trees, presents, a snowman, Santa waving, a
+reindeer) and **Sankranthi** (marigold, a mango-leaf thoranam, sugarcane, a kolam, the pongal pot
+boiling over, a bullock cart and a decorated bull). The rule they were built to: nothing a screen
+does is covered, and no screen loses any room.
+
+- **What a clinic sees, while a theme is on:**
+  - The header bar in the theme's colour (same 48px, same controls), with a line of lights
+    inside its bottom 7px, below the controls.
+  - The greeting beside the search box (`Merry Christmas from {clinic}`, an optional line in the
+    local language). It shrinks first and is hidden below 1180px wide, before the search box or a
+    button would give up any room.
+  - The accent (buttons, the selected menu item) in the theme's colour. The ok / warning /
+    critical / info colours never change, and nothing printed changes.
+  - A picture in **empty space under a screen**, out of the flow and taking no clicks. It is drawn
+    only when the space is there, measured as the screen changes, and goes the moment a list grows
+    into it (`useSpareSpace`). It never sits over a card's empty lower part.
+  - The waiting-room television: the lights inside the top of its header and the greeting in its
+    footer; token sizes untouched. The sign-in page: the greeting in the card, the picture below
+    it (only a theme for every clinic: nobody has said which clinic they are from yet).
+  - Dark mode has its own sky, ground and accent. Animations (twinkling lights, Santa's wave,
+    steam) stop for anyone whose device asks for less motion.
+- **Switching it off.** A clinic: Settings → Features → **Festive decorations** (on by default,
+  `ui.festive`). One person on one computer: Ctrl K → **Hide the festive decorations**
+  (`localStorage["sivayaanhms:festive-hidden"]`). The phone version is not decorated.
+- **Console → Themes** (support): per theme, On, the first and last day (at most 31 days),
+  the greeting (at most 80 characters, `{clinic}` for the name), the local greeting, every
+  clinic or a chosen list, **Next year**, and a live preview. After a save it says when clinics will
+  see it ("It starts on 20 Dec 2026, in 2 days; until then clinics see nothing"), so a theme saved
+  ahead of its first day is not mistaken for one that does not work. Refusals, as sentences: blank
+  greeting, last day before first, over 31 days, no clinic chosen, a clinic no longer registered,
+  and **two themes that are on may not overlap** ("Christmas is on from 20 Dec to 1 Jan 2027,
+  which overlaps. ..."). Both ship **off**; the dates seeded are 20 Dec - 1 Jan and 13 - 17 Jan, and
+  the Sankranthi theme greets "Happy Makara Sankranthi from {clinic}" with the Telugu line
+  "మకర సంక్రాంతి శుభాకాంక్షలు" (support can change either).
+- **Endpoints:** `GET /api/app/festive` (`[FrontDesk]`, also a part of `/api/app/start`, so the
+  start-up stays one call); `GET /api/platform/themes`, `PUT /api/platform/themes/{kind}`
+  (platform support). `GET /api/auth/options` and the waiting board (`DisplayBoard.festive`)
+  carry `{ kind, greeting, greetingLocal }` and nothing else about the clinic.
+- **Migration `FestiveThemes` (DATABASE CHANGE):** table `FestiveThemes` (no clinic column, one
+  row per kind, `ClinicIds uuid[]`), two rows inserted, both off. Module **Enterprise**.
+- **Reading it costs nothing per request:** the two rows are cached 30 s per server
+  (`FestiveCalendar`), dropped when support saves.
+- Files: `Data/Enterprise/FestiveThemeService.cs` (rules, `FestiveCalendar`), `AppController`,
+  `EnterpriseController`, `AuthController`, `WaitingDisplayService`; `frontend/src/festive/`
+  (`FestiveArt.tsx` drawings, `FestiveDecor.tsx` placement, `festive.ts` helpers and
+  `useSpareSpace`), `pages/PlatformThemesPanel.tsx`, section 7 of `index.css` (`--c-fest-*`).
+  Tests: `FestiveThemeTests` (QA); `FrontDeskTests` and `ApiNegativeTests` list the new route.
+
 ### Tests by suite, an API sweep, and three server errors turned into sentences
 
 The whole system was tested and the tests sorted into suites: **Dev** (no database, 231), **QA**

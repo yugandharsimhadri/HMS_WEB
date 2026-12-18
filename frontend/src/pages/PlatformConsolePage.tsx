@@ -5,6 +5,7 @@ import type { PlatformAdminAccount, PlatformClinic, PlatformMessaging, ResetPass
 import { PlatformUsagePanel } from './PlatformUsagePanel';
 import { PlatformHealthPanel } from './PlatformHealthPanel';
 import { PlatformMastersPanel } from './PlatformMastersPanel';
+import { PlatformThemesPanel } from './PlatformThemesPanel';
 import { useLoad } from '../shell/useLoad';
 
 /** Empty string is what a cleared date input gives back, and it means "no
@@ -33,7 +34,7 @@ export function PlatformConsolePage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'health' | 'usage' | 'clinics' | 'masters'>('health');
+  const [view, setView] = useState<'health' | 'usage' | 'clinics' | 'masters' | 'themes'>('health');
   const [messaging, setMessaging] = useState<PlatformMessaging | null>(null);
 
   const load = useCallback(async () => {
@@ -162,11 +163,15 @@ export function PlatformConsolePage() {
         <button type="button" className={view === 'masters' ? 'tab active' : 'tab'} onClick={() => setView('masters')}>
           Shared masters
         </button>
+        <button type="button" className={view === 'themes' ? 'tab active' : 'tab'} onClick={() => setView('themes')}>
+          Themes
+        </button>
       </div>
 
       {view === 'health' && <PlatformHealthPanel />}
       {view === 'usage' && <PlatformUsagePanel />}
       {view === 'masters' && <PlatformMastersPanel />}
+      {view === 'themes' && <PlatformThemesPanel clinics={clinics} />}
 
       {view === 'clinics' && (<>
       {error && <p className="auth-error">{error}</p>}

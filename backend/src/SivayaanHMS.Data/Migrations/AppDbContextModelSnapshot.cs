@@ -2184,6 +2184,82 @@ namespace SivayaanHMS.Data.Migrations
                     b.ToTable("EnterpriseSignIns");
                 });
 
+            modelBuilder.Entity("SivayaanHMS.Core.FestiveTheme", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("ClinicIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<DateTime>("EndsOn")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("EveryClinic")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Greeting")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("GreetingLocal")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("IsOn")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("StartsOn")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind")
+                        .IsUnique();
+
+                    b.ToTable("FestiveThemes");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("6f1c2a52-6d4e-4b8e-9a51-0c1d2e3f4a01"),
+                            ClinicIds = new Guid[0],
+                            EndsOn = new DateTime(2027, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            EveryClinic = true,
+                            Greeting = "Merry Christmas from {clinic}",
+                            IsOn = false,
+                            Kind = "Christmas",
+                            StartsOn = new DateTime(2026, 12, 20, 0, 0, 0, 0, DateTimeKind.Unspecified)
+                        },
+                        new
+                        {
+                            Id = new Guid("6f1c2a52-6d4e-4b8e-9a51-0c1d2e3f4a02"),
+                            ClinicIds = new Guid[0],
+                            EndsOn = new DateTime(2027, 1, 17, 0, 0, 0, 0, DateTimeKind.Unspecified),
+                            EveryClinic = true,
+                            Greeting = "Happy Makara Sankranthi from {clinic}",
+                            GreetingLocal = "మకర సంక్రాంతి శుభాకాంక్షలు",
+                            IsOn = false,
+                            Kind = "Sankranthi",
+                            StartsOn = new DateTime(2027, 1, 13, 0, 0, 0, 0, DateTimeKind.Unspecified)
+                        });
+                });
+
             modelBuilder.Entity("SivayaanHMS.Core.GrowthMeasurement", b =>
                 {
                     b.Property<Guid>("Id")
