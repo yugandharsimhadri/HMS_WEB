@@ -37,6 +37,12 @@ the platform was heading for 50+ hospitals on one VM (API and PostgreSQL togethe
    moment any setting is saved through `AppDbContext`. Read them through
    `SettingsService`, and write them through `AppDbContext` (not raw SQL) so the cache
    hears about it.
+8. **The Enterprise Admin watch adds no database work to a clinic request.** Requests,
+   refusals and sign-ins are counted in memory (`EnterpriseWatch`) and saved once a minute
+   by `EnterpriseWatchWorker`; records per user are recounted every 15 minutes from the rows'
+   own `CreatedAt` / `CreatedByUserId`, one clinic at a time through the `(TenantId, CreatedAt)`
+   index each counted table has. Anything new it watches follows the same pattern: never a
+   write, a query or an await on the request path (docs/architecture/ENTERPRISE_ADMIN.md).
 
 ## Before a release: the load test
 

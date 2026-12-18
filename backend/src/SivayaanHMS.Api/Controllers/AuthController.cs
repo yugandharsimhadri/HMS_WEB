@@ -87,7 +87,8 @@ public class AuthController(
     Microsoft.Extensions.Options.IOptions<PasswordResetOptions> resetOptions,
     Microsoft.Extensions.Options.IOptions<SivaComOptions> sivaComOptions,
     Microsoft.Extensions.Options.IOptions<MessagingOptions> messagingOptions,
-    ILogger<AuthController> logger) : ControllerBase
+    ILogger<AuthController> logger,
+    SivayaanHMS.Data.Enterprise.EnterpriseWatch watch) : ControllerBase
 {
     private const string ResetDisabled =
         "Self-service password reset is turned off. Ask your clinic admin to reset your password.";
@@ -143,14 +144,23 @@ public class AuthController(
         await using var lookup = new TenantScopedDbContextFactory(dbOptions, Guid.Empty).CreateDbContext();
         var tenant = await lookup.Tenants.FirstOrDefaultAsync(t => t.Slug == clinicSlug);
 
-        if (tenant is null || !tenant.IsActive) return Unauthorized(InvalidMessage);
+        if (tenant is null) return Unauthorized(InvalidMessage);
+        if (!tenant.IsActive)
+        {
+            Watched(tenant.Id, Guid.Empty, request.Username, SignInOutcome.Refused);
+            return Unauthorized(InvalidMessage);
+        }
 
         var factory = new TenantScopedDbContextFactory(dbOptions, tenant.Id);
         var authService = new AuthService(factory, clock);
 
         var result = await authService.LoginAsync(request.Username, request.Password);
 
-        if (result.Outcome == LoginOutcome.Failed) return Unauthorized(InvalidMessage);
+        if (result.Outcome == LoginOutcome.Failed)
+        {
+            Watched(tenant.Id, result.AccountId ?? Guid.Empty, request.Username, SignInOutcome.Refused);
+            return Unauthorized(InvalidMessage);
+        }
 
         // Licence is checked *after* the password, never before. The message
         // names the clinic and its expiry date, which is only safe to show
@@ -160,6 +170,7 @@ public class AuthController(
         if (LicenseRules.IsExpired(tenant.LicenseExpiresOn, clock.Now))
         {
             var expiry = tenant.LicenseExpiresOn!.Value;
+            Watched(tenant.Id, result.User!.Id, request.Username, SignInOutcome.LicenceExpired);
             return StatusCode(StatusCodes.Status402PaymentRequired,
                 $"{tenant.ClinicName}'s licence expired on {expiry:d MMMM yyyy}. " +
                 "Your records are safe and untouched — contact Sivayaan support to renew.");
@@ -167,9 +178,25 @@ public class AuthController(
 
         var user = result.User!;
         var token = tokens.IssueToken(tenant.Id, user);
+        Watched(tenant.Id, user.Id, user.Username, SignInOutcome.SignedIn);
 
         return Ok(new LoginResponse(
             token, user.Username, user.Role.ToString(), user.MustChangePassword, tenant.ClinicName));
+    }
+
+    /// <summary>Notes a sign-in at a real clinic for the Enterprise Admin watch: in memory,
+    /// saved later, and never allowed to fail or slow the sign-in itself.</summary>
+    private void Watched(Guid tenantId, Guid userId, string username, SignInOutcome outcome)
+    {
+        try
+        {
+            watch.SignIn(tenantId, userId, username, outcome,
+                SivayaanHMS.Data.Enterprise.EnterpriseWatch.DeviceOf(Request.Headers.UserAgent), clock.Now);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Enterprise watch: a sign-in was not noted.");
+        }
     }
 
     /// <summary>

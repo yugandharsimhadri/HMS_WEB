@@ -356,6 +356,13 @@ public class OpdService(IDbContextFactory<AppDbContext> factory, IClock clock, I
     {
         await using var db = await factory.CreateDbContextAsync();
 
+        // Said in words rather than left to the database's foreign keys, which answer a
+        // missing or stale id with a server error the desk cannot read.
+        if (patientId == Guid.Empty) throw new InvalidOperationException("Pick a patient before booking.");
+        if (doctorId == Guid.Empty) throw new InvalidOperationException("Pick a doctor before booking.");
+        if (!await db.PatientExistsAsync(patientId)) throw new InvalidOperationException("That patient no longer exists.");
+        if (!await db.DoctorExistsAsync(doctorId)) throw new InvalidOperationException("That doctor no longer exists.");
+
         // A review rides on an earlier paid visit; otherwise a package's
         // consultation was paid for on the package bill. Either way no fee.
         if (feeWaivedAgainstVisitId is not null) package = null;

@@ -230,6 +230,15 @@ builder.Services.Configure<PlatformAdminOptions>(
     builder.Configuration.GetSection(PlatformAdminOptions.SectionName));
 builder.Services.AddSingleton<PlatformAdminService>();
 
+// The Enterprise Admin watch: counts in memory on the request path, saved and recounted by
+// the worker, read by the console. Enterprise:WatchEnabled (on by default) off stops the
+// counting and the worker; the console then shows what was counted before.
+var enterpriseWatch = builder.Configuration.GetValue("Enterprise:WatchEnabled", true);
+builder.Services.AddSingleton<SivayaanHMS.Data.Enterprise.EnterpriseWatch>();
+builder.Services.AddSingleton<SivayaanHMS.Data.Enterprise.EnterpriseRollup>();
+builder.Services.AddScoped<SivayaanHMS.Data.Enterprise.EnterpriseHealthService>();
+if (enterpriseWatch) builder.Services.AddHostedService<SivayaanHMS.Api.Enterprise.EnterpriseWatchWorker>();
+
 var platformAdmin = builder.Configuration.GetSection(PlatformAdminOptions.SectionName)
     .Get<PlatformAdminOptions>() ?? new PlatformAdminOptions();
 
@@ -453,6 +462,8 @@ app.UseAuthentication();
 // After sign-in is read, so each line can say who; before everything that can fail. See RequestLog.
 SivayaanHMS.Api.RequestLog.UseRequestLog(app);
 app.UseAuthorization();
+// After authorization, so only requests a clinic user was allowed to make are counted.
+if (enterpriseWatch) app.UseMiddleware<SivayaanHMS.Api.Enterprise.EnterpriseWatchMiddleware>();
 
 app.MapControllers();
 

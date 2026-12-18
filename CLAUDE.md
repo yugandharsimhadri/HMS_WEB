@@ -11,6 +11,7 @@ Read next, only as needed:
 - `docs/DATABASE_RELEASES.md` — how a release migrates the clinic's real database.
 - `docs/PERFORMANCE.md` — many clinics on one server: rules, load test, tuning.
 - `docs/SHARED_MASTERS.md` — lists kept once for every clinic, and how to add one.
+- `docs/architecture/ENTERPRISE_ADMIN.md` — the platform's own module: phase 1 (watch) built, phases 2–3 a to-do list.
 - `docs/architecture/MODULAR_API_PLAN.md` — fewer API calls, shared patient search and lab results, modules: phases 0–4 built, 5–6 (separate APIs) only if needed.
 - `dev/README.md` — the scripts below in detail.
 
@@ -257,6 +258,19 @@ shown to the dentist only once Verified/Completed. Tests can be cancelled only w
   and the saved Dose/Frequency notation all live in `clinical/rxForms.ts` — change them there, not
   in `ConsultationPage`. A `Vaccine` line prints without frequency/days/qty (`GivenOnce`).
 - Search boxes search as you type (debounced, latest answer wins); Enter still searches at once.
+
+## Enterprise Admin watch (`Data/Enterprise/`, console **Health** tab)
+
+How every clinic is doing, for platform support (`docs/architecture/ENTERPRISE_ADMIN.md`).
+**Nothing on a clinic's request path but a counter in memory**: `EnterpriseWatchMiddleware` and
+the login count into `EnterpriseWatch`; `EnterpriseWatchWorker` saves every minute and
+`EnterpriseRollup` recounts records from `CreatedAt` / `CreatedByUserId` every 15 minutes. Never
+keep a refusal's message (it can name a patient) or a typed name that matched no account. Its four
+tables belong to the **Enterprise** module, are not `BaseEntity` and are read only by
+`EnterpriseHealthService` (counts and times, never a row). Raw SQL times go through
+`EnterpriseWatch.Timestamp(...)` - an untyped `DateTime` parameter is sent "with time zone" and
+Npgsql refuses it. A new table that should count as activity goes in `EnterpriseRollup.Kinds`
+with a `(TenantId, CreatedAt)` index.
 
 ## The phone version (`frontend/src/mobile/`)
 

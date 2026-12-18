@@ -388,3 +388,27 @@ public enum ConcessionBill
     Dental,
     Inpatient
 }
+
+/// <summary>How a sign-in ended, for the Enterprise Admin watch (EnterpriseSignIn). Stored as text.</summary>
+public enum SignInOutcome
+{
+    SignedIn = 1,
+    /// <summary>Wrong password, an unknown name at a real clinic, a switched-off account or clinic.</summary>
+    Refused,
+    LicenceExpired
+}
+
+/// <summary>What kind of screen a request came from, read from the browser's User-Agent. Stored as text.</summary>
+public enum ClientDevice
+{
+    Desktop = 1,
+    Phone,
+    Tablet
+}
+
+/// <summary>Something that went wrong for a clinic user: a rule said no (400), or the server failed (500). Stored as text.</summary>
+public enum WatchIssueKind
+{
+    Refused = 1,
+    Failed
+}

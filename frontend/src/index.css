@@ -2905,3 +2905,41 @@ body.tv-body { overflow: hidden; }
   padding-top: 10px;
   border-top: 1px solid var(--c-line);
 }
+
+/* ── Enterprise Admin watch (PlatformHealthPanel, PlatformClinicWatch) ── */
+.badge.watch-atrisk { background: var(--c-crit-weak); color: var(--c-crit); }
+.badge.watch-slipping { background: var(--c-warn-weak); color: var(--c-warn); }
+.badge.watch-notstarted { background: var(--c-surface-3); color: var(--c-text-2); }
+.badge.watch-steady { background: var(--c-info-weak); color: var(--c-info); }
+.badge.watch-thriving { background: var(--c-ok-weak); color: var(--c-ok); }
+.badge.watch-off { background: var(--c-surface-3); color: var(--c-text-3); }
+.watch-crit, .kpi-value.watch-crit { color: var(--c-crit); }
+.watch-warn, .kpi-value.watch-warn { color: var(--c-warn); }
+.watch-why { color: var(--c-text-2); font-size: var(--fs-sm); }
+.watch-spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 22px; }
+.watch-spark i { display: block; width: 5px; border-radius: 1px; background: var(--c-accent); opacity: 0.75; }
+.watch-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.watch-head h2 { margin: 0 0 4px; }
+.watch-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--gap); }
+@media (max-width: 900px) { .watch-grid { grid-template-columns: minmax(0, 1fr); } }
+.watch-bars { display: flex; align-items: flex-end; gap: 3px; height: 76px; margin-top: 8px; }
+.watch-bars i { flex: 1; display: block; border-radius: 2px 2px 0 0; background: var(--c-line); }
+.watch-bars i.on { background: var(--c-accent); }
+.watch-axis { display: flex; justify-content: space-between; margin-top: 4px; }
+.watch-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.watch-steps { list-style: none; margin: 8px 0 0; padding: 0; line-height: 2; color: var(--c-text-3); }
+.watch-steps li.done { color: var(--c-text); }
+.watch-steps li.done span { color: var(--c-ok); }
+.watch-strip { display: grid; gap: 1px; min-width: 180px; height: 14px; }
+.watch-strip i { display: block; border-radius: 1px; background: var(--c-surface-3); }
+.watch-strip i.u1, .watch-strip i.u2, .watch-strip i.u3 { background: var(--c-accent-weak); }
+.watch-strip i.m1 { background: var(--c-accent); opacity: 0.45; }
+.watch-strip i.m2 { background: var(--c-accent); opacity: 0.7; }
+.watch-strip i.m3 { background: var(--c-accent); }
+tr.watch-inactive td { color: var(--c-text-3); }
+.watch-events { list-style: none; margin: 8px 0 0; padding: 0; font-size: var(--fs-sm); }
+.watch-events li { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--c-line); }
+.watch-events li:last-child { border-bottom: none; }
+.watch-events li.watch-warn strong, .watch-events li.watch-warn { color: var(--c-warn); }
+.watch-events li.watch-crit strong, .watch-events li.watch-crit { color: var(--c-crit); }
+.watch-when { flex: none; min-width: 92px; color: var(--c-text-3); }

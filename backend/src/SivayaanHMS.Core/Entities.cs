@@ -2295,3 +2295,61 @@ public class AuditEntry : BaseEntity
     public decimal Amount { get; set; }
     public string Reason { get; set; } = string.Empty;
 }
+
+// ── Enterprise Admin watch ──────────────────────────────────────────────
+// What platform support sees about how clinics use the product: counts and times, never a
+// record's contents. Not BaseEntity: these rows belong to the platform, are written only by
+// the Enterprise module (EnterpriseWatch, EnterpriseRollup) and read only by the support
+// console. No clinic screen reads them. UserId is Guid.Empty when there is no user to name.
+
+/// <summary>One sign-in attempt at a real clinic: who, when, how it ended, on what kind of screen.
+/// A name typed at the sign-in box is kept only when it is a real account at that clinic.</summary>
+public class EnterpriseSignIn
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public DateTime At { get; set; }
+    public SignInOutcome Outcome { get; set; }
+    public ClientDevice Device { get; set; }
+}
+
+/// <summary>A user was using the application in this 15-minute slot: how many requests, the last
+/// one's time, and the screen it came from.</summary>
+public class EnterprisePresence
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime BucketStart { get; set; }
+    public DateTime LastAt { get; set; }
+    public int Requests { get; set; }
+    public ClientDevice Device { get; set; }
+}
+
+/// <summary>How many times a user hit a refusal or a failure in one place in a 15-minute slot.
+/// <see cref="Area"/> is the screen's endpoint ("Pharmacy.Sell"), never the message: a rule's
+/// message can carry a patient's name.</summary>
+public class EnterpriseIssue
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime BucketStart { get; set; }
+    public WatchIssueKind Kind { get; set; }
+    public string Area { get; set; } = string.Empty;
+    public int Count { get; set; }
+}
+
+/// <summary>Records of one kind ("Visits", "PharmacyBills"...) a user created in a 15-minute slot,
+/// counted from the rows' own CreatedAt / CreatedByUserId by EnterpriseRollup.</summary>
+public class EnterpriseActivity
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid TenantId { get; set; }
+    public Guid UserId { get; set; }
+    public DateTime BucketStart { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public int Count { get; set; }
+}

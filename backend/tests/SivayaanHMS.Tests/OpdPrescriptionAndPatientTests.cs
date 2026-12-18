@@ -167,4 +167,34 @@ public sealed class OpdPrescriptionAndPatientTests : IAsyncLifetime
         Assert.Equal((_visit, today.Id, today.BillNo), (bill.VisitId, bill.SaleId, bill.BillNo));
         Assert.Equal(today.NetAmount, bill.NetAmount);
     }
+
+    [Fact]
+    public async Task A_booking_without_a_real_patient_or_doctor_is_refused_in_words()
+    {
+        var opd = Opd();
+        var at = DateTime.Today.AddHours(12);
+
+        async Task<string> Refusal(Guid patient, Guid doctor) =>
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => opd.BookVisitAsync(patient, doctor, at, null, 300m))).Message;
+
+        // Was a server error: the database refused the missing doctor by its foreign key.
+        Assert.Equal("Pick a patient before booking.", await Refusal(Guid.Empty, Guid.Empty));
+        Assert.Equal("Pick a doctor before booking.", await Refusal(_patient, Guid.Empty));
+        Assert.Equal("That patient no longer exists.", await Refusal(Guid.NewGuid(), _doctor));
+        Assert.Equal("That doctor no longer exists.", await Refusal(_patient, Guid.NewGuid()));
+
+        // Another clinic's doctor is not this clinic's: the same answer as a stale id.
+        var other = Guid.NewGuid();
+        var theirs = Guid.NewGuid();
+        await using (var db = _db.CreateContext(other))
+        {
+            db.Doctors.Add(new Doctor { Id = theirs, Name = "Dr. Elsewhere", ConsultationFee = 200m });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("That doctor no longer exists.", await Refusal(_patient, theirs));
+
+        // Nothing was booked.
+        await using var check = _db.CreateContext(_tenant);
+        Assert.Equal(2, check.Visits.Count());
+    }
 }

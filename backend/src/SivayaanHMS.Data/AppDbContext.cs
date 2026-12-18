@@ -137,6 +137,12 @@ public class AppDbContext : DbContext
     /// what tenant-scoping is scoped against. See Tenant's own class doc.</summary>
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
+    // Enterprise Admin watch: platform rows, counts and times only (see EnterpriseSignIn).
+    public DbSet<EnterpriseSignIn> EnterpriseSignIns => Set<EnterpriseSignIn>();
+    public DbSet<EnterprisePresence> EnterprisePresence => Set<EnterprisePresence>();
+    public DbSet<EnterpriseIssue> EnterpriseIssues => Set<EnterpriseIssue>();
+    public DbSet<EnterpriseActivity> EnterpriseActivity => Set<EnterpriseActivity>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // Every DateTime in this schema is clinic-local wall-clock time with
@@ -880,6 +886,40 @@ public class AppDbContext : DbContext
         });
 
         b.Entity<Tenant>(e => e.HasIndex(x => x.Slug).IsUnique());
+
+        // The watch tables. Led by the clinic like every other index (ScaleTests); the unique
+        // ones are what the minute-by-minute upserts in EnterpriseWatch conflict on.
+        b.Entity<EnterpriseSignIn>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.At });
+            e.Property(x => x.Username).HasMaxLength(150);
+            e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Device).HasConversion<string>().HasMaxLength(10);
+        });
+        b.Entity<EnterprisePresence>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.BucketStart }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.BucketStart });
+            e.Property(x => x.Device).HasConversion<string>().HasMaxLength(10);
+        });
+        b.Entity<EnterpriseIssue>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.UserId, x.BucketStart, x.Kind, x.Area }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.BucketStart });
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Area).HasMaxLength(120);
+        });
+        b.Entity<EnterpriseActivity>(e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.BucketStart });
+            e.Property(x => x.Kind).HasMaxLength(30);
+        });
+
+        // What the watch counts: each kind of record a clinic makes, per clinic since a time
+        // (EnterpriseRollup.Kinds). Patients already has this index, above.
+        foreach (var type in new[] { typeof(Visit), typeof(Appointment), typeof(Sale), typeof(DiagnosticBill), typeof(LabOrder),
+                     typeof(ProcedureBill), typeof(DentalCase), typeof(VaccinationRecord), typeof(Admission) })
+            b.Entity(type).HasIndex(nameof(BaseEntity.TenantId), nameof(BaseEntity.CreatedAt));
 
         // Every entity gets the same two-part read filter â€” soft delete and
         // tenant isolation â€” applied here once via reflection rather than

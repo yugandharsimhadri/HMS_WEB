@@ -12,6 +12,55 @@ VERSION.txt; `docs/DATABASE_RELEASES.md`).
 
 ## Unreleased
 
+### A visit booked without a real patient or doctor is refused in words
+
+Booking a visit (OPD walk-in, or an appointment checked in) with no patient or doctor, or one
+that no longer exists in this clinic, used to fail with a server error from the database's foreign
+key. `OpdService.BookVisitAsync` now refuses it first: "Pick a patient before booking.", "Pick a
+doctor before booking.", "That patient no longer exists.", "That doctor no longer exists." (400,
+shown as-is). The screens always send both, so this is the answer to a stale or bad request; nothing
+changes for a normal booking. Test: `OpdPrescriptionAndPatientTests.A_booking_without_a_real_patient_or_doctor_is_refused_in_words`.
+
+### Enterprise Admin, phase 1: how every clinic is doing (branch `modular-api`)
+
+**DATABASE CHANGE: migration `EnterpriseWatch`** (four new tables, nine new indexes; no existing
+column changes). Apply before starting the new API.
+
+**What support sees** (console → **Health**, now the first tab)
+
+- Every clinic worst first: *At risk*, *Slipping*, *Not started*, *Steady*, *Thriving*, *Switched
+  off*, each with why ("No record in 3 days", "Records down 45% on last week", "Stuck at: first
+  bill").
+- A window of 4 hours, 24 hours, 7 days or 30 days: people using it, records and the change,
+  a trend, refusals and server errors, failed sign-ins, last seen, licence, setting-up progress.
+  **Need a call** filters to the clinics to phone.
+- **Open** a clinic: records in bars and by kind, a six-step setting-up checklist, each user's
+  row (device, last seen, sign-ins, records, refusals, a timeline), where people were stopped,
+  and what happened.
+- Clinic screens: no change.
+
+**Rules**
+
+- **Nothing on a clinic's request path but a counter in memory.** Saved every minute, records
+  recounted every 15 minutes from each row's own `CreatedAt` / `CreatedByUserId`; a failure here
+  is logged and never fails a clinic request. `Enterprise:WatchEnabled` (on) switches it off.
+- **Counts and times, never a record.** A refusal's message is not kept (it can name a patient),
+  only the endpoint; a name typed at sign-in only when it is a real account at that clinic.
+- Health rules (`EnterpriseHealthService.Judge`): switched off; licence expired; never entered a
+  record; no record 3+ days; records under 60% of last week's (with 10+ last week); records on 5
+  of 7 days and 90% of last week's; otherwise steady.
+- Kept 35 days (15-minute counts, presence, refusals); sign-ins 180 days.
+- Phases 2 (staff accounts, audit log, plans, WhatsApp settings, notices) and 3 (registration)
+  are written down as a to-do list in `docs/architecture/ENTERPRISE_ADMIN.md`.
+
+**Endpoints** (platform support only): `GET /api/platform/health?window=`,
+`GET /api/platform/clinics/{id}/watch?window=`.
+
+**Files**: `Data/Enterprise/` (`EnterpriseWatch`, `EnterpriseRollup`, `EnterpriseHealthService`),
+`Api/Enterprise/` (middleware, worker), `EnterpriseController`, `AuthController` (sign-ins),
+`frontend/src/pages/PlatformHealthPanel.tsx`, `PlatformClinicWatch.tsx`, `platformWatch.ts`.
+Tests: `EnterpriseWatchTests` (16). New module **Enterprise** in `ModuleBoundaryTests`.
+
 ### The front desk on a phone (branch `modular-api`, phase 1)
 
 **No database change, no migration, no API change.**

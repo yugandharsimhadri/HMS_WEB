@@ -17,6 +17,11 @@ public enum LoginOutcome
 /// in the API layer).</summary>
 public record LoginResult(LoginOutcome Outcome, User? User, string? Message)
 {
+    /// <summary>On a failure, the account the name matched (a wrong password, a switched-off
+    /// account), or null when it matched none. For the Enterprise Admin watch only - the caller
+    /// still answers every failure the same way.</summary>
+    public Guid? AccountId { get; init; }
+
     public static LoginResult Success(User user) => new(LoginOutcome.Success, user, null);
     public static LoginResult Failed(string message) => new(LoginOutcome.Failed, null, message);
 }
@@ -65,7 +70,7 @@ public class AuthService(IDbContextFactory<AppDbContext> factory, IClock clock)
             u => u.Username.ToLower() == username.ToLower() && !u.IsDeleted);
 
         if (user is null || !user.IsActive || !PasswordHasher.Verify(password, user.PasswordHash, user.PasswordSalt))
-            return LoginResult.Failed("Incorrect username or password.");
+            return LoginResult.Failed("Incorrect username or password.") with { AccountId = user?.Id };
 
         user.LastLoginOn = clock.Now;
         await db.SaveChangesAsync();

@@ -245,6 +245,92 @@ export interface PlatformUsage {
   clinics: PlatformClinicUsage[];
 }
 
+// ── Enterprise Admin watch (EnterpriseController, EnterpriseHealthService) ───
+// Counts and times about how each clinic uses the product. Never a record.
+
+export type WatchWindowKey = '4h' | '24h' | '7d' | '30d';
+/** Worst first, as the server sorts. */
+export type ClinicHealth = 'AtRisk' | 'Slipping' | 'NotStarted' | 'Steady' | 'Thriving' | 'Off';
+export type ClientDevice = 'Desktop' | 'Phone' | 'Tablet';
+export type WatchIssueKind = 'Refused' | 'Failed';
+
+export interface ClinicHealthRow {
+  tenantId: string;
+  clinicName: string;
+  slug: string;
+  registeredOn: string;
+  isActive: boolean;
+  licenseExpiresOn: string | null;
+  licenseStatus: string;
+  licenseDaysRemaining: number;
+  health: ClinicHealth;
+  /** One line saying why the clinic has this health. */
+  why: string;
+  usersSeen: number;
+  users: number;
+  records: number;
+  /** Records in the window before this one, for the change. */
+  recordsBefore: number;
+  /** Records in 8 equal parts of the window. */
+  trend: number[];
+  refusals: number;
+  failures: number;
+  failedSignIns: number;
+  lastSeen: string | null;
+  onboardingDone: number;
+  onboardingTotal: number;
+}
+
+export interface HealthBoard {
+  window: WatchWindowKey;
+  from: string;
+  to: string;
+  clinicsWorking: number;
+  peopleSeen: number;
+  needACall: number;
+  licencesDueSoon: number;
+  clinics: ClinicHealthRow[];
+}
+
+export interface UserWatch {
+  userId: string;
+  username: string;
+  displayName: string;
+  role: string;
+  isActive: boolean;
+  lastSeen: string | null;
+  device: ClientDevice | null;
+  signIns: number;
+  failedSignIns: number;
+  records: number;
+  refusals: number;
+  failures: number;
+  /** Requests per slice of the window. */
+  use: number[];
+  /** Records entered per slice of the window. */
+  made: number[];
+}
+
+export interface WatchSlice { from: string; records: number; requests: number }
+export interface WatchIssueRow { area: string; kind: WatchIssueKind; count: number; who: string }
+export interface WatchEvent { at: string; who: string; what: string; tone: 'ok' | 'warn' | 'crit' }
+export interface OnboardingStep { name: string; done: boolean }
+
+export interface ClinicWatch {
+  clinic: ClinicHealthRow;
+  whatsAppEnabled: boolean;
+  window: WatchWindowKey;
+  from: string;
+  to: string;
+  sliceMinutes: number;
+  slices: WatchSlice[];
+  byKind: { kind: string; count: number }[];
+  onboarding: OnboardingStep[];
+  users: UserWatch[];
+  issues: WatchIssueRow[];
+  events: WatchEvent[];
+}
+
 export interface ResetPasswordResponse {
   username: string;
   /** Shown once and never retrievable again — it is stored hashed the

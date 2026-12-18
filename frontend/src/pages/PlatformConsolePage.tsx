@@ -3,6 +3,7 @@ import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import type { PlatformAdminAccount, PlatformClinic, PlatformMessaging, ResetPasswordResponse } from '../api/types';
 import { PlatformUsagePanel } from './PlatformUsagePanel';
+import { PlatformHealthPanel } from './PlatformHealthPanel';
 import { PlatformMastersPanel } from './PlatformMastersPanel';
 import { useLoad } from '../shell/useLoad';
 
@@ -32,7 +33,7 @@ export function PlatformConsolePage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'usage' | 'clinics' | 'masters'>('usage');
+  const [view, setView] = useState<'health' | 'usage' | 'clinics' | 'masters'>('health');
   const [messaging, setMessaging] = useState<PlatformMessaging | null>(null);
 
   const load = useCallback(async () => {
@@ -133,8 +134,8 @@ export function PlatformConsolePage() {
         <div>
           <h1>Sivayaan HMS · Platform support</h1>
           <p className="hint">
-            {clinics.length} registered clinic(s). Signed in as {session?.username}. This console shows how much each clinic
-            is using, resets a clinic admin's password, moves a licence date and switches WhatsApp messages per clinic — it cannot open a clinic or read its records.
+            {clinics.length} registered clinic(s). Signed in as {session?.username}. This console shows how each clinic
+            is doing and how much it is using, resets a clinic admin's password, moves a licence date and switches WhatsApp messages per clinic — it cannot open a clinic or read its records.
           </p>
         </div>
         <div className="inline-form">
@@ -149,6 +150,9 @@ export function PlatformConsolePage() {
       </header>
 
       <div className="tabs">
+        <button type="button" className={view === 'health' ? 'tab active' : 'tab'} onClick={() => setView('health')}>
+          Health
+        </button>
         <button type="button" className={view === 'usage' ? 'tab active' : 'tab'} onClick={() => setView('usage')}>
           Usage
         </button>
@@ -160,6 +164,7 @@ export function PlatformConsolePage() {
         </button>
       </div>
 
+      {view === 'health' && <PlatformHealthPanel />}
       {view === 'usage' && <PlatformUsagePanel />}
       {view === 'masters' && <PlatformMastersPanel />}
 

@@ -156,6 +156,20 @@ messages are sent (SivaCom, WhatsApp directly, or the log only) above the
 table, and each change is written to the main log
 (`Platform support turned WhatsApp messaging ON for <clinic>`).
 
+### Health — how every clinic is doing
+
+The **Health** tab (the console opens on it) lists every clinic worst first — *At risk*,
+*Slipping*, *Not started*, *Steady*, *Thriving*, *Switched off* — with one line saying why,
+over a window of 4 hours, 24 hours, 7 days or 30 days: people using it, records entered and
+the change, a trend, refusals and server errors, failed sign-ins, last seen, licence, and how
+far it is through setting up. **Need a call** shows only the clinics to phone. **Open** shows
+one clinic: records in bars and by kind, the setting-up checklist, each user's row with a
+timeline (using it / entering records), where people were stopped, and what happened.
+
+Counts and times only, counted without slowing a clinic: see
+`docs/architecture/ENTERPRISE_ADMIN.md`, which also lists what comes next (staff accounts,
+audit log, plans, registration) as a to-do list.
+
 ### Shared masters
 
 The **Shared masters** tab maintains the lists kept once for every clinic instead of a
@@ -184,4 +198,5 @@ Behind it: `PlatformMastersController` (`api/platform/masters/...`) over
 
 Actions are logged (`LogWarning`, with the username and tenant) but there is
 no queryable audit trail — you would be reading server logs. Worth revisiting
-before more than one person holds this password.
+before more than one person holds this password: it is the first item of phase 2
+in `docs/architecture/ENTERPRISE_ADMIN.md`, with named staff accounts.

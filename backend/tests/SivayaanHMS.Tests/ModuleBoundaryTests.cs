@@ -15,6 +15,8 @@ public sealed partial class ModuleBoundaryTests
     private static readonly Dictionary<string, string[]> Tables = new()
     {
         ["Platform"] = ["Tenants", "Users", "PasswordResetCodes", "PasswordResetTransactions", "Settings", "Counters", "AuditLog"],
+        // The Enterprise Admin watch: counts and times about how clinics use the product.
+        ["Enterprise"] = ["EnterpriseSignIns", "EnterprisePresence", "EnterpriseIssues", "EnterpriseActivity"],
         ["Registry"] = ["Patients", "Doctors", "DoctorSpecialities", "DoctorSpecialityAssignments"],
         ["FrontDesk"] = ["Visits", "PrescriptionItems", "VisitDiagnosticRequests", "Appointments", "ReminderLogs"],
         ["Pharmacy"] = ["Products", "Batches", "StockEntries", "StockEntryItems", "StockAdjustments", "Sales", "SaleItems",
@@ -38,6 +40,7 @@ public sealed partial class ModuleBoundaryTests
         ["AuditLog"] = "Platform", ["AuthService"] = "Platform", ["PasswordResetFlow"] = "Platform", ["PasswordResetService"] = "Platform",
         ["SettingsCache"] = "Platform", ["SettingsService"] = "Platform", ["UserSeeder"] = "Platform", ["TenantsController"] = "Platform",
         ["UsersController"] = "Platform",
+        ["EnterpriseWatch"] = "Enterprise", ["EnterpriseRollup"] = "Enterprise",
         ["PatientDirectory"] = "Registry", ["DoctorDirectory"] = "Registry", ["SpecialitySeeder"] = "Registry",
         ["PatientsController"] = "Registry", ["DoctorsController"] = "Registry",
         // The register and the queue are one service today; see the exceptions.
@@ -54,6 +57,8 @@ public sealed partial class ModuleBoundaryTests
         ["DentistService"] = "Dentist", ["DentalRecordsService"] = "Dentist", ["DentistProcedureSeeder"] = "Dentist", ["DentistController"] = "Dentist",
         ["InpatientService"] = "Inpatient", ["IpLink"] = "Inpatient",
         ["PrintController"] = "Everything", ["ClinicDocuments"] = "Everything", ["PlatformController"] = "Everything",
+        // The console's watch reads counts and dates from every module, and writes nothing.
+        ["EnterpriseHealthService"] = "Everything",
         ["ConcessionLedger"] = "Everything", ["WhatsAppMessages"] = "Everything", ["WhatsAppReminders"] = "Everything",
         // A new clinic's starter rows, before anybody can sign in.
         ["TenantProvisioner"] = "Everything",
@@ -136,7 +141,8 @@ public sealed partial class ModuleBoundaryTests
     public void The_reporting_side_never_writes()
     {
         var writers = Sources()
-            .Where(s => s.File is "PrintController" or "ClinicDocuments" or "ConcessionLedger" or "ReportsController" or "DashboardController")
+            .Where(s => s.File is "PrintController" or "ClinicDocuments" or "ConcessionLedger" or "ReportsController" or "DashboardController"
+                or "EnterpriseHealthService")
             .Where(s => s.Text.Contains("SaveChanges", StringComparison.Ordinal))
             .Select(s => s.File);
         Assert.Empty(writers);

@@ -115,6 +115,8 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("TenantId", "AdmittedOn");
 
+                    b.HasIndex("TenantId", "CreatedAt");
+
                     b.HasIndex("TenantId", "DischargedOn");
 
                     b.HasIndex("TenantId", "IpNo")
@@ -340,6 +342,8 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("TenantId", "AppointmentNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "ScheduledOn");
 
@@ -775,6 +779,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("PatientId");
 
                     b.HasIndex("ProcedureId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
 
                     b.ToTable("DentalCases");
                 });
@@ -1682,6 +1688,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "CreatedAt");
+
                     b.ToTable("DiagnosticBills");
                 });
 
@@ -2033,6 +2041,147 @@ namespace SivayaanHMS.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("DoctorSpecialityAssignments");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.EnterpriseActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("BucketStart")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "BucketStart");
+
+                    b.ToTable("EnterpriseActivity");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.EnterpriseIssue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("BucketStart")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "BucketStart");
+
+                    b.HasIndex("TenantId", "UserId", "BucketStart", "Kind", "Area")
+                        .IsUnique();
+
+                    b.ToTable("EnterpriseIssues");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.EnterprisePresence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("BucketStart")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime>("LastAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "BucketStart");
+
+                    b.HasIndex("TenantId", "UserId", "BucketStart")
+                        .IsUnique();
+
+                    b.ToTable("EnterprisePresence");
+                });
+
+            modelBuilder.Entity("SivayaanHMS.Core.EnterpriseSignIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Device")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "At");
+
+                    b.ToTable("EnterpriseSignIns");
                 });
 
             modelBuilder.Entity("SivayaanHMS.Core.GrowthMeasurement", b =>
@@ -3104,6 +3253,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("RequestedByDoctorId");
 
                     b.HasIndex("VisitId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "OrderDate");
 
@@ -4203,6 +4354,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
 
+                    b.HasIndex("TenantId", "CreatedAt");
+
                     b.ToTable("ProcedureBills");
                 });
 
@@ -4600,6 +4753,8 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("TenantId", "BillNo")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "CreatedAt");
 
                     b.ToTable("Sales");
                 });
@@ -5149,6 +5304,8 @@ namespace SivayaanHMS.Data.Migrations
 
                     b.HasIndex("VaccineId");
 
+                    b.HasIndex("TenantId", "CreatedAt");
+
                     b.ToTable("VaccinationRecords");
                 });
 
@@ -5401,6 +5558,8 @@ namespace SivayaanHMS.Data.Migrations
                     b.HasIndex("PackageBillId");
 
                     b.HasIndex("PackageLabOrderId");
+
+                    b.HasIndex("TenantId", "CreatedAt");
 
                     b.HasIndex("TenantId", "FeePaidOn");
 
